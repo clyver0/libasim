@@ -83,8 +83,8 @@ export class AudioManager {
     return this.musicBase.get(key) * this.musicVolume;
   }
 
-  playMusic(key, { fadeInMs = 0, fadeOutMs = 0 } = {}) {
-    if (this.currentMusicKey === key) return null;
+  playMusic(key, { fadeInMs = 0, fadeOutMs = 0, seekSeconds = 0 } = {}) {
+    if (this.currentMusicKey === key && seekSeconds <= 0) return null;
     const sound = this.sounds.get(key);
     if (!sound || this.failedMusic.has(key)) return null;
     this.stopMusic({ fadeOutMs });
@@ -94,11 +94,14 @@ export class AudioManager {
     if (fadeInMs > 0 && typeof sound.fade === 'function') {
       sound.volume?.(0);
       const id = sound.play();
+      if (seekSeconds > 0) sound.seek?.(seekSeconds, id);
       sound.fade(0, target, fadeInMs, id);
       return id;
     }
     sound.volume?.(target);
-    return sound.play();
+    const id = sound.play();
+    if (seekSeconds > 0) sound.seek?.(seekSeconds, id);
+    return id;
   }
 
   stopMusic({ fadeOutMs = 0 } = {}) {

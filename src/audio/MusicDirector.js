@@ -1,7 +1,11 @@
 import { audioManager as defaultAudio } from './AudioManager.js';
 import { SOUND_KEYS } from './SoundBank.js';
 import { AUDIO_CONFIG } from '../constants/expansion.js';
-import { BOSS_MUSIC_BY_BOSS_ID, MUSIC_TRACKS } from '../data/music.js';
+import {
+  BOSS_MUSIC_BY_BOSS_ID,
+  MUSIC_TRACKS,
+  STAGE_MUSIC_BY_PHASE_ID,
+} from '../data/music.js';
 
 /**
  * Orquestra a trilha sonora principal e as músicas distintas de cada boss/fase sobre o AudioManager (Howler.js).
@@ -14,6 +18,7 @@ export class MusicDirector {
     audio = defaultAudio,
     tracks = MUSIC_TRACKS,
     bossMap = BOSS_MUSIC_BY_BOSS_ID,
+    stageMap = STAGE_MUSIC_BY_PHASE_ID,
     stageTrackId = 'stage_normal',
     menuTrackId = 'menu',
     fallbackKey = SOUND_KEYS.BGM_LOOP,
@@ -22,10 +27,12 @@ export class MusicDirector {
     this.audio = audio;
     this.tracks = tracks;
     this.bossMap = bossMap;
+    this.stageMap = stageMap;
     this.stageTrackId = stageTrackId;
     this.menuTrackId = menuTrackId;
     this.fallbackKey = fallbackKey;
     this.config = config;
+    this.activePhaseId = 1;
     this.activeBossId = null;
     this.activeBossPhase = 1;
     this.registered = false;
@@ -64,8 +71,9 @@ export class MusicDirector {
     });
   }
 
-  _resolveStageKey() {
-    const stageTrack = this.tracks[this.stageTrackId];
+  _resolveStageKey(phaseId = this.activePhaseId) {
+    const mappedTrackId = this.stageMap?.[phaseId] ?? this.stageTrackId;
+    const stageTrack = this.tracks[mappedTrackId] ?? this.tracks[this.stageTrackId];
     if (
       stageTrack?.key &&
       this.audio.sounds.has(stageTrack.key) &&
@@ -74,6 +82,45 @@ export class MusicDirector {
       return stageTrack.key;
     }
     return this.fallbackKey;
+  }
+
+  /** Define a fase atual da arena para selecionar a trilha sonora correspondente. */
+  setStagePhase(phaseId = 1, { play = false } = {}) {
+    this.activePhaseId = phaseId ?? 1;
+    if (play && !this.activeBossId) {
+      return this.startDefault();
+    }
+    return null;
+  }
+
+  /** Toca uma faixa específica do catálogo (ex.: loja ou especial de personagem). */
+  playTrack(
+    trackId,
+    {
+      fadeInMs = this.config.FADE_IN_MS,
+      fadeOutMs = this.config.FADE_OUT_MS,
+      seekSeconds = 0,
+    } = {}
+  ) {
+    const track = this.tracks[trackId];
+    if (!track?.key) return null;
+    this.registerTracks();
+    return this.audio.playMusic(track.key, {
+      fadeInMs,
+      fadeOutMs,
+      seekSeconds,
+    });
+  }
+
+  /** Restaura a trilha da fase ou do boss após sair da loja. */
+  endShopMusic() {
+    if (this.activeBossId) {
+      return this.playBossMusic(this.activeBossId, this.activeBossPhase);
+    }
+    return this.startDefault({
+      fadeInMs: this.config.FADE_IN_MS,
+      fadeOutMs: this.config.FADE_OUT_MS,
+    });
   }
 
   _resolveBossTrack(bossId, phase = 1) {

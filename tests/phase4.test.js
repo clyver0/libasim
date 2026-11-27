@@ -142,8 +142,9 @@ describe('Fase 4 — Inimigos, IA, Spawn e Progressão de Dificuldade', () => {
     expect(enemy.state.currentHp).toBeLessThan(enemy.state.maxHp);
     expect(enemy.state.behaviorState).toBe(ENEMY_CONFIG.STATES.HURT);
     expect(enemy.body.velocity.x).toBeGreaterThan(0);
-    expect(textEntries[0].content).toContain('Golpe Leve');
-    expect(textEntries[0].content).toContain(`-${player.state.effectiveStats.strength}`);
+    expect(textEntries[0].content).toBe(enemy.state.name);
+    expect(textEntries[1].content).toContain('Golpe Leve');
+    expect(textEntries[1].content).toContain(`-${player.state.effectiveStats.strength}`);
 
     // Finaliza o inimigo com dano de combo (DamageCalculator)
     const comboFinisher = COMBOS[1];
@@ -154,8 +155,8 @@ describe('Fase 4 — Inimigos, IA, Spawn e Progressão de Dificuldade', () => {
       direction: 1,
     });
 
-    expect(textEntries[1].content).toContain(`COMBO! ${comboFinisher.name}`);
-    expect(textEntries[1].content).toContain('-');
+    expect(textEntries[2].content).toContain(`COMBO! ${comboFinisher.name}`);
+    expect(textEntries[2].content).toContain('-');
 
     expect(enemy.isDead()).toBe(true);
     expect(enemy.state.currentHp).toBe(0);
