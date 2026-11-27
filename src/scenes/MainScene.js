@@ -3,6 +3,7 @@ import { audioManager } from '../audio/AudioManager.js';
 import { MusicDirector } from '../audio/MusicDirector.js';
 import { SOUND_KEYS, registerDefaultSoundBank } from '../audio/SoundBank.js';
 import { CombatSystem } from '../combat/CombatSystem.js';
+import { ATTACK_TYPES } from '../data/attacks.js';
 import { BOSS_CONFIG } from '../constants/boss.js';
 import {
   AUDIO_CONFIG,
@@ -53,7 +54,10 @@ import { InputController } from '../systems/InputController.js';
 import { KeySequenceDetector } from '../systems/KeySequenceDetector.js';
 import { PhaseOpeningSystem } from '../systems/PhaseOpeningSystem.js';
 import { PhaseSystem } from '../systems/PhaseSystem.js';
-import { configureOneWayPlatform } from '../systems/PlatformCollision.js';
+import {
+  configureOneWayPlatform,
+  shouldCollideWithPlatform,
+} from '../systems/PlatformCollision.js';
 import { PlatformGenerator } from '../systems/PlatformGenerator.js';
 import { RunManager } from '../systems/RunManager.js';
 import { ShopSystem } from '../systems/ShopSystem.js';
@@ -75,6 +79,120 @@ import { syncUiCameraObjects } from '../ui/UiCameraLayer.js';
 import { setupCrispScene } from '../utils/display.js';
 
 const ASSET_BASE = (import.meta.env?.BASE_URL ?? './').replace(/\/?$/, '/');
+
+export function resolveHitstopDuration(hitInfo, config = CINEMATIC_CONFIG) {
+  const table = config?.HITSTOP_BY_CATEGORY ?? CINEMATIC_CONFIG.HITSTOP_BY_CATEGORY;
+  if (!table) return 0;
+  if (hitInfo?.attack?.isCombo) {
+    return table.COMBO ?? 75;
+  }
+  const type = hitInfo?.attack?.type;
+  if (type && table[type] != null) {
+    return table[type];
+  }
+  return table.LIGHT ?? 20;
+}
+
+export function computeDynamicLookahead(
+  currentLookahead,
+  facing = 1,
+  velocityX = 0,
+  deltaMs = 16.67,
+  config = HORIZONTAL_TRACK_CONFIG
+) {
+  const base = config?.CAMERA_LOOKAHEAD_X ?? 140;
+  const velFactor = config?.CAMERA_LOOKAHEAD_VEL_FACTOR ?? 0.22;
+  const maxX = config?.CAMERA_LOOKAHEAD_MAX_X ?? 200;
+  const smoothing = config?.CAMERA_LOOKAHEAD_SMOOTHING ?? 0.1;
+
+  const dir = facing < 0 ? -1 : 1;
+  const rawTarget = dir * base + (velocityX ?? 0) * velFactor;
+  const target = Math.max(-maxX, Math.min(maxX, rawTarget));
+  const lerp = 1 - Math.pow(1 - smoothing, Math.min(3, Math.max(0, deltaMs) / 16.67));
+  return currentLookahead + (target - currentLookahead) * lerp;
+}
+
+export function resolveComboImpactStep(hitInfo, sequenceLength = 0) {
+  if (hitInfo?.attack?.isCombo) return 3;
+  if (sequenceLength >= 2) return 2;
+  return 1;
+}
+
+export function resolveComboImpactProfile(
+  step,
+  config = CINEMATIC_CONFIG.COMBO_IMPACT,
+  hitInfo = null
+) {
+  const cfg = config ?? CINEMATIC_CONFIG.COMBO_IMPACT;
+  const clampedStep = Math.max(1, Math.min(3, Math.floor(step || 1)));
+  const attackType = hitInfo?.attack?.type;
+  let soundKey = SOUND_KEYS.ATTACK_LIGHT;
+  if (clampedStep >= 3) {
+    soundKey = SOUND_KEYS.COMBO_HIT;
+  } else if (
+    clampedStep === 2 ||
+    attackType === 'HEAVY' ||
+    attackType === 'SPECIAL'
+  ) {
+    soundKey = SOUND_KEYS.ATTACK_HEAVY;
+  }
+
+  return {
+    step: clampedStep,
+    zoom: cfg.ZOOM_BY_STEP?.[clampedStep] ?? 1.1,
+    rotationRad: cfg.ROTATION_RAD_BY_STEP?.[clampedStep] ?? 0.012,
+    shakeDurationMs: cfg.SHAKE_DURATION_BY_STEP?.[clampedStep] ?? 75,
+    shakeIntensity: cfg.SHAKE_INTENSITY_BY_STEP?.[clampedStep] ?? 0.0025,
+    holdMs: cfg.HOLD_MS_BY_STEP?.[clampedStep] ?? 240,
+    soundKey,
+  };
+}
+
+export function stepCameraImpactState(
+  state,
+  deltaMs = 16.67,
+  config = CINEMATIC_CONFIG.COMBO_IMPACT
+) {
+  const cfg = config ?? CINEMATIC_CONFIG.COMBO_IMPACT;
+  const defaultZoom = cfg.DEFAULT_ZOOM ?? 1.0;
+  const next = {
+    currentZoom: state?.currentZoom ?? defaultZoom,
+    targetZoom: state?.targetZoom ?? defaultZoom,
+    currentRotation: state?.currentRotation ?? 0,
+    targetRotation: state?.targetRotation ?? 0,
+    holdTimerMs: Math.max(0, (state?.holdTimerMs ?? 0) - Math.max(0, deltaMs)),
+    lastStep: state?.lastStep ?? 0,
+  };
+
+  if (next.holdTimerMs <= 0) {
+    next.targetZoom = defaultZoom;
+    next.targetRotation = 0;
+    next.lastStep = 0;
+  }
+
+  const frames = Math.min(3, Math.max(0, deltaMs) / 16.67);
+  const zoomRate =
+    next.targetZoom > next.currentZoom
+      ? cfg.ZOOM_IN_LERP ?? 0.28
+      : cfg.ZOOM_OUT_LERP ?? 0.1;
+  const zoomLerp = 1 - Math.pow(1 - zoomRate, frames);
+  const rotLerp = 1 - Math.pow(1 - (cfg.ROTATION_LERP ?? 0.14), frames);
+
+  next.currentZoom += (next.targetZoom - next.currentZoom) * zoomLerp;
+  next.currentRotation += (next.targetRotation - next.currentRotation) * rotLerp;
+
+  if (
+    next.holdTimerMs <= 0 &&
+    Math.abs(next.currentZoom - defaultZoom) < 0.001
+  ) {
+    next.currentZoom = defaultZoom;
+  }
+  if (next.holdTimerMs <= 0 && Math.abs(next.currentRotation) < 0.0005) {
+    next.currentRotation = 0;
+  }
+
+  return next;
+}
 
 export class MainScene extends Phaser.Scene {
   constructor() {
@@ -161,6 +279,21 @@ export class MainScene extends Phaser.Scene {
     this.cameras.main.removeBounds?.();
     this.cameras.main.setScroll(0, 0);
     this.hitstopTimerMs = 0;
+    this._hitstopBufferedIntent = {
+      jump: false,
+      dash: false,
+      down: false,
+      attackType: null,
+    };
+    this.cameraLookaheadX = HORIZONTAL_TRACK_CONFIG.CAMERA_LOOKAHEAD_X;
+    this._cameraImpact = {
+      currentZoom: CINEMATIC_CONFIG.COMBO_IMPACT?.DEFAULT_ZOOM ?? 1.0,
+      targetZoom: CINEMATIC_CONFIG.COMBO_IMPACT?.DEFAULT_ZOOM ?? 1.0,
+      currentRotation: 0,
+      targetRotation: 0,
+      holdTimerMs: 0,
+      lastStep: 0,
+    };
     this.pendingPhaseOpening = null;
 
     // Pista procedural horizontal contínua (chão segmentado + buracos + 3 tipos de plataformas)
@@ -194,8 +327,20 @@ export class MainScene extends Phaser.Scene {
     this.player = new Player(this, spawnX, spawnY, characterData, PHYSICS, {
       continuousRun: true,
     });
-    this.physics.add.collider(this.player.collider, this.platforms);
-    this.physics.add.collider(this.player.collider, this.movingPlatforms);
+    this.physics.add.collider(
+      this.player.collider,
+      this.platforms,
+      null,
+      (_playerCollider, platform) =>
+        shouldCollideWithPlatform(this.player, platform?.body)
+    );
+    this.physics.add.collider(
+      this.player.collider,
+      this.movingPlatforms,
+      null,
+      (_playerCollider, platform) =>
+        shouldCollideWithPlatform(this.player, platform?.body)
+    );
 
     // Sistemas da Fase 4 + Expansão: Dificuldade, Fases por Kills, Spawn, IA e Formigas
     this.difficultySystem = new DifficultySystem();
@@ -319,6 +464,19 @@ export class MainScene extends Phaser.Scene {
     };
     this.events.on('player:dash', this._onPlayerDash);
 
+    this._onPlayerDashAfterimage = (info) => {
+      this.effects?.dashAfterimage(info);
+    };
+    this.events.on('player:dash-afterimage', this._onPlayerDashAfterimage);
+    this._onPlayerDoubleJump = (info) => {
+      this.effects?.doubleJumpBurst(info);
+    };
+    this.events.on('player:double-jump', this._onPlayerDoubleJump);
+    this._onPlayerDust = (info) => {
+      this.effects?.dustPuff?.(info);
+    };
+    this.events.on('player:dust', this._onPlayerDust);
+
     // Habilidade especial por personagem e HUD complementar da Expansão
     this.abilityRuntime = new AbilityRuntime({
       scene: this,
@@ -333,6 +491,10 @@ export class MainScene extends Phaser.Scene {
     this.inputController = new InputController(this);
     this.combatSystem = new CombatSystem({
       onHit: (target, hitInfo) => {
+        if (hitInfo?.attack?.isPogo) {
+          this.player?.applyPogoBounce?.();
+          this.player?.resetAirDash?.();
+        }
         const origin = target.getCombatOrigin
           ? target.getCombatOrigin()
           : { x: target.x ?? 0, y: target.y ?? 0 };
@@ -346,9 +508,20 @@ export class MainScene extends Phaser.Scene {
         this.effects?.hit(origin, hitInfo, {
           color: this.player?.state?.color ?? 0x38bdf8,
         });
-        this.audio?.play(
-          isCombo ? SOUND_KEYS.COMBO_HIT : SOUND_KEYS.ATTACK_LIGHT
+        const seqLen =
+          this.combatSystem?.comboSystem?.getCurrentSequence?.().length ?? 0;
+        const impactStep = resolveComboImpactStep(hitInfo, seqLen);
+        const impactProfile = resolveComboImpactProfile(
+          impactStep,
+          CINEMATIC_CONFIG.COMBO_IMPACT,
+          hitInfo
         );
+        this._triggerCameraImpact(
+          impactProfile,
+          hitInfo?.direction ?? this.player?.facing ?? 1
+        );
+        this.audio?.play(impactProfile.soundKey);
+        this._triggerHitstop(resolveHitstopDuration(hitInfo));
         if (isCombo && target.isDead?.()) {
           this._triggerHitstop(CINEMATIC_CONFIG.COMBO_KILL_HITSTOP_MS);
         }
@@ -1279,10 +1452,13 @@ export class MainScene extends Phaser.Scene {
   }
 
   _spawnEnemy(spawnRequest) {
-    const baseData = pickEnemyTypeForProgress(
-      this.spawnSystem?.defeatedCount ?? 0,
-      this.spawnSystem?.rng ?? null
-    );
+    const baseData =
+      spawnRequest?.enemyType ??
+      pickEnemyTypeForProgress(
+        this.spawnSystem?.defeatedCount ?? 0,
+        this.spawnSystem?.rng ?? null,
+        this.enemies
+      );
     const shopScaled = this.difficultySystem.scaleEnemyData(baseData);
     const scaledData = this.phaseSystem
       ? this.phaseSystem.scaleEnemyData(shopScaled)
@@ -1457,6 +1633,21 @@ export class MainScene extends Phaser.Scene {
 
   _onShopOpened(session) {
     this.hitstopTimerMs = 0;
+    this._hitstopBufferedIntent = {
+      jump: false,
+      dash: false,
+      down: false,
+      attackType: null,
+    };
+    this.cameraLookaheadX = HORIZONTAL_TRACK_CONFIG.CAMERA_LOOKAHEAD_X;
+    this._cameraImpact = {
+      currentZoom: CINEMATIC_CONFIG.COMBO_IMPACT?.DEFAULT_ZOOM ?? 1.0,
+      targetZoom: CINEMATIC_CONFIG.COMBO_IMPACT?.DEFAULT_ZOOM ?? 1.0,
+      currentRotation: 0,
+      targetRotation: 0,
+      holdTimerMs: 0,
+      lastStep: 0,
+    };
     this.combatSystem?.cancel();
     this.player?.setCombatPose('idle');
     this.hitboxGraphics?.clear();
@@ -1567,10 +1758,45 @@ export class MainScene extends Phaser.Scene {
     );
   }
 
+  _triggerCameraImpact(profile, direction = 1) {
+    if (!profile) return;
+    if (!this._cameraImpact) {
+      this._cameraImpact = {
+        currentZoom: CINEMATIC_CONFIG.COMBO_IMPACT?.DEFAULT_ZOOM ?? 1.0,
+        targetZoom: CINEMATIC_CONFIG.COMBO_IMPACT?.DEFAULT_ZOOM ?? 1.0,
+        currentRotation: 0,
+        targetRotation: 0,
+        holdTimerMs: 0,
+        lastStep: 0,
+      };
+    }
+    const dir = direction < 0 ? -1 : 1;
+    const tiltSign = profile.step % 2 === 0 ? -dir : dir;
+    this._cameraImpact.targetZoom = Math.max(
+      this._cameraImpact.holdTimerMs > 0 ? this._cameraImpact.targetZoom : 1.0,
+      profile.zoom
+    );
+    this._cameraImpact.targetRotation = tiltSign * profile.rotationRad;
+    this._cameraImpact.holdTimerMs = Math.max(
+      this._cameraImpact.holdTimerMs,
+      profile.holdMs
+    );
+    this._cameraImpact.lastStep = Math.max(
+      this._cameraImpact.lastStep,
+      profile.step
+    );
+    this.effects?.impactDistortion?.(profile);
+  }
+
   _pruneDeadEnemies() {
     for (let i = this.enemies.length - 1; i >= 0; i -= 1) {
       const enemy = this.enemies[i];
-      if (!enemy || enemy.destroyed || enemy.isDead()) {
+      const readyToRemove = !enemy || enemy.destroyed || (
+        typeof enemy.isReadyForCleanup === 'function'
+          ? enemy.isReadyForCleanup()
+          : enemy.isDead()
+      );
+      if (readyToRemove) {
         this.enemies.splice(i, 1);
         if (enemy) {
           if (!enemy.isDead()) {
@@ -1841,7 +2067,7 @@ export class MainScene extends Phaser.Scene {
     this.hud?.updateBossStatus(null);
 
     // Solta uma bebida rara garantida como recompensa do Mini-Chefão!
-    const rewardDrink = getDrinkById('mansao_maromba') ?? getDrinkById('chevette');
+    const rewardDrink = getDrinkById('mansao_maromba') ?? getDrinkById('gin_de_10');
     if (rewardDrink) {
       this._spawnDrink({
         id: `miniboss_reward_${Date.now()}`,
@@ -2046,6 +2272,13 @@ export class MainScene extends Phaser.Scene {
       }
       if (this._onPlayerDash) {
         this.events.off('player:dash', this._onPlayerDash);
+        this.events.off('player:dash-afterimage', this._onPlayerDashAfterimage);
+        if (this._onPlayerDoubleJump) {
+          this.events.off('player:double-jump', this._onPlayerDoubleJump);
+          if (this._onPlayerDust) {
+            this.events.off('player:dust', this._onPlayerDust);
+          }
+        }
       }
       for (const eventName of this.pauseKeyEvents ?? []) {
         this.input?.keyboard?.off?.(eventName, this._onPauseKeyDown);
@@ -2120,6 +2353,22 @@ export class MainScene extends Phaser.Scene {
 
     // Pausa dramática breve (hitstop) para dar peso a momentos importantes sem travar controles
     if (this.hitstopTimerMs > 0) {
+      if (this.inputController && !this.shopSystem?.isOpen()) {
+        const moveDuringHitstop = this.inputController.readMovementIntent();
+        const combatDuringHitstop = this.inputController.readCombatIntent();
+        if (moveDuringHitstop?.jumpJustPressed || moveDuringHitstop?.jump) {
+          this._hitstopBufferedIntent.jump = true;
+        }
+        if (moveDuringHitstop?.dash) {
+          this._hitstopBufferedIntent.dash = true;
+        }
+        if (moveDuringHitstop?.down) {
+          this._hitstopBufferedIntent.down = true;
+        }
+        if (combatDuringHitstop?.attackType) {
+          this._hitstopBufferedIntent.attackType = combatDuringHitstop.attackType;
+        }
+      }
       this.hitstopTimerMs = Math.max(0, this.hitstopTimerMs - delta);
       if (this.hitstopTimerMs <= 0 && !this.shopSystem?.isOpen()) {
         this.physics?.world?.resume?.();
@@ -2163,9 +2412,26 @@ export class MainScene extends Phaser.Scene {
       this.phaseOpeningSystem.update(delta);
     }
 
-    const intent = introActive
-      ? { horizontal: 0, vertical: 0, jump: false, dash: false }
+    const rawIntent = introActive
+      ? { horizontal: 0, vertical: 0, jump: false, down: false, dash: false }
       : this.inputController.readMovementIntent();
+    const buffered = this._hitstopBufferedIntent;
+    const intent = introActive
+      ? rawIntent
+      : {
+          ...rawIntent,
+          jump: Boolean(rawIntent.jump || buffered?.jump),
+          jumpJustPressed: Boolean(rawIntent.jumpJustPressed || buffered?.jump),
+          dash: Boolean(rawIntent.dash || buffered?.dash),
+          down: Boolean(rawIntent.down || buffered?.down),
+        };
+    const bufferedAttackType = introActive ? null : buffered?.attackType ?? null;
+    if (buffered) {
+      buffered.jump = false;
+      buffered.dash = false;
+      buffered.down = false;
+      buffered.attackType = null;
+    }
     this.player.update(intent, delta);
 
     // Atualiza pista horizontal procedural, plataformas móveis e plataformas desintegráveis
@@ -2221,12 +2487,17 @@ export class MainScene extends Phaser.Scene {
       }
     }
 
-    // Câmera acompanha o jogador horizontalmente sem limite artificial à direita
+    // Câmera acompanha o jogador horizontalmente com lookahead dinâmico suavizado
     playerOrigin = this.player.getCombatOrigin();
+    this.cameraLookaheadX = computeDynamicLookahead(
+      this.cameraLookaheadX ?? HORIZONTAL_TRACK_CONFIG.CAMERA_LOOKAHEAD_X,
+      this.player.facing ?? 1,
+      this.player.body?.velocity?.x ?? 0,
+      delta
+    );
     const desiredScrollX = Math.max(
       0,
-      playerOrigin.x -
-        (this.logicalWidth / 2 - HORIZONTAL_TRACK_CONFIG.CAMERA_LOOKAHEAD_X)
+      playerOrigin.x - (this.logicalWidth / 2 - this.cameraLookaheadX)
     );
     const lerpFactor =
       1 -
@@ -2236,10 +2507,25 @@ export class MainScene extends Phaser.Scene {
       );
     const nextScrollX =
       camScrollXBefore + (desiredScrollX - camScrollXBefore) * lerpFactor;
-    this.cameras.main.setScroll(nextScrollX, 0);
-    if (isSide2D) {
+    this._cameraImpact = stepCameraImpactState(this._cameraImpact, delta);
+    const impactZoom = this._cameraImpact.currentZoom ?? 1;
+    const maxImpactZoom =
+      CINEMATIC_CONFIG.COMBO_IMPACT?.ZOOM_BY_STEP?.[3] ?? 1.6;
+    const zoomBlend =
+      maxImpactZoom > 1
+        ? Math.max(0, Math.min(1, (impactZoom - 1) / (maxImpactZoom - 1)))
+        : 0;
+    const focusScrollX =
+      nextScrollX +
+      (Math.max(0, playerOrigin.x - this.logicalWidth / 2) - nextScrollX) *
+        (zoomBlend * 0.55);
+    const focusScrollY =
+      (playerOrigin.y - this.logicalHeight / 2) * (zoomBlend * 0.45);
+    this.cameras.main.setZoom?.(impactZoom);
+    this.cameras.main.setScroll(focusScrollX, focusScrollY);
+  
       this.parallaxBackdrop?.update(nextScrollX);
-    }
+    
 
     const minPlayableX = Math.max(
       0,
@@ -2260,9 +2546,12 @@ export class MainScene extends Phaser.Scene {
       false
     );
 
-    const combatIntent = introActive
+    const rawCombatIntent = introActive
       ? { attackType: null, toggleComboGuide: false, specialAbility: false }
       : this.inputController.readCombatIntent();
+    const combatIntent = bufferedAttackType && !rawCombatIntent.attackType
+      ? { ...rawCombatIntent, attackType: bufferedAttackType }
+      : rawCombatIntent;
     if (combatIntent.toggleComboGuide) {
       this.comboGuide.toggle();
     }
@@ -2276,11 +2565,25 @@ export class MainScene extends Phaser.Scene {
       });
     }
     if (combatIntent.attackType && this.player.abilityForm !== 'car') {
+      const isAirborne = !this.player.isGrounded();
+      const effectiveAttackType =
+        isAirborne && intent.down
+          ? ATTACK_TYPES.POGO
+          : combatIntent.attackType;
+
+      if (isAirborne && effectiveAttackType !== ATTACK_TYPES.POGO) {
+        this.player.startAirAttackStall();
+      }
+
       this.combatSystem.requestAttack(
-        combatIntent.attackType,
+        effectiveAttackType,
         time,
         this.player
       );
+    }
+
+    if (intent.dash && this.player.dashTimerMs > 0) {
+      this.combatSystem?.dashCancel();
     }
 
     // Spawn de novos inimigos na janela horizontal ativa
@@ -2291,6 +2594,7 @@ export class MainScene extends Phaser.Scene {
       viewportLeft: nextScrollX,
       viewportWidth: this.logicalWidth,
       holes: this.currentLayout.holes,
+      phaseId: this.phaseSystem?.currentPhaseId ?? 1,
     });
     if (spawnRequest) {
       this._spawnEnemy(spawnRequest);
@@ -2359,7 +2663,12 @@ export class MainScene extends Phaser.Scene {
         levelScale: this.drunkEffect?.getLevelScale() ?? 1,
       }
     );
-    this.drunkEffect?.update(delta, drunkTarget);
+    const drunkActiveIntensity = this.drunkEffect?.update(delta, drunkTarget) ?? 0;
+    const impactRot = this._cameraImpact?.currentRotation ?? 0;
+    if (this.cameras?.main?.setRotation) {
+      const baseRot = drunkActiveIntensity > 0 ? (this.cameras.main.rotation ?? 0) : 0;
+      this.cameras.main.setRotation(baseRot + impactRot);
+    }
     this.musicDirector?.setDrunkIntensity(
       computeDrunkIntensity(effectsForDrunkVisual, {
         rankByDrinkId: this.drinkRankById,
@@ -2377,7 +2686,11 @@ export class MainScene extends Phaser.Scene {
       this._lastVisualAttackId = this.combatSystem.attackInstanceId;
       const activeAtk = this.combatSystem.activeAttack;
       this.effects?.anticipation(playerOrigin, activeAtk?.color ?? this.player.state.color);
-      this.effects?.swoosh(playerOrigin, this.player.facing, activeAtk);
+      if (activeAtk?.isPogo) {
+        this.effects?.pogoArc(playerOrigin, activeAtk);
+      } else {
+        this.effects?.swoosh(playerOrigin, this.player.facing, activeAtk);
+      }
       if (activeAtk?.type === 'HEAVY' || activeAtk?.type === 'SPECIAL') {
         this.audio?.play(SOUND_KEYS.ATTACK_HEAVY);
       }
@@ -2424,10 +2737,13 @@ export class MainScene extends Phaser.Scene {
     }
 
     // Spawna o Boss Final após os 100 inimigos comuns serem derrotados e sem Mini-Chefão pendente
+    const hasLivingCommonEnemies = this.enemies.some(
+      (e) => e && !e.isDead() && !e.destroyed
+    );
     if (
       !this.phaseOpeningSystem?.isActive() &&
       this.spawnSystem.isCompleted() &&
-      this.enemies.length === 0 &&
+      !hasLivingCommonEnemies &&
       !this.miniBoss &&
       !this.boss &&
       !this.runManager?.bossSpawned
@@ -2444,10 +2760,25 @@ export class MainScene extends Phaser.Scene {
       this.combatSystem.getAttackMotionProgress()
     );
 
-    // Atualização de IA, ataques e reciclagem horizontal dos inimigos comuns
+    // Atualização de IA, ataques, sequência de KO e reciclagem horizontal dos inimigos comuns
     for (let i = this.enemies.length - 1; i >= 0; i -= 1) {
       const enemy = this.enemies[i];
-      if (!enemy || enemy.isDead() || enemy.destroyed) continue;
+      if (!enemy || enemy.destroyed) continue;
+
+      if (enemy.isDead()) {
+        enemy.updateKO(delta);
+        const koOrigin = enemy.getCombatOrigin();
+        if (
+          enemy.isReadyForCleanup() ||
+          koOrigin.y > this.logicalHeight + 120 ||
+          koOrigin.x < nextScrollX - HORIZONTAL_TRACK_CONFIG.DESPAWN_BEHIND_CAMERA_PX
+        ) {
+          this.enemies.splice(i, 1);
+          this.enemyGroup?.remove(enemy.collider, false, false);
+          enemy.destroy();
+        }
+        continue;
+      }
 
       const eOrigin = enemy.getCombatOrigin();
       if (

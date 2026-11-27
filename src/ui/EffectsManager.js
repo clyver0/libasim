@@ -204,6 +204,17 @@ export class EffectsManager {
     this.scene?.cameras?.main?.shake?.(durationMs, intensity * scale);
   }
 
+  /** Tremor e flash escalonados conforme o passo de impacto da sequência de combo. */
+  impactDistortion(profile) {
+    if (this.disposed || !profile) return;
+    if (profile.shakeDurationMs > 0 && profile.shakeIntensity > 0) {
+      this.shake(profile.shakeDurationMs, profile.shakeIntensity);
+    }
+    if (profile.step >= 3) {
+      this.flash(70, 255, 248, 210);
+    }
+  }
+
   flash(durationMs, r = 255, g = 255, b = 255) {
     this.scene?.cameras?.main?.flash?.(durationMs, r, g, b);
   }
@@ -549,6 +560,116 @@ export class EffectsManager {
   drinkBounce({ x, y, color = 0xffffff, strength = 0.5 } = {}) {
     if (x === undefined) return;
     this.sparks(x, y, color, Math.round(3 + strength * 6), { speed: [40, 150], lifespan: 260, scale: 0.6 });
+  }
+
+  /** Silhueta translúcida com fade-out rápido para o rastro do dash. */
+  doubleJumpBurst({ x, y, color = 0x38bdf8 } = {}) {
+    const ring = this.scene.add
+      .ellipse(x, y, 22, 10, color, 0)
+      .setStrokeStyle(3, 0xffffff, 0.9)
+      .setDepth(16);
+
+    this.scene.tweens.add({
+      targets: ring,
+      scaleX: 2.8,
+      scaleY: 2.0,
+      alpha: 0,
+      duration: 240,
+      ease: 'Cubic.Out',
+      onComplete: () => ring.destroy(),
+    });
+
+    for (let i = 0; i < 6; i += 1) {
+      const angle = (Math.PI * 2 * i) / 6;
+      const p = this.scene.add
+        .circle(x, y, 3, i % 2 === 0 ? 0xffffff : color, 0.9)
+        .setDepth(16);
+      this.scene.tweens.add({
+        targets: p,
+        x: x + Math.cos(angle) * 28,
+        y: y + Math.sin(angle) * 14 + 8,
+        alpha: 0,
+        scale: 0.2,
+        duration: 220,
+        ease: 'Quad.Out',
+        onComplete: () => p.destroy(),
+      });
+    }
+  }
+
+  pogoArc(origin, attack = null) {
+    const color = attack?.color ?? 0x34d399;
+    const arc = this.scene.add
+      .arc(origin.x, origin.y + 18, 28, 20, 160, false, color, 0)
+      .setStrokeStyle(4, color, 0.9)
+      .setDepth(16);
+
+    this.scene.tweens.add({
+      targets: arc,
+      scaleX: 1.25,
+      scaleY: 1.25,
+      alpha: 0,
+      duration: 150,
+      ease: 'Cubic.Out',
+      onComplete: () => arc.destroy(),
+    });
+  }
+
+  dashAfterimage({
+    x,
+    y,
+    color = 0x38bdf8,
+    width = 24,
+    height = 56,
+    durationMs = 180,
+  } = {}) {
+    if (this.disposed || x === undefined || y === undefined) return null;
+    if (!this.scene?.add?.rectangle) return null;
+
+    const ghost = this.scene.add.rectangle(x, y, width, height, color, 0.42);
+    ghost.setDepth?.(8);
+    if (typeof this.scene?.tweens?.add === 'function') {
+      this.scene.tweens.add({
+        targets: ghost,
+        alpha: 0,
+        scaleX: 0.85,
+        duration: durationMs,
+        ease: 'Cubic.Out',
+        onComplete: () => ghost.destroy?.(),
+      });
+    } else {
+      ghost.destroy?.();
+    }
+    return ghost;
+  }
+
+  /** Poeira sutil nos pés ao decolar, aterrissar ou mudar bruscamente de direção. */
+  dustPuff({ x, y, type = 'land', direction = 1 } = {}) {
+    if (!this.canEmit) return;
+    const count = type === 'land' ? 6 : type === 'turn' ? 4 : 5;
+    const spread = type === 'turn' ? { min: -160, max: -20 } : { min: -170, max: -10 };
+    const emitter = this.scene.add.particles(x, y, TEXTURE_SPARK, {
+      speed: { min: 25, max: type === 'land' ? 95 : 70 },
+      angle:
+        type === 'turn'
+          ? direction > 0
+            ? { min: 150, max: 200 }
+            : { min: -20, max: 30 }
+          : spread,
+      scale: { start: 0.45, end: 0 },
+      alpha: { start: 0.55, end: 0 },
+      lifespan: { min: 150, max: 280 },
+      tint: [0xe2e8f0, 0xcbd5e1],
+      gravityY: 60,
+      emitting: false,
+    });
+    emitter.setDepth(9);
+    emitter.explode(count, x, y);
+    if (this.scene?.time?.delayedCall) {
+      this.scene.time.delayedCall(340, () => emitter.destroy?.());
+    } else {
+      emitter.destroy?.();
+    }
   }
 
   /** Emissor persistente que segue um alvo (aura, rastro). */
