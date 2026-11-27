@@ -238,18 +238,24 @@ describe('Transformação do Gameplay — Movimentação Horizontal, Plataformas
     player.update({ horizontal: 0, jump: false, dash: false }, 16.67);
     expect(player.body.velocity.x).toBe(0);
 
-    // Pressionando direita: avança normalmente para a direita
-    player.update({ horizontal: 1, jump: false, dash: false }, 16.67);
+    // Pressionando direita: acelera rapidamente até a velocidade base para a direita
+    for (let i = 0; i < 12; i += 1) {
+      player.update({ horizontal: 1, jump: false, dash: false }, 16.67);
+    }
     expect(player.facing).toBe(1);
     expect(player.body.velocity.x).toBeCloseTo(baseMoveSpeed, 2);
 
     // Pressionando esquerda: permite virar e recuar para lutar contra inimigos atrás
-    player.update({ horizontal: -1, jump: false, dash: false }, 16.67);
+    for (let i = 0; i < 18; i += 1) {
+      player.update({ horizontal: -1, jump: false, dash: false }, 16.67);
+    }
     expect(player.facing).toBe(-1);
     expect(player.body.velocity.x).toBeCloseTo(-baseMoveSpeed, 2);
 
-    // Soltando o comando: para imediatamente
-    player.update({ horizontal: 0, jump: false, dash: false }, 16.67);
+    // Soltando o comando: desacelera rapidamente até parar
+    for (let i = 0; i < 12; i += 1) {
+      player.update({ horizontal: 0, jump: false, dash: false }, 16.67);
+    }
     expect(player.body.velocity.x).toBe(0);
   });
 
@@ -416,7 +422,7 @@ describe('Transformação do Gameplay — Movimentação Horizontal, Plataformas
       },
     };
     const input = new InputController(mockKeyboardScene);
-    keyMap.get(16)._justDown = true; // SHIFT
+    (keyMap.get('F') ?? keyMap.get(70))._justDown = true; // F
     expect(input.readMovementIntent().dash).toBe(true);
 
     const scene = createMockScene();
@@ -460,8 +466,10 @@ describe('Transformação do Gameplay — Movimentação Horizontal, Plataformas
     expect(player.body.velocity.x).toBe(0);
     player.body.blocked.right = false;
 
-    // Dash é um comando normal sem cooldown: pode ser usado novamente logo após encerrar
-    expect(PHYSICS.DASH.COOLDOWN_MS).toBe(0);
+    // Respeita cooldown curto do dash (~320ms) antes de permitir o próximo
+    expect(PHYSICS.DASH.COOLDOWN_MS).toBe(320);
+    expect(player.canDash()).toBe(false);
+    player.update({ horizontal: 0, jump: false, dash: false }, PHYSICS.DASH.COOLDOWN_MS);
     expect(player.canDash()).toBe(true);
     expect(player.startDash(1)).toBe(true);
   });

@@ -54,8 +54,20 @@ export class InputController {
     return up + down;
   }
 
+  isJumpJustPressed() {
+    return this.isActionJustPressed('JUMP');
+  }
+
+  isJumpHeld() {
+    return this.isActionDown('JUMP');
+  }
+
   isJumpPressed() {
-    return this.isActionJustPressed('JUMP') || this.isActionDown('JUMP');
+    return this.isJumpJustPressed() || this.isJumpHeld();
+  }
+
+  isDownHeld() {
+    return this.isActionDown('MOVE_DOWN');
   }
 
   isDashPressed() {
@@ -63,10 +75,15 @@ export class InputController {
   }
 
   readMovementIntent() {
+    const jumpJustPressed = this.isJumpJustPressed();
+    const jumpHeld = this.isJumpHeld();
     return {
       horizontal: this.getHorizontalAxis(),
       vertical: 0,
-      jump: this.isJumpPressed(),
+      jump: jumpJustPressed || jumpHeld,
+      jumpJustPressed,
+      jumpHeld,
+      down: this.isDownHeld(),
       dash: this.isDashPressed(),
     };
   }

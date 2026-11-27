@@ -27,6 +27,7 @@ export class CombatSystem {
     this.bufferedCommand = null;
     this.currentHitboxBounds = null;
     this._lastAttacker = null;
+    this._currentTimeMs = 0;
   }
 
   isIdle() {
@@ -46,17 +47,48 @@ export class CombatSystem {
     if (attacker) {
       this._lastAttacker = attacker;
     }
+    if (typeof inputTime === 'number' && Number.isFinite(inputTime)) {
+      this._currentTimeMs = Math.max(this._currentTimeMs, inputTime);
+    }
 
     if (this.state === COMBAT.STATES.IDLE) {
       return this._startAttack(attackType, inputTime, attacker);
     }
 
-    if (this.state === COMBAT.STATES.RECOVERING && !this.bufferedCommand) {
+    if (
+      this.state === COMBAT.STATES.ATTACKING ||
+      this.state === COMBAT.STATES.RECOVERING
+    ) {
       this.bufferedCommand = { attackType, inputTime };
       return true;
     }
 
     return false;
+  }
+
+  _isBufferedCommandValid() {
+    if (!this.bufferedCommand) return false;
+    const windowMs = COMBAT.INPUT_BUFFER_WINDOW_MS ?? 180;
+    return this._currentTimeMs - this.bufferedCommand.inputTime <= windowMs;
+  }
+
+  _canHitCancel() {
+    if (this.hitTargetIds.size === 0 || !this._isBufferedCommandValid()) {
+      return false;
+    }
+    if (this.state === COMBAT.STATES.RECOVERING) {
+      return true;
+    }
+    if (this.state === COMBAT.STATES.ATTACKING && this._totalActiveMs > 0) {
+      const elapsedRatio =
+        (this._totalActiveMs - this.activeTimerMs) / this._totalActiveMs;
+      return elapsedRatio >= (COMBAT.HIT_CANCEL_MIN_ELAPSED_RATIO ?? 0.5);
+    }
+    return false;
+  }
+
+  dashCancel() {
+    this.cancel();
   }
 
   _startAttack(attackType, inputTime, attacker = null) {
@@ -90,6 +122,7 @@ export class CombatSystem {
     this.attackInstanceId += 1;
     this.hitTargetIds.clear();
     this.bufferedCommand = null;
+    owner?.applyAttackLunge?.(attack);
     return true;
   }
 
@@ -121,6 +154,7 @@ export class CombatSystem {
   }
 
   update(deltaMs, attacker, targets = []) {
+    this._currentTimeMs += Math.max(0, deltaMs ?? 0);
     if (attacker) {
       this._lastAttacker = attacker;
     }
@@ -173,7 +207,17 @@ export class CombatSystem {
       }
 
       this.activeTimerMs -= deltaMs;
+      if (this._canHitCancel()) {
+        const { attackType, inputTime } = this.bufferedCommand;
+        this.bufferedCommand = null;
+        this.currentHitboxBounds = null;
+        this._startAttack(attackType, inputTime, attacker);
+        return;
+      }
       if (this.activeTimerMs <= 0) {
+        if (this.hitTargetIds.size === 0) {
+          this.comboSystem?.reset?.();
+        }
         this.state = COMBAT.STATES.RECOVERING;
         this.recoveryTimerMs =
           this._effectiveRecoveryMs || this.activeAttack.recoveryMs;
@@ -186,14 +230,17 @@ export class CombatSystem {
       this.currentHitboxBounds = null;
       this.recoveryTimerMs -= deltaMs;
 
-      if (this.recoveryTimerMs <= 0) {
-        if (this.bufferedCommand) {
+      if (this._canHitCancel() || this.recoveryTimerMs <= 0) {
+        if (this._isBufferedCommandValid()) {
           const { attackType, inputTime } = this.bufferedCommand;
           this.bufferedCommand = null;
           this._startAttack(attackType, inputTime, attacker);
         } else {
-          this.state = COMBAT.STATES.IDLE;
-          this.activeAttack = null;
+          this.bufferedCommand = null;
+          if (this.recoveryTimerMs <= 0) {
+            this.state = COMBAT.STATES.IDLE;
+            this.activeAttack = null;
+          }
         }
       }
     }

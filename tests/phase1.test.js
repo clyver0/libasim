@@ -265,8 +265,10 @@ describe('Fase 1 — Personagens, Atributos, Player e HUD', () => {
     player.applyInput({ horizontal: 0, jump: false });
     expect(player.body.velocity.x).toBe(0);
 
-    // Não pula no ar
+    // Permite 1 pulo duplo no ar, mas não permite terceiro pulo no ar
     player.body.blocked.down = false;
+    expect(player.jump()).toBe(true);
+    player.body.setVelocityY(0);
     expect(player.jump()).toBe(false);
     expect(player.body.velocity.y).toBe(0);
 

@@ -226,13 +226,15 @@ describe('Unificação 2D Lateral (side_2d) em todas as 4 fases', () => {
     const input = new InputController(mockInputScene);
     keyMap[68].isDown = true; // D
     keyMap[32].isDown = true; // SPACE (jump)
-    keyMap[16]._justDown = true; // SHIFT (dash)
+    Object.values(keyMap).find((k) => k.code === 'F' || k.code === 70)._justDown = true; // F (dash)
 
     const intent = input.readMovementIntent();
-    expect(intent).toEqual({
+    expect(intent).toMatchObject({
       horizontal: 1,
       vertical: 0,
       jump: true,
+      jumpHeld: true,
+      down: false,
       dash: true,
     });
 

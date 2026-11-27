@@ -4,7 +4,7 @@ export const CONTROLS = {
   MOVE_UP: ['UP', 'W'],
   MOVE_DOWN: ['DOWN', 'S'],
   JUMP: ['UP', 'W', 'SPACE'],
-  DASH: ['SHIFT', 'S', 'DOWN'],
+  DASH: ['F', 'ZERO', 'NUMPAD_ZERO'],
   CONFIRM: ['ENTER', 'SPACE'],
   PAUSE: ['P'],
   // Teclas provisórias de combate e guia de combos (Seção 15 de TECHNICAL_DECISIONS.md)

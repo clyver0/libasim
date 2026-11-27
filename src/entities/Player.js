@@ -35,6 +35,17 @@ export function drawStickFigure(
  * - Corpo físico dedicado no Arcade Physics (`this.collider` / `this.body`)
  * - Representação visual independente (`this.visual`, Graphics sem corpo físico)
  */
+export function stepSquashStretch(scaleX, scaleY, deltaMs, returnSpeed = 12) {
+  const dt = Math.max(0, deltaMs) / 1000;
+  const factor = 1 - Math.exp(-returnSpeed * dt);
+  const nextX = scaleX + (1 - scaleX) * factor;
+  const nextY = scaleY + (1 - scaleY) * factor;
+  return {
+    scaleX: Math.abs(1 - nextX) < 0.002 ? 1 : nextX,
+    scaleY: Math.abs(1 - nextY) < 0.002 ? 1 : nextY,
+  };
+}
+
 export class Player {
   constructor(
     scene,
@@ -72,6 +83,30 @@ export class Player {
     this.isSlideDash = false;
     this.pitRecoveryTimerMs = 0;
     this.pitContactLocked = false;
+
+    // Fluidez de movimentação e pulo (coyote time, jump buffer, jump-cut, gravidade assimétrica, drop-through)
+    this.coyoteTimerMs = 0;
+    this.jumpBufferTimerMs = 0;
+    this.dropThroughTimerMs = 0;
+    this.airAttackStallTimerMs = 0;
+    this.doubleJumpSpinTimerMs = 0;
+    this.jumpCutEligible = false;
+    this._prevJumpHeld = false;
+    this.currentGravityMultiplier = 1;
+    this.currentGravityOffset = 0;
+    this.airJumpsRemaining = Math.max(
+      0,
+      ((physicsConfig.JUMP ?? PHYSICS.JUMP).MAX_JUMPS ?? 2) - 1
+    );
+    this.airDashesRemaining =
+      (physicsConfig.DASH ?? PHYSICS.DASH).MAX_AIR_DASHES ?? 1;
+    this.isAirDash = false;
+    this.dashJumpMomentumVx = 0;
+    this.afterimageTimerMs = 0;
+    this.squashScaleX = 1;
+    this.squashScaleY = 1;
+    this._wasGrounded = false;
+    this._lastMoveDir = 0;
 
     // Estado temporário de habilidade especial (sempre limpo por `clearAbilityState`)
     this.abilityInvulnerable = false;
@@ -156,7 +191,10 @@ export class Player {
       charScale *
       this.abilityVisualScale *
       pulse;
-    this.visual.setScale(scale);
+    this.visual.setScale(
+      scale * (this.squashScaleX ?? 1),
+      scale * (this.squashScaleY ?? 1)
+    );
     if (this.face) {
       this.face.setScale(scale * 0.105);
       this.face.setFlipX(this.facing < 0);
@@ -280,14 +318,64 @@ export class Player {
     return this.dashTimerMs > 0;
   }
 
+  applyAttackLunge(attack) {
+    if (!attack?.lungeSpeed || this.isDead()) return;
+    const dir = this.facing || 1;
+    this.body?.setVelocityX?.(dir * attack.lungeSpeed);
+  }
+
+  startAirAttackStall() {
+    if (this.isGrounded() || this.isDead()) return;
+    const jumpCfg = this.physicsConfig.JUMP ?? PHYSICS.JUMP;
+    this.airAttackStallTimerMs = jumpCfg.AIR_ATTACK_STALL_MS ?? 120;
+  }
+
+  applyPogoBounce() {
+    if (this.isDead()) return;
+    const jumpCfg = this.physicsConfig.JUMP ?? PHYSICS.JUMP;
+    this.body?.setVelocityY?.(jumpCfg.POGO_BOUNCE_VELOCITY ?? -480);
+    this.airAttackStallTimerMs = 0;
+  }
+
+  setSquashStretch(scaleX = 1, scaleY = 1) {
+    this.squashScaleX = scaleX;
+    this.squashScaleY = scaleY;
+    this._applyVisualScale();
+  }
+
+  _emitDust(type, direction = this.facing || 1) {
+    if (!this.scene?.events?.emit || !this.body) return;
+    this.scene.events.emit('player:dust', {
+      x: this.body.x + this.body.halfWidth,
+      y: this.body.y + this.body.height,
+      type,
+      direction,
+    });
+  }
+
+  resetAirDash() {
+    const dashCfg = this.physicsConfig.DASH ?? PHYSICS.DASH;
+    this.airDashesRemaining = dashCfg.MAX_AIR_DASHES ?? 1;
+  }
+
+  _endDash() {
+    this.dashTimerMs = 0;
+    if (this.isAirDash) {
+      this.isAirDash = false;
+      this.body?.setAllowGravity?.(true);
+    }
+  }
+
   canDash() {
+    const grounded = this.isGrounded();
     return (
       !this.isDead() &&
       !this.introAutoWalk &&
       this.dashTimerMs <= 0 &&
       this.dashCooldownMs <= 0 &&
       this.hurtKnockbackTimerMs <= 0 &&
-      this.abilityForm !== 'car'
+      this.abilityForm !== 'car' &&
+      (grounded || this.airDashesRemaining > 0)
     );
   }
 
@@ -296,6 +384,7 @@ export class Player {
 
     const dashCfg = this.physicsConfig.DASH ?? PHYSICS.DASH;
     const dir = directionHint !== 0 ? Math.sign(directionHint) : this.facing || 1;
+    const grounded = this.isGrounded();
 
     const speedMultiplier =
       this.state.gameplayModifiers?.moveSpeedMultiplier ?? 1;
@@ -305,17 +394,25 @@ export class Player {
 
     this.facing = dir;
     this.dashDirection = dir;
-    this.isSlideDash = this.isGrounded();
+    this.isSlideDash = grounded;
+    this.isAirDash = !grounded;
+    if (this.isAirDash) {
+      this.airDashesRemaining = Math.max(0, this.airDashesRemaining - 1);
+      this.body?.setAllowGravity?.(false);
+      this.body?.setVelocityY?.(0);
+    }
     this.dashSpeed = Math.max(
       dashCfg.MIN_SPEED,
       baseSpeed * dashCfg.SPEED_MULTIPLIER
     );
     this.dashTimerMs = dashCfg.DURATION_MS;
     this.dashCooldownMs = dashCfg.COOLDOWN_MS;
+    this.afterimageTimerMs = 0;
     this.invulnerabilityTimerMs = Math.max(
       this.invulnerabilityTimerMs,
       dashCfg.INVULNERABILITY_MS
     );
+    this.setSquashStretch(1.32, 0.74);
     this.body.setVelocityX(dir * this.dashSpeed);
 
     const origin = this.getCombatOrigin();
@@ -324,9 +421,22 @@ export class Player {
       y: origin.y,
       direction: this.facing,
       slide: this.isSlideDash,
+      airDash: this.isAirDash,
     });
+    this._emitDashAfterimage();
     this._redrawVisual();
     return true;
+  }
+
+  _emitDashAfterimage() {
+    const origin = this.getCombatOrigin();
+    this.scene?.events?.emit?.('player:dash-afterimage', {
+      x: origin.x,
+      y: origin.y,
+      color: this.state?.color ?? 0x38bdf8,
+      width: this.body?.width ?? this.physicsConfig.PLAYER_BODY_WIDTH,
+      height: this.body?.height ?? this.physicsConfig.PLAYER_BODY_HEIGHT,
+    });
   }
 
   getDashSnapshot() {
@@ -590,7 +700,27 @@ export class Player {
     return Boolean(this.body?.blocked?.down || this.body?.touching?.down);
   }
 
-  moveHorizontal(direction) {
+  isDroppingThrough() {
+    return this.dropThroughTimerMs > 0;
+  }
+
+  startDropThrough() {
+    if (!this.isGrounded() || this.isDead()) {
+      return false;
+    }
+    const jumpCfg = this.physicsConfig.JUMP ?? PHYSICS.JUMP;
+    this.dropThroughTimerMs = jumpCfg.DROP_THROUGH_DURATION_MS;
+    this.coyoteTimerMs = 0;
+    this.jumpBufferTimerMs = 0;
+    this.jumpCutEligible = false;
+    const vy = this.body?.velocity?.y ?? 0;
+    if (vy < jumpCfg.DROP_THROUGH_NUDGE_VY) {
+      this.body.setVelocityY?.(jumpCfg.DROP_THROUGH_NUDGE_VY);
+    }
+    return true;
+  }
+
+  moveHorizontal(direction, deltaMs = null) {
     const clampedDir = Math.sign(direction);
     const speedMultiplier =
       this.state.gameplayModifiers?.moveSpeedMultiplier ?? 1;
@@ -598,7 +728,46 @@ export class Player {
     const speed =
       this.abilityMoveSpeed ??
       this.physicsConfig.PLAYER_MOVE_SPEED * speedMultiplier;
-    this.body.setVelocityX(clampedDir * speed);
+    const targetVx = clampedDir * speed;
+
+    const jumpCfg = this.physicsConfig.JUMP ?? PHYSICS.JUMP;
+    const moveCfg = this.physicsConfig.MOVEMENT ?? PHYSICS.MOVEMENT;
+    const grounded = this.isGrounded();
+    const currentVx = this.body?.velocity?.x ?? 0;
+
+    if (!grounded && this.dashJumpMomentumVx !== 0) {
+      if (clampedDir !== 0 && clampedDir !== Math.sign(this.dashJumpMomentumVx)) {
+        this.dashJumpMomentumVx = 0;
+      } else if (clampedDir === Math.sign(this.dashJumpMomentumVx)) {
+        this.body.setVelocityX(this.dashJumpMomentumVx);
+        if (clampedDir !== 0 && clampedDir !== this.facing) {
+          this.facing = clampedDir;
+          this._redrawVisual();
+        }
+        return;
+      }
+    }
+
+    if (deltaMs == null || deltaMs <= 0) {
+      this.body.setVelocityX(targetVx);
+    } else {
+      let rate;
+      if (clampedDir === 0) {
+        rate = grounded ? moveCfg.GROUND_DECEL : moveCfg.AIR_DECEL;
+      } else {
+        rate = grounded ? moveCfg.GROUND_ACCEL : moveCfg.AIR_ACCEL;
+        if (currentVx !== 0 && Math.sign(currentVx) !== clampedDir) {
+          rate *= moveCfg.TURN_MULTIPLIER ?? 1.5;
+        }
+      }
+      const maxDelta = rate * (deltaMs / 1000);
+      const diff = targetVx - currentVx;
+      const nextVx =
+        Math.abs(diff) <= maxDelta
+          ? targetVx
+          : currentVx + Math.sign(diff) * maxDelta;
+      this.body.setVelocityX(nextVx);
+    }
 
     if (clampedDir !== 0 && clampedDir !== this.facing) {
       this.facing = clampedDir;
@@ -607,18 +776,79 @@ export class Player {
   }
 
   jump() {
-    if (!this.isGrounded()) {
+    const canGroundJump = this.isGrounded() || this.coyoteTimerMs > 0;
+    if (!canGroundJump && this.airJumpsRemaining <= 0) {
       return false;
+    }
+
+    if (!canGroundJump) {
+      this.airJumpsRemaining = Math.max(0, this.airJumpsRemaining - 1);
+      this.doubleJumpSpinTimerMs = 260;
+      this.scene?.events?.emit?.('player:double-jump', {
+        x: this.collider?.x ?? 0,
+        y: (this.collider?.y ?? 0) + (this.collider?.height ?? 48) * 0.4,
+        color: this.state?.color ?? 0x38bdf8,
+        facing: this.facing ?? 1,
+      });
+    }
+
+    const wasDashingOnGround = this.dashTimerMs > 0 && this.isGrounded();
+    if (wasDashingOnGround) {
+      const dashCfg = this.physicsConfig.DASH ?? PHYSICS.DASH;
+      const boostVx =
+        this.dashDirection *
+        this.dashSpeed *
+        (dashCfg.DASH_JUMP_BOOST_X ?? 1.15);
+      this._endDash();
+      this.dashJumpMomentumVx = boostVx;
+      this.body.setVelocityX(boostVx);
     }
 
     const jumpMultiplier = this.state.gameplayModifiers?.jumpMultiplier ?? 1;
     this.body.setVelocityY(
       this.physicsConfig.PLAYER_JUMP_VELOCITY * jumpMultiplier
     );
+    this.coyoteTimerMs = 0;
+    this.jumpBufferTimerMs = 0;
+    this.jumpCutEligible = true;
+    this.setSquashStretch(0.78, 1.26);
+    if (canGroundJump) {
+      this._emitDust('takeoff', this.facing || 1);
+    }
     return true;
   }
 
-  applyInput(intent) {
+  _updateAsymmetricGravity(downHeld = false) {
+    const jumpCfg = this.physicsConfig.JUMP ?? PHYSICS.JUMP;
+    const baseGravity = this.physicsConfig.GRAVITY_Y ?? PHYSICS.GRAVITY_Y;
+    const grounded = this.isGrounded();
+    const vy = this.body?.velocity?.y ?? 0;
+
+    let multiplier = 1;
+    let maxFallSpeed = jumpCfg.MAX_FALL_SPEED;
+
+    if (!grounded && !this.isDead()) {
+      if (downHeld && vy >= 0) {
+        multiplier = jumpCfg.FAST_FALL_GRAVITY_MULTIPLIER;
+        maxFallSpeed = jumpCfg.FAST_FALL_MAX_SPEED;
+      } else if (Math.abs(vy) < jumpCfg.APEX_VELOCITY_THRESHOLD) {
+        multiplier = jumpCfg.APEX_GRAVITY_MULTIPLIER;
+      } else if (vy > 0) {
+        multiplier = jumpCfg.FALL_GRAVITY_MULTIPLIER;
+      }
+    }
+
+    const offset = baseGravity * (multiplier - 1);
+    this.currentGravityMultiplier = multiplier;
+    this.currentGravityOffset = offset;
+    this.body?.setGravityY?.(offset);
+
+    if (!grounded && vy > maxFallSpeed) {
+      this.body?.setVelocityY?.(maxFallSpeed);
+    }
+  }
+
+  applyInput(intent, deltaMs = null) {
     if (this.introAutoWalk) {
       const walkSpeed =
         (this.physicsConfig.CONTINUOUS_RUN ?? PHYSICS.CONTINUOUS_RUN)
@@ -630,7 +860,25 @@ export class Player {
 
     if (!intent) return;
 
-    if (intent.dash) {
+    const jumpCfg = this.physicsConfig.JUMP ?? PHYSICS.JUMP;
+    const jumpJustPressed =
+      intent.jumpJustPressed !== undefined
+        ? Boolean(intent.jumpJustPressed)
+        : Boolean(intent.jump) && !this._prevJumpHeld;
+    const jumpHeld =
+      intent.jumpHeld !== undefined
+        ? Boolean(intent.jumpHeld)
+        : Boolean(intent.jump);
+    const downHeld = Boolean(intent.down || (intent.vertical ?? 0) > 0);
+
+    let droppedThrough = false;
+    if (downHeld && this.isGrounded()) {
+      droppedThrough = this.startDropThrough();
+    } else if (jumpJustPressed) {
+      this.jumpBufferTimerMs = jumpCfg.JUMP_BUFFER_MS;
+    }
+
+    if (intent.dash && !droppedThrough) {
       const dirHint = intent.horizontal !== 0 ? intent.horizontal : this.facing || 1;
       this.startDash(dirHint);
     }
@@ -640,14 +888,18 @@ export class Player {
         (this.dashDirection > 0 && this.body?.blocked?.right) ||
         (this.dashDirection < 0 && this.body?.blocked?.left)
       ) {
-        this.dashTimerMs = 0;
+        this._endDash();
         this.body.setVelocityX(0);
       } else {
         this.body.setVelocityX(this.dashDirection * this.dashSpeed);
+        if (this.isAirDash) {
+          this.body.setVelocityY?.(0);
+        }
       }
-      if (intent.jump) {
+      if (!droppedThrough && (this.jumpBufferTimerMs > 0 || (deltaMs == null && intent.jump))) {
         this.jump();
       }
+      this._prevJumpHeld = jumpHeld;
       return;
     }
 
@@ -658,11 +910,27 @@ export class Player {
       if (!this.continuousRun && this.body.blocked?.right) this.facing = -1;
       if (horizontal === 0) horizontal = this.continuousRun ? 1 : this.facing;
     }
-    this.moveHorizontal(horizontal);
+    this.moveHorizontal(horizontal, deltaMs);
 
-    if (intent.jump) {
-      this.jump();
+    if (!droppedThrough) {
+      if (this.jumpBufferTimerMs > 0) {
+        this.jump();
+      } else if (deltaMs == null && intent.jump) {
+        this.jump();
+      }
     }
+
+    // Variable Jump Height (jump-cut ao soltar o botão durante a subida)
+    if (
+      !jumpHeld &&
+      this.jumpCutEligible &&
+      (this.body?.velocity?.y ?? 0) < 0
+    ) {
+      this.body.setVelocityY?.(this.body.velocity.y * jumpCfg.CUT_MULTIPLIER);
+      this.jumpCutEligible = false;
+    }
+
+    this._prevJumpHeld = jumpHeld;
   }
 
   syncVisualToBody() {
@@ -706,6 +974,16 @@ export class Player {
     }
     if (this.dashTimerMs > 0) {
       this.dashTimerMs = Math.max(0, this.dashTimerMs - deltaMs);
+      const interval =
+        (this.physicsConfig.DASH ?? PHYSICS.DASH).AFTERIMAGE_INTERVAL_MS ?? 35;
+      this.afterimageTimerMs += deltaMs;
+      if (this.afterimageTimerMs >= interval && this.dashTimerMs > 0) {
+        this.afterimageTimerMs -= interval;
+        this._emitDashAfterimage();
+      }
+      if (this.dashTimerMs === 0) {
+        this._endDash();
+      }
     }
 
     if (this.flashTimerMs > 0) {
@@ -715,8 +993,74 @@ export class Player {
       }
     }
 
+    const jumpCfg = this.physicsConfig.JUMP ?? PHYSICS.JUMP;
+    const groundedNow = this.isGrounded();
+    if (groundedNow && !this._wasGrounded) {
+      this.setSquashStretch(1.26, 0.76);
+      this._emitDust('land', this.facing || 1);
+    }
+    const moveDir = Math.sign(intent?.horizontal ?? 0);
+    if (
+      groundedNow &&
+      moveDir !== 0 &&
+      this._lastMoveDir !== 0 &&
+      moveDir !== this._lastMoveDir
+    ) {
+      this._emitDust('turn', moveDir);
+    }
+    if (moveDir !== 0) {
+      this._lastMoveDir = moveDir;
+    }
+    this._wasGrounded = groundedNow;
+
+    if (this.squashScaleX !== 1 || this.squashScaleY !== 1) {
+      const nextSquash = stepSquashStretch(
+        this.squashScaleX,
+        this.squashScaleY,
+        deltaMs
+      );
+      this.squashScaleX = nextSquash.scaleX;
+      this.squashScaleY = nextSquash.scaleY;
+      this._applyVisualScale();
+    }
+
+    if (groundedNow) {
+      this.coyoteTimerMs = jumpCfg.COYOTE_TIME_MS;
+      this.jumpCutEligible = false;
+      this.airJumpsRemaining = Math.max(0, (jumpCfg.MAX_JUMPS ?? 2) - 1);
+      this.resetAirDash();
+      this.dashJumpMomentumVx = 0;
+    } else if (this.coyoteTimerMs > 0) {
+      this.coyoteTimerMs = Math.max(0, this.coyoteTimerMs - deltaMs);
+    }
+
+    if (this.jumpBufferTimerMs > 0) {
+      this.jumpBufferTimerMs = Math.max(0, this.jumpBufferTimerMs - deltaMs);
+    }
+
+    if (this.dropThroughTimerMs > 0) {
+      this.dropThroughTimerMs = Math.max(0, this.dropThroughTimerMs - deltaMs);
+    }
+    if (this.doubleJumpSpinTimerMs > 0) {
+      this.doubleJumpSpinTimerMs = Math.max(0, this.doubleJumpSpinTimerMs - deltaMs);
+      const progress = 1 - this.doubleJumpSpinTimerMs / 260;
+      const dir = this.facing >= 0 ? 1 : -1;
+      this.visual?.setAngle?.(this.doubleJumpSpinTimerMs > 0 ? dir * progress * 360 : 0);
+    }
+    if (this.airAttackStallTimerMs > 0) {
+      this.airAttackStallTimerMs = Math.max(0, this.airAttackStallTimerMs - deltaMs);
+      if (!this.isGrounded() && this.body) {
+        const jumpCfg = this.physicsConfig.JUMP ?? PHYSICS.JUMP;
+        const maxFall = jumpCfg.AIR_ATTACK_MAX_FALL_VY ?? 60;
+        if (this.body.velocity.y > maxFall) {
+          this.body?.setVelocityY?.(maxFall);
+        }
+      }
+    }
+
     if (this.isDead()) {
       this.body.setVelocityX(0);
+      this._updateAsymmetricGravity(false);
       this.syncVisualToBody();
       return;
     }
@@ -728,8 +1072,12 @@ export class Player {
       );
       this.body.setVelocityX(this.hurtKnockbackVx);
     } else {
-      this.applyInput(intent);
+      this.applyInput(intent, deltaMs);
     }
+
+    this._updateAsymmetricGravity(
+      Boolean(intent?.down || (intent?.vertical ?? 0) > 0)
+    );
 
     // Animação leve de caminhada integrada às articulações (quando não estiver atacando)
     const movingHorizontally =
