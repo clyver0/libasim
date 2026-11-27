@@ -13,7 +13,8 @@ export const PHASE_CONFIG = {
     {
       id: 1,
       name: 'FASE 1',
-      subtitle: 'ROLE DA LIBERDADE',
+      venueName: 'PRAÇA DA LIBERDADE',
+      subtitle: 'PRAÇA DA LIBERDADE',
       color: '#38bdf8',
       scaling: { hp: 1, strength: 1, speed: 1 },
       antRain: false,
@@ -21,7 +22,9 @@ export const PHASE_CONFIG = {
     {
       id: 2,
       name: 'FASE 2',
-      subtitle: 'A coisa esquenta',
+      venueName: 'VAGABAILE',
+      theme: 'vagabaile',
+      subtitle: 'VAGABAILE',
       color: '#facc15',
       scaling: { hp: 1.2, strength: 1.15, speed: 1.05 },
       antRain: false,
@@ -29,7 +32,8 @@ export const PHASE_CONFIG = {
     {
       id: 3,
       name: 'FASE 3',
-      subtitle: 'Caos total',
+      venueName: 'VERGUEIRO',
+      subtitle: 'VERGUEIRO',
       color: '#fb923c',
       scaling: { hp: 1.45, strength: 1.3, speed: 1.1 },
       antRain: false,
@@ -37,7 +41,9 @@ export const PHASE_CONFIG = {
     {
       id: 4,
       name: 'FASE 4',
-      subtitle: 'CHUVA DE FORMIGAS!',
+      venueName: 'MADAME',
+      theme: 'madame',
+      subtitle: 'MADAME — CHUVA DE FORMIGAS!',
       color: '#f87171',
       scaling: { hp: 1.75, strength: 1.5, speed: 1.18 },
       antRain: true,

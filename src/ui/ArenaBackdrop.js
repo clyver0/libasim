@@ -3,6 +3,67 @@ import { SeededRandom } from '../utils/SeededRandom.js';
 const STAGE_ACCENT_COLORS = [0x38bdf8, 0x10b981, 0xf59e0b, 0xd946ef];
 
 /**
+ * Perfis visuais por fase (0..3 -> Fases 1..4).
+ * - Fase 2 (Vagabaile, índice 1): balada mais clara e iluminada, luzes quentes/vibrantes.
+ * - Fase 4 (Madame, índice 3): ambiente bem mais escuro com luzes de balada piscando freneticamente
+ *   atrás dos personagens (preservando legibilidade de player, inimigos e nomes).
+ */
+export const STAGE_VISUAL_PROFILES = [
+  {
+    id: 'liberdade',
+    brightness: 0.55,
+    darkOverlayAlpha: 0,
+    brightWashAlpha: 0,
+    clubLightAlpha: 0,
+    strobeEnabled: false,
+    strobeIntervalMs: 0,
+    accent: 0x38bdf8,
+    lightColors: [0x38bdf8, 0xfde68a],
+  },
+  {
+    id: 'vagabaile',
+    brightness: 0.88,
+    darkOverlayAlpha: 0,
+    brightWashAlpha: 0.24,
+    clubLightAlpha: 0.24,
+    strobeEnabled: false,
+    strobeIntervalMs: 650,
+    accent: 0x10b981,
+    lightColors: [0xfde047, 0x38bdf8, 0xf472b6, 0x34d399],
+  },
+  {
+    id: 'caos',
+    brightness: 0.48,
+    darkOverlayAlpha: 0.14,
+    brightWashAlpha: 0,
+    clubLightAlpha: 0.1,
+    strobeEnabled: false,
+    strobeIntervalMs: 0,
+    accent: 0xf59e0b,
+    lightColors: [0xf59e0b, 0xf97316],
+  },
+  {
+    id: 'madame',
+    brightness: 0.16,
+    darkOverlayAlpha: 0.64,
+    brightWashAlpha: 0,
+    clubLightAlpha: 0.34,
+    strobeEnabled: true,
+    strobeIntervalMs: 90,
+    accent: 0xd946ef,
+    lightColors: [0xd946ef, 0xef4444, 0x38bdf8, 0xa855f7, 0xf8fafc],
+  },
+];
+
+export function getStageVisualProfile(stageIndex = 0) {
+  const idx =
+    ((Math.floor(stageIndex) % STAGE_VISUAL_PROFILES.length) +
+      STAGE_VISUAL_PROFILES.length) %
+    STAGE_VISUAL_PROFILES.length;
+  return STAGE_VISUAL_PROFILES[idx] ?? STAGE_VISUAL_PROFILES[0];
+}
+
+/**
  * Gerencia camadas de cenário com efeito Parallax horizontal contínuo sem depender de assets extras.
  * Combina a imagem de fundo da Fase 1 (quando disponível) com silhuetas distantes, prédios médios
  * e lanternas/postes urbanos próximos que se deslocam em velocidades proporcionais à câmera.
@@ -15,6 +76,7 @@ export class ParallaxBackdrop {
       height = 540,
       seed = 'libasim-parallax',
       photoTextureKey = null,
+      photoTextureKeys = null,
     } = {}
   ) {
     this.scene = scene;
@@ -22,34 +84,37 @@ export class ParallaxBackdrop {
     this.height = height;
     this.spanWidth = width * 2;
     this.stageIndex = 0;
+    this.photoTextureKeys = Array.isArray(photoTextureKeys)
+      ? photoTextureKeys
+      : photoTextureKey
+        ? [photoTextureKey]
+        : [];
 
     this.skyBase = createCyberNightBackdrop(scene, width, height, `${seed}-sky`);
     this.skyBase?.setScrollFactor?.(0);
     this.skyBase?.setDepth?.(-35);
 
     this.photoTile = null;
+    this.photoImage = null;
+    const initialPhotoKey = this._getPhotoTextureKey(this.stageIndex);
     if (
-      photoTextureKey &&
-      scene?.textures?.exists?.(photoTextureKey) &&
+      initialPhotoKey &&
+      scene?.textures?.exists?.(initialPhotoKey) &&
       typeof scene?.add?.tileSprite === 'function'
     ) {
       this.photoTile = scene.add
-        .tileSprite(width / 2, height / 2, width, height, photoTextureKey)
+        .tileSprite(width / 2, height / 2, width, height, initialPhotoKey)
         .setScrollFactor(0)
         .setDepth(-32)
         .setAlpha(0.72);
-      const src = scene.textures.get(photoTextureKey)?.getSourceImage?.();
-      if (src?.height > 0) {
-        const scale = height / src.height;
-        this.photoTile.setTileScale?.(scale, scale);
-      }
+      this._applyPhotoTileScale(initialPhotoKey);
     } else if (
-      photoTextureKey &&
-      scene?.textures?.exists?.(photoTextureKey) &&
+      initialPhotoKey &&
+      scene?.textures?.exists?.(initialPhotoKey) &&
       typeof scene?.add?.image === 'function'
     ) {
       this.photoImage = scene.add
-        .image(width / 2, height / 2, photoTextureKey)
+        .image(width / 2, height / 2, initialPhotoKey)
         .setDisplaySize(width, height)
         .setScrollFactor(0)
         .setDepth(-32)
@@ -59,9 +124,13 @@ export class ParallaxBackdrop {
     this.farLayer = scene?.add?.graphics?.()?.setDepth?.(-28)?.setScrollFactor?.(0) ?? null;
     this.midLayer = scene?.add?.graphics?.()?.setDepth?.(-24)?.setScrollFactor?.(0) ?? null;
     this.nearLayer = scene?.add?.graphics?.()?.setDepth?.(-18)?.setScrollFactor?.(0) ?? null;
+    this.ambienceLayer = scene?.add?.graphics?.()?.setDepth?.(-14)?.setScrollFactor?.(0) ?? null;
+    this.ambienceElapsedMs = 0;
+    this.strobeTick = 0;
 
     this._seed = seed;
     this._drawParallaxStrips();
+    this._drawStageAmbience();
   }
 
   _drawParallaxStrips() {
@@ -73,50 +142,10 @@ export class ParallaxBackdrop {
 
     if (this.farLayer) {
       this.farLayer.clear();
-      for (let copy = 0; copy < 2; copy += 1) {
-        const offsetX = copy * this.width;
-        const localRng = new SeededRandom(`${this._seed}-far`);
-        let x = 0;
-        while (x < this.width) {
-          const bw = localRng.int(58, 108);
-          const bh = localRng.int(120, 235);
-          const by = h - 40 - bh;
-          this.farLayer.fillStyle(0x0b1326, 0.56);
-          this.farLayer.fillRect(offsetX + x, by, bw - 4, bh + 40);
-          x += bw;
-        }
-      }
     }
 
     if (this.midLayer) {
       this.midLayer.clear();
-      for (let copy = 0; copy < 2; copy += 1) {
-        const offsetX = copy * this.width;
-        const localRng = new SeededRandom(`${this._seed}-mid`);
-        let x = 8;
-        while (x < this.width - 20) {
-          const bw = localRng.int(68, 112);
-          const bh = localRng.int(80, 165);
-          const by = h - 40 - bh;
-          this.midLayer.fillStyle(0x0f172a, 0.72);
-          this.midLayer.fillRect(offsetX + x, by, bw - 8, bh + 40);
-          this.midLayer.lineStyle(1.5, accent, 0.28);
-          this.midLayer.strokeRect(offsetX + x, by, bw - 8, bh);
-
-          for (let wy = by + 14; wy < h - 58; wy += 18) {
-            for (let wx = x + 10; wx < x + bw - 20; wx += 16) {
-              if (localRng.next() < 0.35) {
-                this.midLayer.fillStyle(
-                  localRng.next() < 0.7 ? 0xfde68a : accent,
-                  0.32
-                );
-                this.midLayer.fillRect(offsetX + wx, wy, 6, 8);
-              }
-            }
-          }
-          x += bw + 10;
-        }
-      }
     }
 
     if (this.nearLayer) {
@@ -144,13 +173,103 @@ export class ParallaxBackdrop {
     void rng;
   }
 
+  _drawStageAmbience() {
+    if (!this.ambienceLayer) return;
+    const g = this.ambienceLayer;
+    g.clear();
+
+    const profile = getStageVisualProfile(this.stageIndex);
+    const w = this.width;
+    const h = this.height;
+
+    // Fase 2 (Vagabaile): balada mais clara e iluminada, com luzes quentes e holofotes amplos
+    if (profile.brightWashAlpha > 0) {
+      g.fillStyle(0x38bdf8, profile.brightWashAlpha * 0.55);
+      g.fillRect(0, 0, w, h);
+      g.fillStyle(0xfef08a, profile.brightWashAlpha * 0.45);
+      g.fillRect(0, 0, w, h * 0.65);
+
+      const colors = profile.lightColors ?? [0xfde047, 0x38bdf8];
+      const beamCount = 4;
+      for (let i = 0; i < beamCount; i += 1) {
+        const bx = ((i + 0.5) / beamCount) * w;
+        const sway = Math.sin(this.ambienceElapsedMs * 0.002 + i * 1.4) * 38;
+        const c = colors[i % colors.length];
+        g.fillStyle(c, profile.clubLightAlpha * 0.55);
+        g.fillEllipse?.(bx + sway, h * 0.36, 170, 290);
+        g.fillStyle(0xffffff, 0.28);
+        g.fillCircle(bx, 18, 12);
+      }
+      return;
+    }
+
+    // Fase 4 (Madame): ambiente bem mais escuro com luzes de balada piscando freneticamente
+    if (profile.darkOverlayAlpha > 0) {
+      g.fillStyle(0x02030a, profile.darkOverlayAlpha);
+      g.fillRect(0, 0, w, h);
+    }
+
+    if (profile.strobeEnabled) {
+      const colors = profile.lightColors ?? [0xd946ef, 0xef4444, 0x38bdf8];
+      const tick = this.strobeTick;
+      const primaryColor = colors[tick % colors.length];
+      const secondaryColor = colors[(tick + 2) % colors.length];
+      const flashAlpha = tick % 2 === 0 ? profile.clubLightAlpha : profile.clubLightAlpha * 0.45;
+
+      // Feixes/holofotes diagonais piscantes atrás da ação (depth -14 preserva legibilidade)
+      for (let i = 0; i < 4; i += 1) {
+        const anchorX = ((i + 0.5) / 4) * w;
+        const sweepX =
+          anchorX + Math.sin(this.ambienceElapsedMs * 0.015 + i * 1.9 + tick) * 180;
+        const beamColor = i % 2 === 0 ? primaryColor : secondaryColor;
+        g.lineStyle(26, beamColor, flashAlpha * 0.65);
+        g.lineBetween(anchorX, 0, sweepX, h - 32);
+        g.lineStyle(8, 0xffffff, flashAlpha * 0.55);
+        g.lineBetween(anchorX, 0, sweepX, h - 32);
+      }
+
+      // Flash sutil no topo da pista sem ofuscar personagens nem nomes
+      g.fillStyle(primaryColor, flashAlpha * 0.28);
+      g.fillRect(0, 0, w, h * 0.42);
+    }
+  }
+
+  _getPhotoTextureKey(stageIndex = 0) {
+    if (!this.photoTextureKeys.length) return null;
+    const idx = Math.max(0, Math.min(this.photoTextureKeys.length - 1, Math.floor(stageIndex)));
+    return this.photoTextureKeys[idx] ?? null;
+  }
+
+  _applyPhotoTileScale(textureKey) {
+    if (!this.photoTile || !textureKey) return;
+    const src = this.scene?.textures?.get?.(textureKey)?.getSourceImage?.();
+    if (src?.height > 0) {
+      const scale = this.height / src.height;
+      this.photoTile.setTileScale?.(scale, scale);
+    }
+  }
+
   setStageIndex(stageIndex = 0) {
     if (this.stageIndex === stageIndex) return;
     this.stageIndex = stageIndex;
+    const nextPhotoKey = this._getPhotoTextureKey(stageIndex);
+    if (nextPhotoKey && this.scene?.textures?.exists?.(nextPhotoKey)) {
+      if (this.photoTile) {
+        this.photoTile.setTexture?.(nextPhotoKey);
+        this._applyPhotoTileScale(nextPhotoKey);
+      }
+      if (this.photoImage) {
+        this.photoImage.setTexture?.(nextPhotoKey);
+        this.photoImage.setDisplaySize?.(this.width, this.height);
+      }
+    }
+    this.ambienceElapsedMs = 0;
+    this.strobeTick = 0;
     this._drawParallaxStrips();
+    this._drawStageAmbience();
   }
 
-  update(scrollX = 0) {
+  update(scrollX = 0, deltaMs = 16.67) {
     const wrap = (factor) => {
       const mod = ((scrollX * factor) % this.width + this.width) % this.width;
       return -mod;
@@ -161,6 +280,17 @@ export class ParallaxBackdrop {
     this.farLayer?.setPosition?.(wrap(0.18), 0);
     this.midLayer?.setPosition?.(wrap(0.36), 0);
     this.nearLayer?.setPosition?.(wrap(0.62), 0);
+
+    const profile = getStageVisualProfile(this.stageIndex);
+    if (profile.strobeEnabled || profile.brightWashAlpha > 0) {
+      this.ambienceElapsedMs += Math.max(0, deltaMs);
+      if (profile.strobeEnabled && profile.strobeIntervalMs > 0) {
+        this.strobeTick = Math.floor(
+          this.ambienceElapsedMs / profile.strobeIntervalMs
+        );
+      }
+      this._drawStageAmbience();
+    }
   }
 
   setVisible(visible = true) {
@@ -171,6 +301,7 @@ export class ParallaxBackdrop {
     this.farLayer?.setVisible?.(show);
     this.midLayer?.setVisible?.(show);
     this.nearLayer?.setVisible?.(show);
+    this.ambienceLayer?.setVisible?.(show);
   }
 
   destroy() {
@@ -180,6 +311,7 @@ export class ParallaxBackdrop {
     this.farLayer?.destroy?.();
     this.midLayer?.destroy?.();
     this.nearLayer?.destroy?.();
+    this.ambienceLayer?.destroy?.();
   }
 }
 
