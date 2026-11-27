@@ -7,6 +7,14 @@ O arquivo registra funcionalidades implementadas, modificações técnicas e cor
 
 ## [Unreleased]
 
+### Etapa 6 — Mecânicas Especiais (Duplo, Tank Super Armor/Arremesso, Ranged Projéteis), Nomes nos Inimigos e Estética das Fases 2 e 4
+- **Nomes por Fase e Variantes de Tank (`src/entities/Enemy.js`, `src/data/enemies.js`, `src/constants/expansion.js`)**: adicionados `PHASE_ENEMY_NAMES` (listas das Fases 1–4: Praça da Liberdade, Vagabaile, Vergueiro e Madame), `TANK_VARIANTS` (`Camilão do Pneu` roxo, `Walitaverso afeminado` rosa, `Gordona punk` lilás claro) e `resolveEnemyIdentity()`, exibindo o nome sorteado por fase/arquétipo no `nameLabel` acima de cada inimigo.
+- **Duplo de mãos dadas (`src/entities/Enemy.js`, `src/data/enemies.js`)**: renderização de 2 personagens conectados pelas mãos (`visual` + `visualPartner`) permanecendo juntos até o fim do KO, com avanço sincronizado durante `ATTACKING` e hitbox alargada.
+- **Tank com Super Armor, Variantes e Arremesso (`src/data/enemies.js`, `src/constants/enemies.js`, `src/systems/CharacterAppearanceSystem.js`, `src/entities/Enemy.js`, `src/entities/Player.js`)**: corpo ampliado e mais gordo (`extraFat: true`, `scale: 1.65`) com variantes roxo/rosa/lilás claro, telegraph de `WINDUP` reforçado, Super Armor em `WINDUP`/`ATTACKING` quebrável apenas por golpes pesados ou Combo Finishers, e ataque assinatura que arremessa o player (`TANK_THROW`) seguido de `RECOVERING` punível.
+- **Ranged com Projéteis (`src/entities/EnemyProjectile.js`, `src/entities/Enemy.js`, `src/scenes/MainScene.js`)**: disparo de projétil telegrafado ao fim do `WINDUP` com colisão, dano e limpeza automática em impacto/limites/chão.
+- **Estética das Fases 2 e 4 (`src/constants/expansion.js`, `src/ui/ArenaBackdrop.js`, `src/scenes/MainScene.js`)**: Fase 2 (**Vagabaile**) em balada mais clara e iluminada; Fase 4 (**Madame**) bem mais escura com luzes de balada piscando freneticamente atrás das entidades (`depth: -14`), mantendo legibilidade total.
+- **Testes automatizados**: adicionada suíte `tests/etapa6_special_mechanics.test.js`.
+
 ### Etapa 5 — Reformulação de Inimigos, Spawn Director por Fase e IA Coordenada
 - **Catálogo dos 5 Arquétipos e Constantes (`src/data/enemies.js`, `src/constants/enemies.js`, `src/entities/EnemyState.js`, `src/entities/Enemy.js`)**: catálogo reestruturado para `common`, `jumper`, `ranged`, `duo` e `tank`, cada um com `aiProfile` (`preferredRange`, `hesitationMs`, `superArmor`, `canJumpPlatforms`, `attackStyle`), estado `ENEMY_CONFIG.STATES.FLANKING` e tabela `ENEMY_CONFIG.PHASE_SPAWN_TABLE` com pesos e limites simultâneos das 4 fases.
 - **Spawn Director por Fase (`src/data/enemies.js`, `src/systems/SpawnSystem.js`, `src/scenes/MainScene.js`)**: adicionados `pickEnemyTypeForPhase()`, `countActiveEnemyTypes()` e `SpawnSystem.selectEnemyType()`, sorteando arquétipos pelos pesos da fase atual e respeitando os limites simultâneos de `ranged`, `duo` e `tank`.

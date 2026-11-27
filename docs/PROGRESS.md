@@ -483,6 +483,19 @@ Status: Concluída e validada via testes automatizados Vitest (validação visua
 - **Problemas conhecidos:** nenhum erro nos testes automatizados ou na revisão estática.
 - **Próxima tarefa:** Etapa 6 de `PLANNING.md` (mecânicas especiais — visual/hitbox do Duplo, Super Armor + ataque de arremesso do Tank, projéteis do Ranged e integração completa na `MainScene.js`).
 
+## Mecânicas Especiais dos Arquétipos e Estética das Fases 2 e 4 — Etapa 6
+
+Status: Concluída e validada via testes automatizados Vitest (validação visual manual no navegador pelo usuário).
+
+- [x] **Nome acima de todos os inimigos (`src/entities/Enemy.js`, `src/data/enemies.js`, `src/constants/expansion.js`):** adicionados `PHASE_ENEMY_NAMES`, `TANK_VARIANTS` (`Camilão do Pneu` roxo, `Walitaverso afeminado` rosa, `Gordona punk` lilás claro) e `resolveEnemyIdentity()`, exibindo em `nameLabel` o nome sorteado por fase/arquétipo (em vez do nome do tipo), sincronizado com o corpo físico, ocultado no KO e destruído na limpeza.
+- [x] **Duplo (`src/entities/Enemy.js`, `src/data/enemies.js`):** visual de 2 personagens lado a lado (`visual` + `visualPartner`) de mãos dadas conectadas até morrer (incluindo rotação/fade conjuntos no KO), com avanço sincronizado durante `ATTACKING` e hitbox proporcional.
+- [x] **Tank com Super Armor, Variantes e Arremesso (`src/data/enemies.js`, `src/constants/enemies.js`, `src/systems/CharacterAppearanceSystem.js`, `src/entities/Enemy.js`, `src/entities/Player.js`):** corpo bem maior e mais gordo (`bodyWidth: 60`, `bodyHeight: 86`, `scale: 1.65`, `extraFat: true`) com variantes de cor roxo (`0x9333ea`), rosa (`0xec4899`) e lilás claro (`0xd8b4fe`), telegraph reforçado em `WINDUP`, Super Armor em `WINDUP`/`ATTACKING` (golpes leves causam dano sem interromper; golpes pesados e Combo Finishers quebram a postura) e ataque assinatura (`launchesPlayer: true`) que arremessa o jogador para longe, seguido de `RECOVERING` punível.
+- [x] **Ranged com Projéteis (`src/entities/EnemyProjectile.js`, `src/entities/Enemy.js`, `src/scenes/MainScene.js`):** entidade desacoplada de projétil telegrafado disparado ao fim do `WINDUP`, com colisão contra o player, dano/knockback e destruição limpa ao acertar o jogador, o solo ou os limites da arena.
+- [x] **Estética das Fases 2 e 4 (`src/constants/expansion.js`, `src/ui/ArenaBackdrop.js`, `src/scenes/MainScene.js`):** adicionados `STAGE_VISUAL_PROFILES` e `ambienceLayer` (depth `-14`, preservando legibilidade de player, inimigos e nomes): **Fase 2 (Vagabaile)** em balada mais clara e iluminada; **Fase 4 (Madame)** em ambiente bem mais escuro com luzes de balada piscando freneticamente.
+- [x] **Testes automatizados:** criada suíte `tests/etapa6_special_mechanics.test.js` e validada compatibilidade com a suíte existente via Vitest.
+- **Problemas conhecidos:** nenhum erro nos testes automatizados ou na revisão estática.
+- **Próxima tarefa:** validação visual manual no navegador pelo usuário e definição do próximo ciclo de evolução.
+
 ## Regras de atualização
 
 Ao finalizar uma tarefa:
