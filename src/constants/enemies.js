@@ -45,10 +45,62 @@ export const ENEMY_CONFIG = {
     EDGE_DROP_MARGIN: 10,
     CLEARANCE_MARGIN: 14,
     SURFACE_TOLERANCE_Y: 12,
+    // IA Coordenada (Streets of Rage / Fight'N Rage)
+    MAX_ATTACK_TOKENS: 2,
+    FLANK_DISTANCE_MIN: 95,
+    FLANK_DISTANCE_MAX: 165,
+    FLANK_TARGET_DISTANCE: 130,
+    FLANK_REPOSITION_TOLERANCE: 20,
+    HESITATION_DEFAULT_MS: 180,
+    JUMPER_LEAP_RANGE_MIN: 70,
+    JUMPER_LEAP_RANGE_MAX: 220,
+    JUMPER_LEAP_COOLDOWN_MS: 1100,
+    RANGED_RETREAT_RANGE: 130,
+    RANGED_PREFERRED_RANGE: 230,
+  },
+
+  /**
+   * Tabela de pesos de raridade e limites simultâneos por tipo para as 4 fases.
+   * Fase 1: 80% Comum, 20% Saltador (sem Ranged/Duplo/Tank)
+   * Fase 2: 50% Comum, 20% Saltador, 18% Ranged, 12% Duplo (máx 1 Ranged, 1 Duplo)
+   * Fase 3: 38% Comum, 18% Saltador, 18% Ranged, 16% Duplo, 10% Tank (máx 2 Ranged, 1 Duplo, 1 Tank)
+   * Fase 4: 28% Comum, 18% Saltador, 20% Ranged, 20% Duplo, 14% Tank (máx 2 Ranged, 2 Duplos, 1 Tank)
+   */
+  PHASE_SPAWN_TABLE: {
+    1: {
+      weights: { common: 80, jumper: 20, ranged: 0, duo: 0, tank: 0 },
+      maxSimultaneousByType: { ranged: 0, duo: 0, tank: 0 },
+    },
+    2: {
+      weights: { common: 50, jumper: 20, ranged: 18, duo: 12, tank: 0 },
+      maxSimultaneousByType: { ranged: 1, duo: 1, tank: 0 },
+    },
+    3: {
+      weights: { common: 38, jumper: 18, ranged: 18, duo: 16, tank: 10 },
+      maxSimultaneousByType: { ranged: 2, duo: 1, tank: 1 },
+    },
+    4: {
+      weights: { common: 28, jumper: 18, ranged: 20, duo: 20, tank: 14 },
+      maxSimultaneousByType: { ranged: 2, duo: 2, tank: 1 },
+    },
   },
 
   HURT_DURATION_MS: 180,
+  HURT_FRICTION_PER_SEC: 9,
+  AIR_JUGGLE_LIFT_VY: -220,
+  HIT_SHAKE_AMPLITUDE_PX: 4,
+  HIT_SHAKE_DURATION_MS: 110,
   KNOCKBACK_VELOCITY_SCALE: 6,
+
+  KO: {
+    LAUNCH_VX_MIN: 320,
+    LAUNCH_VX_SCALE: 10,
+    LAUNCH_VY: -380,
+    GROUND_FRICTION_PER_SEC: 10,
+    GROUND_STAY_MS: 650,
+    FADE_OUT_MS: 450,
+    FALL_SPIN_SPEED: 7.5,
+  },
 
   PLAYER_INVULNERABILITY_MS: 550,
   PLAYER_HURT_KNOCKBACK_DURATION_MS: 140,
@@ -58,6 +110,7 @@ export const ENEMY_CONFIG = {
   STATES: {
     FALLING: 'falling',
     CHASING: 'chasing',
+    FLANKING: 'flanking',
     WINDUP: 'windup',
     ATTACKING: 'attacking',
     RECOVERING: 'recovering',

@@ -22,6 +22,7 @@ export class Enemy {
     this.facing = -1;
     this.animTimeMs = Math.random() * 600;
     this.hurtTimerMs = 0;
+    this.hitShakeTimerMs = 0;
     this.flashTimerMs = 0;
     this.attackTimerMs = 0;
     this.attackCooldownMs = 0;
@@ -30,11 +31,20 @@ export class Enemy {
     this.currentHitboxBounds = null;
     this.destroyed = false;
     this.moveSpeedMultiplier = 1;
+    this.koPhase = null;
+    this.koTimerMs = 0;
+    this.koAlpha = 1;
+    this.koDirection = 1;
+    this.koRotation = 0;
 
     // Estado interno por inimigo para IA sem alocações por frame
     this.aiMemory = {
       decisionTimerMs: 0,
       jumpCooldownMs: 0,
+      leapCooldownMs: 0,
+      hesitationTimerMs: 0,
+      role: 'attacker',
+      flankSide: 0,
       stuckTimerMs: 0,
       lastCheckX: x,
       unstickTimerMs: 0,
@@ -164,6 +174,17 @@ export class Enemy {
         attackProgress,
       }
     );
+
+    // Telegraph claro acima da cabeça durante WINDUP
+    if (behavior === ENEMY_CONFIG.STATES.WINDUP && this.visual?.fillStyle) {
+      const headY = -(this.state.bodyHeight / 2) - 22;
+      const pulse = 1 + Math.sin(this.animTimeMs * 0.04) * 0.25;
+      this.visual.fillStyle(0xfef08a, 0.95);
+      this.visual.fillRect(-2 * pulse, headY - 10 * pulse, 4 * pulse, 10 * pulse);
+      this.visual.fillCircle(0, headY + 4 * pulse, 2.5 * pulse);
+      this.visual.lineStyle?.(2, 0xef4444, 0.9);
+      this.visual.strokeCircle?.(0, headY - 2, 11 * pulse);
+    }
   }
 
   _redrawHpBar() {
@@ -266,7 +287,26 @@ export class Enemy {
     this._spawnHitFeedbackText({ ...hitInfo, damage: applied || hitInfo.damage });
 
     if (this.state.isDead()) {
-      this.body.setVelocityX(0);
+      if (!this.koPhase) {
+        const koCfg = ENEMY_CONFIG.KO ?? {};
+        this.koPhase = 'airborne';
+        this.koDirection = hitInfo.direction ?? 1;
+        this.koTimerMs = 0;
+        this.koAlpha = 1;
+        this.koRotation = 0;
+        const launchVx = Math.max(
+          koCfg.LAUNCH_VX_MIN ?? 320,
+          (hitInfo.knockback ?? 0) * (koCfg.LAUNCH_VX_SCALE ?? 10)
+        );
+        const launchVy = Math.min(
+          koCfg.LAUNCH_VY ?? -380,
+          hitInfo.attack?.knockbackY ?? (koCfg.LAUNCH_VY ?? -380)
+        );
+        this.body?.setVelocityX?.(this.koDirection * launchVx);
+        this.body?.setVelocityY?.(launchVy);
+        this.hpBar?.setVisible?.(false);
+        this._redrawVisual();
+      }
       if (!this.state.defeatedHandled) {
         this.state.defeatedHandled = true;
         if (typeof this.onDefeated === 'function') {
@@ -277,11 +317,22 @@ export class Enemy {
     }
 
     this.state.setBehaviorState(ENEMY_CONFIG.STATES.HURT);
-    this.hurtTimerMs = ENEMY_CONFIG.HURT_DURATION_MS;
+    this.hurtTimerMs =
+      hitInfo.attack?.hitstunMs ?? ENEMY_CONFIG.HURT_DURATION_MS;
+    this.hitShakeTimerMs = ENEMY_CONFIG.HIT_SHAKE_DURATION_MS ?? 110;
     const dir = hitInfo.direction ?? 1;
     const knockbackSpeed =
       (hitInfo.knockback ?? 0) * ENEMY_CONFIG.KNOCKBACK_VELOCITY_SCALE;
     this.body.setVelocityX(dir * knockbackSpeed);
+
+    const knockbackY = hitInfo.attack?.knockbackY ?? 0;
+    if (knockbackY < 0) {
+      this.body.setVelocityY?.(knockbackY);
+    } else if (!this.isGrounded()) {
+      const currentVy = this.body?.velocity?.y ?? 0;
+      const liftVy = ENEMY_CONFIG.AIR_JUGGLE_LIFT_VY ?? -220;
+      this.body.setVelocityY?.(Math.min(currentVy, liftVy));
+    }
   }
 
   stopCombat() {
@@ -306,8 +357,71 @@ export class Enemy {
     }
   }
 
+  isReadyForCleanup() {
+    if (this.destroyed) return true;
+    if (!this.isDead()) return false;
+    return !this.koPhase || this.koPhase === 'done';
+  }
+
+  updateKO(deltaMs) {
+    if (this.destroyed || !this.isDead() || !this.koPhase || this.koPhase === 'done') {
+      return;
+    }
+    const koCfg = ENEMY_CONFIG.KO ?? {};
+    const dt = Math.max(0, deltaMs) / 1000;
+    const targetLyingRot = this.koDirection * (Math.PI / 2);
+
+    if (this.koPhase === 'airborne') {
+      const spinStep = (koCfg.FALL_SPIN_SPEED ?? 7.5) * dt * this.koDirection;
+      const nextRot = this.koRotation + spinStep;
+      this.koRotation =
+        this.koDirection > 0
+          ? Math.min(targetLyingRot, nextRot)
+          : Math.max(targetLyingRot, nextRot);
+      this.visual?.setRotation?.(this.koRotation);
+
+      if (this.isGrounded() && (this.body?.velocity?.y ?? 0) >= 0) {
+        this.koPhase = 'grounded';
+        this.koTimerMs = koCfg.GROUND_STAY_MS ?? 650;
+        this.koRotation = targetLyingRot;
+        this.visual?.setRotation?.(this.koRotation);
+      }
+      return;
+    }
+
+    if (this.koPhase === 'grounded') {
+      const friction = koCfg.GROUND_FRICTION_PER_SEC ?? 10;
+      const currentVx = this.body?.velocity?.x ?? 0;
+      const decayedVx = currentVx * Math.exp(-friction * dt);
+      this.body?.setVelocityX?.(Math.abs(decayedVx) < 4 ? 0 : decayedVx);
+
+      this.koTimerMs = Math.max(0, this.koTimerMs - deltaMs);
+      if (this.koTimerMs <= 0) {
+        this.koPhase = 'fading';
+        this.koTimerMs = koCfg.FADE_OUT_MS ?? 450;
+        this.body?.setVelocityX?.(0);
+      }
+      return;
+    }
+
+    if (this.koPhase === 'fading') {
+      const fadeDuration = koCfg.FADE_OUT_MS ?? 450;
+      this.koTimerMs = Math.max(0, this.koTimerMs - deltaMs);
+      this.koAlpha = fadeDuration > 0 ? this.koTimerMs / fadeDuration : 0;
+      this.visual?.setAlpha?.(this.koAlpha);
+      if (this.koTimerMs <= 0) {
+        this.koAlpha = 0;
+        this.koPhase = 'done';
+      }
+    }
+  }
+
   update(deltaMs, aiIntent, player) {
-    if (this.destroyed || this.isDead()) return;
+    if (this.destroyed) return;
+    if (this.isDead()) {
+      this.updateKO(deltaMs);
+      return;
+    }
     this.animTimeMs += deltaMs;
 
     if (player?.isDead?.()) {
@@ -319,6 +433,18 @@ export class Enemy {
       this.flashTimerMs = Math.max(0, this.flashTimerMs - deltaMs);
     }
 
+    if (this.hitShakeTimerMs > 0) {
+      this.hitShakeTimerMs = Math.max(0, this.hitShakeTimerMs - deltaMs);
+      if (this.visual && this.body) {
+        const amp = ENEMY_CONFIG.HIT_SHAKE_AMPLITUDE_PX ?? 4;
+        const offsetX =
+          this.hitShakeTimerMs > 0
+            ? Math.sin(this.animTimeMs * 0.18) * amp
+            : 0;
+        this.visual.x = this.body.x + this.body.halfWidth + offsetX;
+      }
+    }
+
     if (this.attackCooldownMs > 0) {
       this.attackCooldownMs = Math.max(0, this.attackCooldownMs - deltaMs);
     }
@@ -327,6 +453,10 @@ export class Enemy {
 
     if (behavior === ENEMY_CONFIG.STATES.HURT) {
       this.hurtTimerMs -= deltaMs;
+      const friction = ENEMY_CONFIG.HURT_FRICTION_PER_SEC ?? 9;
+      const currentVx = this.body?.velocity?.x ?? 0;
+      const decayedVx = currentVx * Math.exp(-friction * (Math.max(0, deltaMs) / 1000));
+      this.body?.setVelocityX?.(Math.abs(decayedVx) < 4 ? 0 : decayedVx);
       if (this.hurtTimerMs <= 0) {
         this.state.setBehaviorState(
           this.isGrounded()
@@ -419,7 +549,12 @@ export class Enemy {
     if (this.destroyed || !this.body) return;
     const centerX = this.body.x + this.body.halfWidth;
     const centerY = this.body.y + this.body.halfHeight;
-    this.visual?.setPosition(centerX, centerY);
+    let koOffsetY = 0;
+    if (this.koPhase && this.koRotation) {
+      const lieProgress = Math.min(1, Math.abs(this.koRotation) / (Math.PI / 2));
+      koOffsetY = Math.max(0, this.body.halfHeight - 6) * lieProgress;
+    }
+    this.visual?.setPosition(centerX, centerY + koOffsetY);
     this.hpBar?.setPosition(centerX, centerY);
   }
 

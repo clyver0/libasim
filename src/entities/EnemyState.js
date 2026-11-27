@@ -19,6 +19,21 @@ export class EnemyState {
     this.bodyWidth = enemyData.bodyWidth;
     this.bodyHeight = enemyData.bodyHeight;
     this.visualPreset = enemyData.visualPreset ?? null;
+    this.aiProfile = enemyData.aiProfile
+      ? {
+          ...enemyData.aiProfile,
+          rangedConfig: enemyData.aiProfile.rangedConfig
+            ? { ...enemyData.aiProfile.rangedConfig }
+            : undefined,
+        }
+      : {
+          preferredRange: enemyData.attack?.rangeX ?? 44,
+          hesitationMs: ENEMY_CONFIG.AI.HESITATION_DEFAULT_MS,
+          superArmor: false,
+          canJumpPlatforms: true,
+          attackStyle: 'melee',
+        };
+    this.superArmor = Boolean(this.aiProfile.superArmor);
     this.countsAsCommonEnemy = enemyData.countsAsCommonEnemy !== false;
 
     this.maxHp = Math.max(1, Math.round(stats.maxHp));

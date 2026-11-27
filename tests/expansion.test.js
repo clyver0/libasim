@@ -693,13 +693,13 @@ describe('Expansão — Personagens, Habilidades, Bebidas, Fases, Formigas, Efei
     expect(transitions.map((t) => t.to)).toEqual([2, 3, 4]);
     expect(phases.isAntRainPhase()).toBe(true);
 
-    // Variedade crescente por fase
+    // Variedade crescente por fase (catálogo reformulado de 5 arquétipos)
     const countUnlocked = (kills) =>
       ENEMY_TYPES.filter((e) => kills >= (e.unlockAtDefeated ?? 0)).length;
     expect(countUnlocked(0)).toBeLessThan(countUnlocked(25));
     expect(countUnlocked(25)).toBeLessThan(countUnlocked(50));
-    expect(countUnlocked(50)).toBeLessThan(countUnlocked(75));
-    expect(ENEMY_TYPES.length).toBeGreaterThanOrEqual(10);
+    expect(countUnlocked(50)).toBe(5);
+    expect(ENEMY_TYPES.length).toBe(5);
     expect(pickEnemyTypeForProgress(85)).toBeDefined();
 
     // Escalonamento combinado (DifficultySystem + PhaseSystem) e ajuste de inimigo ativo

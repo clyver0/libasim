@@ -1,25 +1,32 @@
 import { ENEMY_CONFIG } from '../constants/enemies.js';
 
 /**
- * Catálogo configurável de tipos distintos de inimigos comuns.
- * Cada tipo possui atributos, tamanho, alcance, padrão de ataque e identidade visual própria.
+ * Catálogo dos 5 arquétipos de inimigos comuns (Etapa 5 — Streets of Rage / Fight'N Rage / Ninja Gaiden).
+ * Cada arquétipo possui atributos base, hitbox/ataque, identidade visual e `aiProfile`.
  */
-export const DEFAULT_ENEMY_TYPE_ID = 'common_brawler';
+export const DEFAULT_ENEMY_TYPE_ID = 'common';
 
 export const ENEMY_TYPES = [
   {
-    id: 'common_brawler',
-    name: 'Briguento de Rua',
+    id: 'common',
+    name: 'Comum',
     color: 0xf43f5e,
     bodyWidth: 24,
     bodyHeight: 56,
     unlockAtDefeated: 0,
-    spawnWeight: 42,
+    spawnWeight: 80,
     visualPreset: {
       scale: 1,
       armStrokeWidth: 3.4,
       torsoStrokeWidth: 3.4,
       activeTypes: ['ninja_headband'],
+    },
+    aiProfile: {
+      preferredRange: 44,
+      hesitationMs: 180,
+      superArmor: false,
+      canJumpPlatforms: true,
+      attackStyle: 'melee',
     },
     baseStats: {
       maxHp: 56,
@@ -30,7 +37,7 @@ export const ENEMY_TYPES = [
       damageReduction: 0,
     },
     attack: {
-      id: 'enemy_strike',
+      id: 'common_strike',
       name: 'Golpe Direto',
       isCombo: false,
       baseDamage: 10,
@@ -49,223 +56,209 @@ export const ENEMY_TYPES = [
     },
   },
   {
-    id: 'swift_rusher',
-    name: 'Corredor Furioso',
+    id: 'jumper',
+    name: 'Saltador',
     color: 0xeab308,
     bodyWidth: 22,
-    bodyHeight: 50,
-    unlockAtDefeated: 4,
-    spawnWeight: 28,
+    bodyHeight: 52,
+    unlockAtDefeated: 0,
+    spawnWeight: 20,
     visualPreset: {
-      scale: 0.9,
+      scale: 0.92,
       armStrokeWidth: 3.0,
       torsoStrokeWidth: 3.1,
-      activeTypes: ['rocket_shoes', 'ninja_headband'],
+      activeTypes: ['spring_legs', 'ninja_headband'],
+    },
+    aiProfile: {
+      preferredRange: 120,
+      hesitationMs: 120,
+      superArmor: false,
+      canJumpPlatforms: true,
+      attackStyle: 'aerial_leap',
+      leapRangeMin: ENEMY_CONFIG.AI.JUMPER_LEAP_RANGE_MIN,
+      leapRangeMax: ENEMY_CONFIG.AI.JUMPER_LEAP_RANGE_MAX,
+      leapCooldownMs: ENEMY_CONFIG.AI.JUMPER_LEAP_COOLDOWN_MS,
     },
     baseStats: {
-      maxHp: 38,
-      strength: 8,
-      moveSpeed: 225,
-      attackSpeed: 1.28,
-      jumpVelocity: ENEMY_CONFIG.DEFAULT_JUMP_VELOCITY * 1.05,
+      maxHp: 44,
+      strength: 9,
+      moveSpeed: 224,
+      attackSpeed: 1.2,
+      jumpVelocity: ENEMY_CONFIG.DEFAULT_JUMP_VELOCITY * 1.12,
       damageReduction: 0,
     },
     attack: {
-      id: 'rusher_jab',
-      name: 'Investida Rápida',
+      id: 'jumper_dive',
+      name: 'Voadora Aérea',
       isCombo: false,
-      baseDamage: 8,
-      windupMs: 190,
-      activeMs: 95,
-      recoveryMs: 380,
-      knockback: 15,
-      rangeX: 40,
-      rangeY: 38,
+      baseDamage: 10,
+      windupMs: 200,
+      activeMs: 115,
+      recoveryMs: 420,
+      knockback: 20,
+      rangeX: 48,
+      rangeY: 48,
       hitbox: {
-        width: 32,
-        height: 24,
-        offsetX: 20,
-        offsetY: -4,
-      },
-    },
-  },
-  {
-    id: 'heavy_bruiser',
-    name: 'Brutamontes',
-    color: 0xea580c,
-    bodyWidth: 30,
-    bodyHeight: 64,
-    unlockAtDefeated: 12,
-    spawnWeight: 18,
-    visualPreset: {
-      scale: 1.15,
-      armStrokeWidth: 5.5,
-      torsoStrokeWidth: 4.4,
-      activeTypes: ['concrete_shoulders', 'beer_belly'],
-    },
-    baseStats: {
-      maxHp: 100,
-      strength: 13,
-      moveSpeed: 132,
-      attackSpeed: 0.85,
-      jumpVelocity: ENEMY_CONFIG.DEFAULT_JUMP_VELOCITY * 0.96,
-      damageReduction: 0.1,
-    },
-    attack: {
-      id: 'bruiser_smash',
-      name: 'Marretada',
-      isCombo: false,
-      baseDamage: 15,
-      windupMs: 340,
-      activeMs: 135,
-      recoveryMs: 620,
-      knockback: 36,
-      rangeX: 50,
-      rangeY: 46,
-      hitbox: {
-        width: 44,
-        height: 32,
-        offsetX: 26,
+        width: 38,
+        height: 30,
+        offsetX: 22,
         offsetY: -2,
       },
     },
   },
   {
-    id: 'elite_enforcer',
-    name: 'Segurança de Elite',
+    id: 'ranged',
+    name: 'Atirador',
+    color: 0x22d3ee,
+    bodyWidth: 22,
+    bodyHeight: 56,
+    unlockAtDefeated: 25,
+    spawnWeight: 18,
+    visualPreset: {
+      scale: 0.96,
+      armStrokeWidth: 2.8,
+      torsoStrokeWidth: 3.2,
+      activeTypes: ['precision_glasses'],
+    },
+    aiProfile: {
+      preferredRange: ENEMY_CONFIG.AI.RANGED_PREFERRED_RANGE,
+      retreatRange: ENEMY_CONFIG.AI.RANGED_RETREAT_RANGE,
+      hesitationMs: 240,
+      superArmor: false,
+      canJumpPlatforms: true,
+      attackStyle: 'ranged',
+      rangedConfig: {
+        projectileSpeed: 240,
+        projectileRadius: 8,
+        maxRange: 340,
+        cooldownMs: 1600,
+      },
+    },
+    baseStats: {
+      maxHp: 46,
+      strength: 9,
+      moveSpeed: 160,
+      attackSpeed: 0.95,
+      jumpVelocity: ENEMY_CONFIG.DEFAULT_JUMP_VELOCITY,
+      damageReduction: 0,
+    },
+    attack: {
+      id: 'ranged_shot',
+      name: 'Disparo Telegrafado',
+      isCombo: false,
+      isRanged: true,
+      baseDamage: 11,
+      windupMs: 360,
+      activeMs: 120,
+      recoveryMs: 620,
+      knockback: 18,
+      rangeX: 340,
+      rangeY: 64,
+      hitbox: {
+        width: 28,
+        height: 20,
+        offsetX: 24,
+        offsetY: -6,
+      },
+    },
+  },
+  {
+    id: 'duo',
+    name: 'Duplo',
     color: 0xa855f7,
-    bodyWidth: 26,
-    bodyHeight: 58,
+    bodyWidth: 48,
+    bodyHeight: 56,
     unlockAtDefeated: 25,
     spawnWeight: 16,
     visualPreset: {
-      scale: 1.05,
-      armStrokeWidth: 3.8,
-      torsoStrokeWidth: 3.8,
-      activeTypes: ['precision_glasses', 'boxing_gloves'],
+      scale: 1,
+      armStrokeWidth: 3.4,
+      torsoStrokeWidth: 3.4,
+      activeTypes: ['ninja_headband'],
+      isDuo: true,
+    },
+    aiProfile: {
+      preferredRange: 54,
+      hesitationMs: 220,
+      superArmor: false,
+      canJumpPlatforms: true,
+      attackStyle: 'duo_sweep',
+      isDuo: true,
     },
     baseStats: {
-      maxHp: 64,
+      maxHp: 96,
       strength: 11,
-      moveSpeed: 185,
-      attackSpeed: 1.08,
-      jumpVelocity: ENEMY_CONFIG.DEFAULT_JUMP_VELOCITY * 1.02,
-      damageReduction: 0.06,
+      moveSpeed: 162,
+      attackSpeed: 0.95,
+      jumpVelocity: ENEMY_CONFIG.DEFAULT_JUMP_VELOCITY * 0.98,
+      damageReduction: 0.05,
     },
     attack: {
-      id: 'enforcer_reach',
-      name: 'Direto Longo',
+      id: 'duo_sweep',
+      name: 'Varredura Dupla',
       isCombo: false,
-      baseDamage: 12,
-      windupMs: 240,
-      activeMs: 120,
-      recoveryMs: 470,
-      knockback: 28,
-      rangeX: 58,
+      baseDamage: 13,
+      windupMs: 290,
+      activeMs: 130,
+      recoveryMs: 560,
+      knockback: 30,
+      rangeX: 60,
       rangeY: 44,
       hitbox: {
-        width: 48,
-        height: 28,
-        offsetX: 30,
+        width: 56,
+        height: 30,
+        offsetX: 28,
         offsetY: -4,
       },
     },
   },
-  // ---- Expansão: novos arquétipos introduzidos por fase (kills 25 / 50 / 75) ----
   {
-    id: 'spear_thrower',
-    name: 'Lanceiro',
-    color: 0x22d3ee,
-    bodyWidth: 22,
-    bodyHeight: 58,
-    unlockAtDefeated: 25,
-    spawnWeight: 26,
-    visualPreset: { scale: 1, armStrokeWidth: 2.6, torsoStrokeWidth: 3.2, activeTypes: ['precision_glasses'] },
-    baseStats: { maxHp: 58, strength: 10, moveSpeed: 150, attackSpeed: 0.95, jumpVelocity: ENEMY_CONFIG.DEFAULT_JUMP_VELOCITY, damageReduction: 0 },
-    attack: {
-      id: 'spear_thrust', name: 'Estocada Longa', isCombo: false, baseDamage: 12,
-      windupMs: 320, activeMs: 120, recoveryMs: 560, knockback: 24, rangeX: 96, rangeY: 40,
-      hitbox: { width: 88, height: 18, offsetX: 52, offsetY: -6 },
-    },
-  },
-  {
-    id: 'iron_wall',
-    name: 'Muralha',
-    color: 0x64748b,
-    bodyWidth: 36,
-    bodyHeight: 66,
-    unlockAtDefeated: 32,
-    spawnWeight: 16,
-    visualPreset: { scale: 1.25, armStrokeWidth: 6, torsoStrokeWidth: 5, activeTypes: ['concrete_shoulders', 'hard_hat'] },
-    baseStats: { maxHp: 170, strength: 12, moveSpeed: 96, attackSpeed: 0.7, jumpVelocity: ENEMY_CONFIG.DEFAULT_JUMP_VELOCITY * 0.9, damageReduction: 0.28 },
-    attack: {
-      id: 'wall_slam', name: 'Trombada', isCombo: false, baseDamage: 16,
-      windupMs: 420, activeMs: 140, recoveryMs: 700, knockback: 44, rangeX: 54, rangeY: 50,
-      hitbox: { width: 50, height: 40, offsetX: 30, offsetY: -2 },
-    },
-  },
-  {
-    id: 'frenzy_runner',
-    name: 'Frenético',
-    color: 0xf97316,
-    bodyWidth: 20,
-    bodyHeight: 48,
-    unlockAtDefeated: 50,
-    spawnWeight: 26,
-    visualPreset: { scale: 0.85, armStrokeWidth: 3, torsoStrokeWidth: 3, activeTypes: ['rocket_shoes', 'spring_legs'] },
-    baseStats: { maxHp: 58, strength: 9, moveSpeed: 255, attackSpeed: 1.9, jumpVelocity: ENEMY_CONFIG.DEFAULT_JUMP_VELOCITY * 1.1, damageReduction: 0 },
-    attack: {
-      id: 'frenzy_flurry', name: 'Rajada', isCombo: false, baseDamage: 6,
-      windupMs: 150, activeMs: 80, recoveryMs: 260, knockback: 10, rangeX: 38, rangeY: 38,
-      hitbox: { width: 30, height: 24, offsetX: 18, offsetY: -4 },
-    },
-  },
-  {
-    id: 'crusher',
-    name: 'Esmagador',
-    color: 0xb91c1c,
-    bodyWidth: 34,
+    id: 'tank',
+    name: 'Tank',
+    color: 0xea580c,
+    bodyWidth: 40,
     bodyHeight: 68,
-    unlockAtDefeated: 56,
-    spawnWeight: 16,
-    visualPreset: { scale: 1.3, armStrokeWidth: 7, torsoStrokeWidth: 5, activeTypes: ['gorilla_arms', 'beer_belly'] },
-    baseStats: { maxHp: 140, strength: 16, moveSpeed: 118, attackSpeed: 0.7, jumpVelocity: ENEMY_CONFIG.DEFAULT_JUMP_VELOCITY * 0.9, damageReduction: 0.12 },
-    attack: {
-      id: 'crusher_quake', name: 'Terremoto', isCombo: false, baseDamage: 22,
-      windupMs: 520, activeMs: 160, recoveryMs: 820, knockback: 62, rangeX: 70, rangeY: 54,
-      hitbox: { width: 96, height: 44, offsetX: 8, offsetY: 6 },
+    unlockAtDefeated: 50,
+    spawnWeight: 12,
+    visualPreset: {
+      scale: 1.28,
+      armStrokeWidth: 6.4,
+      torsoStrokeWidth: 5.4,
+      activeTypes: ['concrete_shoulders', 'beer_belly'],
     },
-  },
-  {
-    id: 'shadow_stalker',
-    name: 'Sombra',
-    color: 0x7c3aed,
-    bodyWidth: 20,
-    bodyHeight: 52,
-    unlockAtDefeated: 75,
-    spawnWeight: 30,
-    visualPreset: { scale: 0.95, armStrokeWidth: 2.8, torsoStrokeWidth: 3, activeTypes: ['hero_cape', 'ninja_headband'] },
-    baseStats: { maxHp: 72, strength: 14, moveSpeed: 270, attackSpeed: 1.4, jumpVelocity: ENEMY_CONFIG.DEFAULT_JUMP_VELOCITY * 1.12, damageReduction: 0.05 },
-    attack: {
-      id: 'shadow_slash', name: 'Corte Sombrio', isCombo: false, baseDamage: 14,
-      windupMs: 200, activeMs: 100, recoveryMs: 360, knockback: 26, rangeX: 60, rangeY: 44,
-      hitbox: { width: 56, height: 28, offsetX: 32, offsetY: -4 },
+    aiProfile: {
+      preferredRange: 56,
+      hesitationMs: 320,
+      superArmor: true,
+      canJumpPlatforms: false,
+      attackStyle: 'heavy_throw',
     },
-  },
-  {
-    id: 'warlord',
-    name: 'Senhor da Guerra',
-    color: 0xfacc15,
-    bodyWidth: 32,
-    bodyHeight: 66,
-    unlockAtDefeated: 82,
-    spawnWeight: 18,
-    visualPreset: { scale: 1.2, armStrokeWidth: 5, torsoStrokeWidth: 4.6, activeTypes: ['chaos_crown', 'concrete_shoulders', 'boxing_gloves'] },
-    baseStats: { maxHp: 210, strength: 18, moveSpeed: 150, attackSpeed: 1, jumpVelocity: ENEMY_CONFIG.DEFAULT_JUMP_VELOCITY, damageReduction: 0.2 },
+    baseStats: {
+      maxHp: 180,
+      strength: 16,
+      moveSpeed: 98,
+      attackSpeed: 0.72,
+      jumpVelocity: ENEMY_CONFIG.DEFAULT_JUMP_VELOCITY * 0.85,
+      damageReduction: 0.2,
+    },
     attack: {
-      id: 'warlord_cleave', name: 'Golpe Brutal', isCombo: false, baseDamage: 20,
-      windupMs: 360, activeMs: 140, recoveryMs: 600, knockback: 50, rangeX: 66, rangeY: 50,
-      hitbox: { width: 62, height: 38, offsetX: 34, offsetY: -2 },
+      id: 'tank_throw',
+      name: 'Arremesso Pesado',
+      isCombo: false,
+      launchesPlayer: true,
+      baseDamage: 20,
+      windupMs: 460,
+      activeMs: 150,
+      recoveryMs: 820,
+      knockback: 72,
+      rangeX: 58,
+      rangeY: 52,
+      hitbox: {
+        width: 54,
+        height: 40,
+        offsetX: 30,
+        offsetY: -2,
+      },
     },
   },
 ];
@@ -279,30 +272,85 @@ export function getDefaultEnemyType() {
 }
 
 /**
- * Seleciona um tipo de inimigo comum respeitando o progresso atual da run (`defeatedCount`)
- * e os pesos configurados de aparição.
+ * Resolve o número da fase (1..4) a partir da contagem de inimigos derrotados (25 por fase).
  */
-export function pickEnemyTypeForProgress(defeatedCount = 0, rng = null) {
-  const eligible = ENEMY_TYPES.filter(
-    (type) => defeatedCount >= (type.unlockAtDefeated ?? 0)
-  );
-  if (eligible.length === 0) {
-    return ENEMY_TYPES[0];
+export function resolvePhaseIdFromDefeated(defeatedCount = 0) {
+  const phase = Math.floor(Math.max(0, defeatedCount) / 25) + 1;
+  return Math.max(1, Math.min(4, phase));
+}
+
+/**
+ * Conta quantos inimigos vivos de cada arquétipo estão ativos na arena.
+ */
+export function countActiveEnemyTypes(activeEnemies = []) {
+  const counts = {};
+  if (!Array.isArray(activeEnemies)) return counts;
+
+  for (const enemy of activeEnemies) {
+    if (!enemy || enemy.isDead?.()) continue;
+    const typeId = enemy.state?.typeId ?? enemy.typeId;
+    if (!typeId) continue;
+    counts[typeId] = (counts[typeId] ?? 0) + 1;
+  }
+  return counts;
+}
+
+/**
+ * Seleciona um arquétipo de inimigo com base na tabela de pesos e limites simultâneos
+ * da fase atual (`ENEMY_CONFIG.PHASE_SPAWN_TABLE`).
+ */
+export function pickEnemyTypeForPhase(
+  phaseId = 1,
+  activeEnemies = [],
+  rng = null,
+  spawnTable = ENEMY_CONFIG.PHASE_SPAWN_TABLE
+) {
+  const clampedPhase = Math.max(1, Math.min(4, Math.floor(phaseId || 1)));
+  const phaseConfig = spawnTable?.[clampedPhase] ?? spawnTable?.[1];
+  const weights = phaseConfig?.weights ?? { common: 100 };
+  const caps = phaseConfig?.maxSimultaneousByType ?? {};
+  const activeCounts = countActiveEnemyTypes(activeEnemies);
+
+  const eligible = [];
+  for (const enemyType of ENEMY_TYPES) {
+    const weight = weights[enemyType.id] ?? 0;
+    if (weight <= 0) continue;
+
+    const cap = caps[enemyType.id];
+    if (typeof cap === 'number' && (activeCounts[enemyType.id] ?? 0) >= cap) {
+      continue;
+    }
+
+    eligible.push({ enemyType, weight });
   }
 
-  const totalWeight = eligible.reduce(
-    (sum, item) => sum + Math.max(1, item.spawnWeight ?? 10),
-    0
-  );
+  if (eligible.length === 0) {
+    return getDefaultEnemyType();
+  }
+
+  const totalWeight = eligible.reduce((sum, entry) => sum + entry.weight, 0);
   const rollValue = rng ? rng.next() : Math.random();
   let roll = rollValue * totalWeight;
 
-  for (const item of eligible) {
-    roll -= Math.max(1, item.spawnWeight ?? 10);
+  for (const entry of eligible) {
+    roll -= entry.weight;
     if (roll <= 0) {
-      return item;
+      return entry.enemyType;
     }
   }
 
-  return eligible[eligible.length - 1];
+  return eligible[eligible.length - 1].enemyType;
+}
+
+/**
+ * Compatibilidade: seleciona um arquétipo de inimigo a partir de `defeatedCount`,
+ * delegando para a tabela da fase correspondente.
+ */
+export function pickEnemyTypeForProgress(
+  defeatedCount = 0,
+  rng = null,
+  activeEnemies = []
+) {
+  const phaseId = resolvePhaseIdFromDefeated(defeatedCount);
+  return pickEnemyTypeForPhase(phaseId, activeEnemies, rng);
 }
