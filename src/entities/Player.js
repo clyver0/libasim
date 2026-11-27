@@ -628,11 +628,26 @@ export class Player {
       Math.max(0, this.state.gameplayModifiers?.knockbackResistance ?? 0)
     );
     const effectiveKnockback = (hitInfo.knockback ?? 0) * (1 - kbResistance);
-    const kbSpeed = effectiveKnockback * ENEMY_CONFIG.KNOCKBACK_VELOCITY_SCALE;
+    const isHeavyThrow = Boolean(hitInfo.attack?.launchesPlayer);
+    const throwCfg = ENEMY_CONFIG.TANK_THROW ?? {};
+
+    let kbSpeed = effectiveKnockback * ENEMY_CONFIG.KNOCKBACK_VELOCITY_SCALE;
+    if (isHeavyThrow) {
+      const minThrowVx = (throwCfg.LAUNCH_VX ?? 540) * (1 - kbResistance);
+      kbSpeed = Math.max(kbSpeed, minThrowVx);
+    }
+
     this.hurtKnockbackVx = dir * kbSpeed;
-    this.hurtKnockbackVy = 0;
-    this.hurtKnockbackTimerMs = ENEMY_CONFIG.PLAYER_HURT_KNOCKBACK_DURATION_MS;
+    this.hurtKnockbackVy = isHeavyThrow
+      ? (throwCfg.LAUNCH_VY ?? -320) * (1 - kbResistance * 0.5)
+      : 0;
+    this.hurtKnockbackTimerMs = isHeavyThrow
+      ? (throwCfg.KNOCKBACK_DURATION_MS ?? 320)
+      : ENEMY_CONFIG.PLAYER_HURT_KNOCKBACK_DURATION_MS;
     this.body.setVelocityX(this.hurtKnockbackVx);
+    if (this.hurtKnockbackVy < 0) {
+      this.body.setVelocityY?.(this.hurtKnockbackVy);
+    }
 
     this._redrawVisual();
     return true;

@@ -566,12 +566,16 @@ export class CharacterAppearanceSystem {
     }
 
     if (active.has('beer_belly')) {
-      graphics.fillStyle(0x020617, 0.9);
-      graphics.fillCircle(skel.hip.x + dir * 4, skel.hip.y - 5, 8.5);
-      graphics.fillStyle(color, 0.88);
-      graphics.lineStyle(2, 0xf8fafc, 0.35);
-      graphics.fillCircle(skel.hip.x + dir * 4, skel.hip.y - 5, 7);
-      graphics.strokeCircle(skel.hip.x + dir * 4, skel.hip.y - 5, 7);
+      const isExtraFat = Boolean(state.extraFat) || (state.torsoStrokeWidth ?? 0) >= 8;
+      const bellyRadius = isExtraFat ? 13.5 : 7;
+      const bellyOffsetX = dir * (isExtraFat ? 5 : 4);
+      const bellyY = skel.hip.y - (isExtraFat ? 7 : 5);
+      graphics.fillStyle(0x020617, 0.92);
+      graphics.fillCircle(skel.hip.x + bellyOffsetX, bellyY, bellyRadius + 2);
+      graphics.fillStyle(color, 0.94);
+      graphics.lineStyle(2, 0xf8fafc, 0.42);
+      graphics.fillCircle(skel.hip.x + bellyOffsetX, bellyY, bellyRadius);
+      graphics.strokeCircle(skel.hip.x + bellyOffsetX, bellyY, bellyRadius);
     }
 
     // 5. Tronco principal inclinado dinamicamente + Cabeça expressiva

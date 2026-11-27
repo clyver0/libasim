@@ -33,6 +33,7 @@ import { pickEnemyTypeForProgress } from '../data/enemies.js';
 import { Boss } from '../entities/Boss.js';
 import { Drink } from '../entities/Drink.js';
 import { Enemy } from '../entities/Enemy.js';
+import { EnemyProjectile } from '../entities/EnemyProjectile.js';
 import { GoldenCharacter } from '../entities/GoldenCharacter.js';
 import { Player } from '../entities/Player.js';
 import { AbilityRuntime } from '../systems/AbilityRuntime.js';
@@ -225,6 +226,18 @@ export class MainScene extends Phaser.Scene {
       'phase1_role_da_liberdade',
       `${ASSET_BASE}backgrounds/phase1-role-da-liberdade.jpg`
     );
+    this.load.image(
+      'phase2_vagabaile',
+      `${ASSET_BASE}backgrounds/phase2-vagabaile.jpg`
+    );
+    this.load.image(
+      'phase3_vergueiro',
+      `${ASSET_BASE}backgrounds/phase3-vergueiro.jpg`
+    );
+    this.load.image(
+      'phase4_madame',
+      `${ASSET_BASE}backgrounds/phase4-madame.jpg`
+    );
   }
 
   init(data = {}) {
@@ -242,6 +255,7 @@ export class MainScene extends Phaser.Scene {
     this.secretModeModalOpen = false;
     this.drunkFxShopSuppressed = false;
     this.enemies = [];
+    this.enemyProjectiles = [];
     this.drinks = [];
     this.goldenCharacter = null;
     this.miniBoss = null;
@@ -263,6 +277,12 @@ export class MainScene extends Phaser.Scene {
       height,
       seed: `${this.baseRunSeed}-bg`,
       photoTextureKey: 'phase1_role_da_liberdade',
+      photoTextureKeys: [
+        'phase1_role_da_liberdade',
+        'phase2_vagabaile',
+        'phase3_vergueiro',
+        'phase4_madame',
+      ],
     });
     this.acougueHeatOverlay = this.add
       .rectangle(width / 2, height / 2, width, height, 0xef2929, 0)
@@ -752,6 +772,7 @@ export class MainScene extends Phaser.Scene {
 
     // Regenera pista e cenário para a nova fase e posiciona o jogador com segurança
     this.parallaxBackdrop?.setStageIndex(toPhaseId - 1);
+    this.musicDirector?.setStagePhase(toPhaseId);
     const nextSeed = `${this.baseRunSeed}-devtools-phase-${toPhaseId}`;
     this.generatePlatforms(nextSeed);
     this._repositionPlayerSafelyAfterRegen();
@@ -1414,6 +1435,7 @@ export class MainScene extends Phaser.Scene {
 
     this.player?.setIntroWalk(true);
     this.parallaxBackdrop?.setStageIndex(phase.id - 1);
+    this.musicDirector?.setStagePhase(phase.id);
     this.effects?.setLetterbox(true);
     this.effects?.announce(phase.name, {
       color: phase.color,
@@ -1466,6 +1488,7 @@ export class MainScene extends Phaser.Scene {
     const enemy = new Enemy(this, spawnRequest.x, spawnRequest.y, scaledData, {
       id: spawnRequest.id,
       onDefeated: (defeatedEnemy) => this._handleEnemyDefeated(defeatedEnemy),
+      onFireProjectile: (spec) => this._spawnEnemyProjectile(spec),
     });
     enemy.setMoveSpeedMultiplier(
       this.player?.state.gameplayModifiers.enemyMoveSpeedMultiplier ?? 1
@@ -1632,6 +1655,10 @@ export class MainScene extends Phaser.Scene {
   }
 
   _onShopOpened(session) {
+    this.musicDirector?.playTrack('shop_chiquinho', {
+      fadeInMs: 250,
+      fadeOutMs: 250,
+    });
     this.hitstopTimerMs = 0;
     this._hitstopBufferedIntent = {
       jump: false,
@@ -1664,6 +1691,7 @@ export class MainScene extends Phaser.Scene {
   }
 
   _onShopClosed(summary) {
+    this.musicDirector?.endShopMusic();
     if (summary?.shouldRegeneratePlatforms) {
       const nextPlatformSeed = `${this.baseRunSeed}-official-shop-${this.shopSystem.officialVisitsCompleted}`;
       this.generatePlatforms(nextPlatformSeed);
@@ -1786,6 +1814,20 @@ export class MainScene extends Phaser.Scene {
       profile.step
     );
     this.effects?.impactDistortion?.(profile);
+  }
+
+  _spawnEnemyProjectile(spec) {
+    if (!spec || this.runEnded) return null;
+    const projectile = new EnemyProjectile(this, spec);
+    this.enemyProjectiles.push(projectile);
+    return projectile;
+  }
+
+  _clearEnemyProjectiles() {
+    for (const proj of this.enemyProjectiles ?? []) {
+      proj?.destroy?.();
+    }
+    this.enemyProjectiles = [];
   }
 
   _pruneDeadEnemies() {
@@ -2304,6 +2346,7 @@ export class MainScene extends Phaser.Scene {
     safeRun(() => this.musicDirector?.reset());
     safeRun(() => this.drinkSystem?.stop());
     safeRun(() => this.drinkEffectManager?.clear(this.player?.state));
+    safeRun(() => this._clearEnemyProjectiles());
     safeRun(() => {
       for (const drink of [...this.drinks]) {
         drink?.destroy?.();
@@ -2330,6 +2373,7 @@ export class MainScene extends Phaser.Scene {
         enemy?.destroy?.();
       }
       this.enemies = [];
+    this.enemyProjectiles = [];
     });
     safeRun(() => this.player?.destroy());
     safeRun(() => this.hud?.destroy());
@@ -2524,7 +2568,7 @@ export class MainScene extends Phaser.Scene {
     this.cameras.main.setZoom?.(impactZoom);
     this.cameras.main.setScroll(focusScrollX, focusScrollY);
   
-      this.parallaxBackdrop?.update(nextScrollX);
+      this.parallaxBackdrop?.update(nextScrollX, delta);
     
 
     const minPlayableX = Math.max(
@@ -2557,6 +2601,13 @@ export class MainScene extends Phaser.Scene {
     }
     if (combatIntent.specialAbility && this.abilityRuntime?.tryActivate()) {
       this.audio?.play(SOUND_KEYS.ABILITY_ACTIVATE);
+      if (this.selectedCharacterId === 'piri') {
+        this.musicDirector?.playTrack('piri_special', {
+          fadeInMs: 120,
+          fadeOutMs: 120,
+          seekSeconds: 67,
+        });
+      }
       const orig = this.player.getCombatOrigin();
       this.effects?.shockwave(orig.x, orig.y, {
         maxRadius: 420,
@@ -2697,7 +2748,17 @@ export class MainScene extends Phaser.Scene {
     }
 
     // Habilidades especiais ativas (chuva de Cantinhos, carro atropelador, formigas auxiliares)
+    const wasAbilityActive = this.abilityRuntime?.isActive() ?? false;
     this.abilityRuntime?.update(delta);
+    const isAbilityActive = this.abilityRuntime?.isActive() ?? false;
+    if (
+      wasAbilityActive &&
+      !isAbilityActive &&
+      this.selectedCharacterId === 'piri' &&
+      !this.shopSystem?.isOpen()
+    ) {
+      this.musicDirector?.endShopMusic();
+    }
     this.antManager?.update(delta, {
       player: this.player,
       allyTargets: this._getAllyAntTargets(),
@@ -2799,6 +2860,27 @@ export class MainScene extends Phaser.Scene {
       enemy.update(delta, aiIntent, this.player);
       if (this.player.isDead()) {
         break;
+      }
+    }
+
+    // Atualiza projéteis dos inimigos Ranged e limpa os que colidiram ou saíram dos limites
+    if (this.enemyProjectiles.length > 0) {
+      const projectileBounds = {
+        left: minPlayableX,
+        right: minPlayableX + dynamicWorldWidth,
+        top: 0,
+        bottom: this.logicalHeight,
+      };
+      for (let i = this.enemyProjectiles.length - 1; i >= 0; i -= 1) {
+        const proj = this.enemyProjectiles[i];
+        const alive = proj?.update(delta, {
+          player: this.player,
+          worldBounds: projectileBounds,
+          layout: this.currentLayout,
+        });
+        if (!alive || proj?.destroyed) {
+          this.enemyProjectiles.splice(i, 1);
+        }
       }
     }
 

@@ -10,7 +10,13 @@ import { drawStickFigure } from './Player.js';
  * e representação visual (`this.visual` + `this.hpBar`).
  */
 export class Enemy {
-  constructor(scene, x, y, enemyData, { id = null, onDefeated = null } = {}) {
+  constructor(
+    scene,
+    x,
+    y,
+    enemyData,
+    { id = null, onDefeated = null, onFireProjectile = null } = {}
+  ) {
     this.scene = scene;
     this.state = new EnemyState(enemyData, {
       id,
@@ -18,6 +24,9 @@ export class Enemy {
     });
     this.id = this.state.id;
     this.onDefeated = onDefeated;
+    this.onFireProjectile = onFireProjectile;
+    this.pendingProjectile = null;
+    this.lastHitAbsorbedBySuperArmor = false;
 
     this.facing = -1;
     this.animTimeMs = Math.random() * 600;
@@ -75,15 +84,33 @@ export class Enemy {
 
     // Visual desacoplado da física (com escala própria por arquétipo de inimigo)
     this.visual = scene.add.graphics({ x, y });
+    this.isDuo = Boolean(this.state.visualPreset?.isDuo || this.state.aiProfile?.isDuo);
+    this.visualPartner = this.isDuo ? scene.add.graphics({ x, y }) : null;
     const presetScale = this.state.visualPreset?.scale ?? 1;
     if (presetScale !== 1) {
       this.visual.setScale?.(presetScale);
+      this.visualPartner?.setScale?.(presetScale);
     }
     this.hpBar = scene.add.graphics({ x, y });
+    this.nameLabel = scene?.add?.text
+      ? scene.add
+          .text(x, y - this.state.bodyHeight / 2 - 16, this.state.name, {
+            fontFamily: 'sans-serif',
+            fontSize: '12px',
+            fontStyle: 'bold',
+            color: '#f8fafc',
+            stroke: '#020617',
+            strokeThickness: 3.5,
+            align: 'center',
+          })
+          .setOrigin?.(0.5, 1)
+          ?.setDepth?.(52) ?? null
+      : null;
     this._lastVisualKey = '';
     this._lastHpKey = '';
     this._redrawVisual();
     this._redrawHpBar();
+    this.syncVisualToBody();
 
     this._onPostUpdate = () => this.syncVisualToBody();
     if (scene?.events?.on) {
@@ -149,36 +176,68 @@ export class Enemy {
     const pose =
       behavior === ENEMY_CONFIG.STATES.RECOVERING ? 'light' : base.pose;
     const preset = this.state.visualPreset;
+    const appearanceOpts = {
+      scale: preset?.scale ?? 1,
+      armStrokeWidth: preset?.armStrokeWidth ?? 3.4,
+      torsoStrokeWidth: preset?.torsoStrokeWidth ?? 3.4,
+      extraFat: Boolean(preset?.extraFat),
+      activeTypes: preset?.activeTypes ?? ['ninja_headband'],
+      hasHardHat: false,
+      hasLuckyHat: false,
+      hasChaosCrown: false,
+      headStack: { hardHatOffsetY: 0, luckyHatOffsetY: 0, crownOffsetY: 0 },
+    };
+    const motionOpts = {
+      animTimeMs: this.animTimeMs,
+      vx: this.body?.velocity?.x ?? 0,
+      vy: this.body?.velocity?.y ?? 0,
+      grounded: this.isGrounded(),
+      attackProgress,
+    };
+
+    const superArmorActive = this.hasActiveSuperArmor();
+    const auraColor = superArmorActive ? 0xfbbf24 : null;
 
     drawStickFigure(
       this.visual,
       base.color,
       this.facing,
       pose,
-      null,
-      {
-        scale: preset?.scale ?? 1,
-        armStrokeWidth: preset?.armStrokeWidth ?? 3.4,
-        torsoStrokeWidth: preset?.torsoStrokeWidth ?? 3.4,
-        activeTypes: preset?.activeTypes ?? ['ninja_headband'],
-        hasHardHat: false,
-        hasLuckyHat: false,
-        hasChaosCrown: false,
-        headStack: { hardHatOffsetY: 0, luckyHatOffsetY: 0, crownOffsetY: 0 },
-      },
-      {
-        animTimeMs: this.animTimeMs,
-        vx: this.body?.velocity?.x ?? 0,
-        vy: this.body?.velocity?.y ?? 0,
-        grounded: this.isGrounded(),
-        attackProgress,
-      }
+      auraColor,
+      appearanceOpts,
+      motionOpts
     );
 
-    // Telegraph claro acima da cabeça durante WINDUP
+    if (this.isDuo && this.visualPartner) {
+      drawStickFigure(
+        this.visualPartner,
+        base.color,
+        this.facing,
+        pose,
+        auraColor,
+        appearanceOpts,
+        motionOpts
+      );
+      // Desenha as mãos dadas conectando os dois bonecos do Duplo (permanecem juntos até morrer)
+      if (this.visual?.lineBetween) {
+        const handY = 1;
+        this.visual.lineStyle?.(6, 0x020617, 0.92);
+        this.visual.lineBetween(4, handY, 20, handY);
+        this.visual.lineStyle?.(3.4, base.color, 1);
+        this.visual.lineBetween(4, handY, 20, handY);
+        this.visual.fillStyle?.(0xfef08a, 0.95);
+        this.visual.fillCircle?.(12, handY, 3.5);
+      }
+    }
+
+    // Telegraph claro acima da cabeça durante WINDUP (reforçado para Super Armor / Tank)
     if (behavior === ENEMY_CONFIG.STATES.WINDUP && this.visual?.fillStyle) {
       const headY = -(this.state.bodyHeight / 2) - 22;
       const pulse = 1 + Math.sin(this.animTimeMs * 0.04) * 0.25;
+      if (superArmorActive) {
+        this.visual.lineStyle?.(3, 0xfbbf24, 0.95);
+        this.visual.strokeCircle?.(0, headY - 2, 16 * pulse);
+      }
       this.visual.fillStyle(0xfef08a, 0.95);
       this.visual.fillRect(-2 * pulse, headY - 10 * pulse, 4 * pulse, 10 * pulse);
       this.visual.fillCircle(0, headY + 4 * pulse, 2.5 * pulse);
@@ -277,16 +336,45 @@ export class Enemy {
     }
   }
 
+  hasActiveSuperArmor() {
+    if (!this.state.superArmor || this.isDead()) return false;
+    const behavior = this.state.behaviorState;
+    return (
+      behavior === ENEMY_CONFIG.STATES.WINDUP ||
+      behavior === ENEMY_CONFIG.STATES.ATTACKING
+    );
+  }
+
+  breaksSuperArmor(hitInfo) {
+    const attack = hitInfo?.attack;
+    if (!attack) return false;
+    return Boolean(
+      attack.isCombo ||
+        attack.type === 'HEAVY' ||
+        attack.breaksSuperArmor
+    );
+  }
+
+  consumePendingProjectile() {
+    const proj = this.pendingProjectile;
+    this.pendingProjectile = null;
+    return proj;
+  }
+
   onHit(hitInfo) {
     if (this.isDead() || !hitInfo) return;
 
+    const superArmorActive = this.hasActiveSuperArmor();
+    const armorBroken = this.breaksSuperArmor(hitInfo);
+
     const applied = this.state.applyDamage(hitInfo.damage);
     this.flashTimerMs = 110;
-    this.currentHitboxBounds = null;
     this._redrawHpBar();
     this._spawnHitFeedbackText({ ...hitInfo, damage: applied || hitInfo.damage });
 
     if (this.state.isDead()) {
+      this.currentHitboxBounds = null;
+      this.lastHitAbsorbedBySuperArmor = false;
       if (!this.koPhase) {
         const koCfg = ENEMY_CONFIG.KO ?? {};
         this.koPhase = 'airborne';
@@ -305,6 +393,7 @@ export class Enemy {
         this.body?.setVelocityX?.(this.koDirection * launchVx);
         this.body?.setVelocityY?.(launchVy);
         this.hpBar?.setVisible?.(false);
+        this.nameLabel?.setVisible?.(false);
         this._redrawVisual();
       }
       if (!this.state.defeatedHandled) {
@@ -316,6 +405,18 @@ export class Enemy {
       return;
     }
 
+    // Super Armor (Tank em WINDUP/ATTACKING): golpes leves causam dano mas não interrompem nem aplicam HURT
+    if (superArmorActive && !armorBroken) {
+      this.lastHitAbsorbedBySuperArmor = true;
+      this.hitShakeTimerMs = Math.round(
+        (ENEMY_CONFIG.HIT_SHAKE_DURATION_MS ?? 110) * 0.5
+      );
+      this._redrawVisual();
+      return;
+    }
+
+    this.lastHitAbsorbedBySuperArmor = false;
+    this.currentHitboxBounds = null;
     this.state.setBehaviorState(ENEMY_CONFIG.STATES.HURT);
     this.hurtTimerMs =
       hitInfo.attack?.hitstunMs ?? ENEMY_CONFIG.HURT_DURATION_MS;
@@ -379,12 +480,14 @@ export class Enemy {
           ? Math.min(targetLyingRot, nextRot)
           : Math.max(targetLyingRot, nextRot);
       this.visual?.setRotation?.(this.koRotation);
+      this.visualPartner?.setRotation?.(this.koRotation);
 
       if (this.isGrounded() && (this.body?.velocity?.y ?? 0) >= 0) {
         this.koPhase = 'grounded';
         this.koTimerMs = koCfg.GROUND_STAY_MS ?? 650;
         this.koRotation = targetLyingRot;
         this.visual?.setRotation?.(this.koRotation);
+        this.visualPartner?.setRotation?.(this.koRotation);
       }
       return;
     }
@@ -409,6 +512,7 @@ export class Enemy {
       this.koTimerMs = Math.max(0, this.koTimerMs - deltaMs);
       this.koAlpha = fadeDuration > 0 ? this.koTimerMs / fadeDuration : 0;
       this.visual?.setAlpha?.(this.koAlpha);
+      this.visualPartner?.setAlpha?.(this.koAlpha);
       if (this.koTimerMs <= 0) {
         this.koAlpha = 0;
         this.koPhase = 'done';
@@ -476,28 +580,71 @@ export class Enemy {
         this.attackTimerMs = this.state.attack.activeMs;
         this.attackInstanceId += 1;
         this.hitTargetIds.clear();
+
+        if (this.state.attack.isRanged) {
+          const origin = this.getCombatOrigin();
+          const rangedCfg = this.state.aiProfile?.rangedConfig ?? {};
+          const projectileSpec = {
+            ownerId: this.id,
+            x: origin.x + this.facing * (this.state.bodyWidth / 2 + 8),
+            y: origin.y - 6,
+            direction: this.facing,
+            speed:
+              rangedCfg.projectileSpeed ??
+              ENEMY_CONFIG.PROJECTILE.DEFAULT_SPEED,
+            radius:
+              rangedCfg.projectileRadius ??
+              ENEMY_CONFIG.PROJECTILE.DEFAULT_RADIUS,
+            damage: Math.max(
+              1,
+              Math.round(
+                (this.state.attack.baseDamage ?? 10) +
+                  (this.state.strength ?? 0) * 0.35
+              )
+            ),
+            knockback: this.state.attack.knockback ?? 18,
+            maxRange:
+              rangedCfg.maxRange ?? ENEMY_CONFIG.PROJECTILE.DEFAULT_MAX_RANGE,
+            color: this.state.color ?? ENEMY_CONFIG.PROJECTILE.DEFAULT_COLOR,
+            attack: this.state.attack,
+          };
+          this.pendingProjectile = projectileSpec;
+          this.onFireProjectile?.(projectileSpec);
+        }
       }
       this._redrawVisual();
       return;
     }
 
     if (behavior === ENEMY_CONFIG.STATES.ATTACKING) {
-      this.body.setVelocityX(0);
-      this.currentHitboxBounds = Hitbox.getWorldBounds(
-        this.getCombatOrigin(),
-        this.state.attack.hitbox,
-        this.facing
-      );
+      const lungeMult = this.state.attack.lungeSpeedMultiplier ?? 0;
+      if (lungeMult > 0) {
+        this.body.setVelocityX(
+          this.facing * this.state.moveSpeed * lungeMult * this.moveSpeedMultiplier
+        );
+      } else {
+        this.body.setVelocityX(0);
+      }
 
-      if (player && !player.isDead?.()) {
-        CombatSystem.resolveHits({
-          attacker: this,
-          attack: this.state.attack,
-          hitboxBounds: this.currentHitboxBounds,
-          targets: [player],
-          hitTargetIds: this.hitTargetIds,
-          attackInstanceId: this.attackInstanceId,
-        });
+      if (!this.state.attack.isRanged) {
+        this.currentHitboxBounds = Hitbox.getWorldBounds(
+          this.getCombatOrigin(),
+          this.state.attack.hitbox,
+          this.facing
+        );
+
+        if (player && !player.isDead?.()) {
+          CombatSystem.resolveHits({
+            attacker: this,
+            attack: this.state.attack,
+            hitboxBounds: this.currentHitboxBounds,
+            targets: [player],
+            hitTargetIds: this.hitTargetIds,
+            attackInstanceId: this.attackInstanceId,
+          });
+        }
+      } else {
+        this.currentHitboxBounds = null;
       }
 
       this.attackTimerMs -= deltaMs;
@@ -505,7 +652,11 @@ export class Enemy {
         this.currentHitboxBounds = null;
         this.state.setBehaviorState(ENEMY_CONFIG.STATES.RECOVERING);
         this.attackTimerMs = this.state.attack.recoveryMs;
-        this.attackCooldownMs = this.state.attack.recoveryMs;
+        this.attackCooldownMs =
+          this.state.attack.isRanged &&
+          this.state.aiProfile?.rangedConfig?.cooldownMs
+            ? this.state.aiProfile.rangedConfig.cooldownMs
+            : this.state.attack.recoveryMs;
       }
       this._redrawVisual();
       return;
@@ -554,8 +705,17 @@ export class Enemy {
       const lieProgress = Math.min(1, Math.abs(this.koRotation) / (Math.PI / 2));
       koOffsetY = Math.max(0, this.body.halfHeight - 6) * lieProgress;
     }
-    this.visual?.setPosition(centerX, centerY + koOffsetY);
+    if (this.isDuo && this.visualPartner) {
+      this.visual?.setPosition(centerX - 11, centerY + koOffsetY);
+      this.visualPartner?.setPosition(centerX + 11, centerY + koOffsetY);
+    } else {
+      this.visual?.setPosition(centerX, centerY + koOffsetY);
+    }
     this.hpBar?.setPosition(centerX, centerY);
+    this.nameLabel?.setPosition?.(
+      centerX,
+      centerY - this.state.bodyHeight / 2 - 16
+    );
   }
 
   destroy() {
@@ -565,7 +725,9 @@ export class Enemy {
       this.scene.events.off('postupdate', this._onPostUpdate);
     }
     this.visual?.destroy();
+    this.visualPartner?.destroy?.();
     this.hpBar?.destroy();
+    this.nameLabel?.destroy?.();
     this.collider?.destroy();
   }
 }

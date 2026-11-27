@@ -197,16 +197,17 @@ export const ENEMY_TYPES = [
       id: 'duo_sweep',
       name: 'Varredura Dupla',
       isCombo: false,
+      lungeSpeedMultiplier: 1.15,
       baseDamage: 13,
       windupMs: 290,
-      activeMs: 130,
+      activeMs: 140,
       recoveryMs: 560,
-      knockback: 30,
-      rangeX: 60,
+      knockback: 32,
+      rangeX: 62,
       rangeY: 44,
       hitbox: {
-        width: 56,
-        height: 30,
+        width: 62,
+        height: 32,
         offsetX: 28,
         offsetY: -4,
       },
@@ -215,15 +216,17 @@ export const ENEMY_TYPES = [
   {
     id: 'tank',
     name: 'Tank',
-    color: 0xea580c,
-    bodyWidth: 40,
-    bodyHeight: 68,
+    color: 0x9333ea,
+    colorVariants: [0x9333ea, 0xec4899, 0xd8b4fe], // roxo, rosa, lilás claro
+    bodyWidth: 60,
+    bodyHeight: 86,
     unlockAtDefeated: 50,
     spawnWeight: 12,
     visualPreset: {
-      scale: 1.28,
-      armStrokeWidth: 6.4,
-      torsoStrokeWidth: 5.4,
+      scale: 1.65,
+      armStrokeWidth: 9.0,
+      torsoStrokeWidth: 9.5,
+      extraFat: true,
       activeTypes: ['concrete_shoulders', 'beer_belly'],
     },
     aiProfile: {
@@ -247,21 +250,113 @@ export const ENEMY_TYPES = [
       isCombo: false,
       launchesPlayer: true,
       baseDamage: 20,
-      windupMs: 460,
+      windupMs: 480,
       activeMs: 150,
-      recoveryMs: 820,
-      knockback: 72,
-      rangeX: 58,
-      rangeY: 52,
+      recoveryMs: 900,
+      knockback: 86,
+      rangeX: 72,
+      rangeY: 64,
       hitbox: {
-        width: 54,
-        height: 40,
-        offsetX: 30,
-        offsetY: -2,
+        width: 68,
+        height: 50,
+        offsetX: 38,
+        offsetY: -4,
       },
     },
   },
 ];
+
+export const TANK_VARIANTS = [
+  { name: 'Camilão do Pneu', color: 0x9333ea }, // roxo
+  { name: 'Walitaverso afeminado', color: 0xec4899 }, // rosa
+  { name: 'Gordona punk', color: 0xd8b4fe }, // lilás claro
+];
+
+/**
+ * Nomes por fase (1..4) e por arquétipo para manter consistência entre comportamento e identidade.
+ */
+export const PHASE_ENEMY_NAMES = {
+  1: {
+    common: ['Véia cagona', 'Paulinho liba', 'Nakata', 'Amice'],
+    jumper: ['Garoto loló', 'Yan pé de vidro'],
+    ranged: ['Entregador de pizza idoso'],
+    duo: ['Sayuri e Kekinha (fizeram as pazes!)'],
+  },
+  2: {
+    common: [
+      'Enzo do vagas',
+      'Thalles da KEK',
+      'Paula Chan',
+      'Neonazista do Vagabaile',
+    ],
+    jumper: ['Yumi SemRivotril', 'Elle Vagabaile'],
+    ranged: ['Entregador geleia da pizza do @Walisson Kek'],
+  },
+  3: {
+    common: [
+      'Loirinha da vergs',
+      'Tadalafella',
+      'Lucca (o retorno?)',
+    ],
+    jumper: [
+      'João Cardoso (the renegade)',
+      'Cortador de pulso da ponte do extra',
+    ],
+    ranged: ['Dono do bar da cobra'],
+    duo: [
+      'Lucca e Julia (o fruto do pecado)',
+      'Malandrão e Laurindo (fizeram amizade!)',
+    ],
+  },
+  4: {
+    common: [
+      'Gótica',
+      'Bia Jardim',
+      'Pai do Tonegi (versão madame)',
+      'Lucas José',
+    ],
+    jumper: ['Espirito do Gugu 2', 'Arthur esvael'],
+    ranged: [
+      'Amice Shotgirl',
+      'Loirinha da Vergs atualizada (caloteira?)',
+    ],
+  },
+};
+
+export function resolveEnemyIdentity(enemyType, phaseId = 1, rng = null) {
+  if (!enemyType) return enemyType;
+  const pickFrom = (list) => {
+    const roll = rng ? rng.next() : Math.random();
+    const idx = Math.min(list.length - 1, Math.floor(roll * list.length));
+    return list[idx];
+  };
+
+  if (enemyType.id === 'tank') {
+    const variant = pickFrom(TANK_VARIANTS);
+    return {
+      ...enemyType,
+      name: variant.name,
+      color: variant.color,
+    };
+  }
+
+  const clampedPhase = Math.max(1, Math.min(4, Math.floor(phaseId || 1)));
+  let pool = PHASE_ENEMY_NAMES[clampedPhase]?.[enemyType.id];
+  if (!Array.isArray(pool) || pool.length === 0) {
+    pool = Object.values(PHASE_ENEMY_NAMES)
+      .flatMap((phaseMap) => phaseMap[enemyType.id] ?? [])
+      .filter(Boolean);
+  }
+
+  if (!pool.length) {
+    return enemyType;
+  }
+
+  return {
+    ...enemyType,
+    name: pickFrom(pool),
+  };
+}
 
 export function getEnemyTypeById(id) {
   return ENEMY_TYPES.find((enemy) => enemy.id === id) ?? ENEMY_TYPES[0];
@@ -335,11 +430,15 @@ export function pickEnemyTypeForPhase(
   for (const entry of eligible) {
     roll -= entry.weight;
     if (roll <= 0) {
-      return entry.enemyType;
+      return resolveEnemyIdentity(entry.enemyType, clampedPhase, rng);
     }
   }
 
-  return eligible[eligible.length - 1].enemyType;
+  return resolveEnemyIdentity(
+    eligible[eligible.length - 1].enemyType,
+    clampedPhase,
+    rng
+  );
 }
 
 /**
