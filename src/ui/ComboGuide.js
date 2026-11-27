@@ -1,7 +1,13 @@
 import { CONTROLS } from '../constants/controls.js';
 import { GAMEPLAY } from '../constants/gameplay.js';
+import {
+  MODAL_BACKDROP_ALPHA,
+  MODAL_BACKDROP_COLOR,
+  UI_ICONS,
+} from '../constants/styleguide.js';
 import { TYPOGRAPHY } from '../constants/typography.js';
 import { BASIC_ATTACKS, COMBOS } from '../data/attacks.js';
+import { createIconImage } from './IconFactory.js';
 
 /**
  * Painel de interface com o guia de golpes individuais, dash e combos.
@@ -20,6 +26,15 @@ export class ComboGuide {
     this.container.setDepth(140);
     this.container.setScrollFactor?.(0);
 
+    const backdrop = scene.add.rectangle(
+      0,
+      0,
+      width,
+      height,
+      MODAL_BACKDROP_COLOR,
+      MODAL_BACKDROP_ALPHA
+    );
+
     const shadow = scene.add.rectangle(0, 6, panelWidth + 6, panelHeight + 6, 0x000000, 0.55);
 
     const bg = scene.add
@@ -30,13 +45,21 @@ export class ComboGuide {
       .rectangle(0, -panelHeight / 2 + 24, panelWidth - 4, 44, 0x0f172a, 0.95);
 
     const title = scene.add
-      .text(0, -panelHeight / 2 + 24, '🥊 GUIA DE COMBATE, DASH E COMBOS', {
+      .text(12, -panelHeight / 2 + 24, 'GUIA DE COMBATE, DASH E COMBOS', {
         fontFamily: TYPOGRAPHY.DISPLAY,
         fontSize: '21px',
         fontStyle: 'bold',
         color: '#38bdf8',
       })
       .setOrigin(0.5);
+
+    const titleIcon = createIconImage(
+      scene,
+      -(title.width ? title.width / 2 : 165) - 6,
+      -panelHeight / 2 + 24,
+      UI_ICONS.combat,
+      { color: '#38bdf8', size: 20 }
+    );
 
     const keyLabels = {
       LIGHT: controls.ATTACK_LIGHT.join('/'),
@@ -78,7 +101,11 @@ export class ComboGuide {
       )
       .setOrigin(0.5);
 
-    this.container.add([shadow, bg, header, title, bodyText, footer]);
+    this.container.add(
+      titleIcon
+        ? [backdrop, shadow, bg, header, titleIcon, title, bodyText, footer]
+        : [backdrop, shadow, bg, header, title, bodyText, footer]
+    );
     this.container.setVisible(false);
   }
 

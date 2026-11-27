@@ -452,7 +452,7 @@ export class EffectsManager {
       this.floatingText(
         origin.x,
         origin.y - 26,
-        '💥 BURACO! -30 HP',
+        'BURACO! -30 HP',
         { fontSize: '16px', color: '#f87171', fontFamily: TYPOGRAPHY.DISPLAY },
         { rise: 42, durationMs: 950 }
       );

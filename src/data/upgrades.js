@@ -604,79 +604,118 @@ export const UPGRADES = [
 ];
 
 /**
- * Resume os modificadores mecânicos de um upgrade em texto curto legível para HUD e Loja.
+ * Retorna os modificadores mecânicos de um upgrade de forma estruturada
+ * (`{ attrKey, valueText, label }`) para renderização com ícones e cores do Styleguide.
  */
-export function summarizeUpgradeEffects(upgrade, { separator = ' • ', maxItems = 3 } = {}) {
-  const tags = [];
+export function getUpgradeEffectEntries(upgrade, { maxItems = 3 } = {}) {
+  const entries = [];
   const flat = upgrade?.modifiers?.flat ?? {};
   const multiplier = upgrade?.modifiers?.multiplier ?? {};
   const gp = upgrade?.modifiers?.gameplay ?? {};
 
   if (upgrade?.temporaryDrinkEffect) {
-    tags.push('Efeito especial • 15s');
+    entries.push({ attrKey: 'temporaryDrink', valueText: '15s', label: 'Efeito especial • 15s' });
   }
-  if (flat.strength) tags.push(`${flat.strength > 0 ? '+' : ''}${flat.strength} Força`);
-  if (flat.maxHp) tags.push(`${flat.maxHp > 0 ? '+' : ''}${flat.maxHp} Vida`);
+  if (flat.strength) {
+    const val = `${flat.strength > 0 ? '+' : ''}${flat.strength}`;
+    entries.push({ attrKey: 'strength', valueText: val, label: `${val} Força` });
+  }
+  if (flat.maxHp) {
+    const val = `${flat.maxHp > 0 ? '+' : ''}${flat.maxHp}`;
+    entries.push({ attrKey: 'hp', valueText: val, label: `${val} Vida` });
+  }
   if (gp.damageMultiplier && gp.damageMultiplier !== 1) {
     const pct = Math.round((gp.damageMultiplier - 1) * 100);
-    tags.push(`${pct > 0 ? '+' : ''}${pct}% Dano`);
+    const val = `${pct > 0 ? '+' : ''}${pct}%`;
+    entries.push({ attrKey: 'damage', valueText: val, label: `${val} Dano` });
   }
   if (gp.lightDamageMultiplier && gp.lightDamageMultiplier > 1) {
-    tags.push(`+${Math.round((gp.lightDamageMultiplier - 1) * 100)}% Leve`);
+    const val = `+${Math.round((gp.lightDamageMultiplier - 1) * 100)}%`;
+    entries.push({ attrKey: 'damage', valueText: val, label: `${val} Leve` });
   }
   if (gp.comboDamageMultiplier && gp.comboDamageMultiplier > 1) {
-    tags.push(`+${Math.round((gp.comboDamageMultiplier - 1) * 100)}% Combos`);
+    const val = `+${Math.round((gp.comboDamageMultiplier - 1) * 100)}%`;
+    entries.push({ attrKey: 'damage', valueText: val, label: `${val} Combos` });
   }
   if (gp.attackSpeedMultiplier && gp.attackSpeedMultiplier !== 1) {
     const pct = Math.round((gp.attackSpeedMultiplier - 1) * 100);
-    tags.push(`${pct > 0 ? '+' : ''}${pct}% Vel.Atk`);
+    const val = `${pct > 0 ? '+' : ''}${pct}%`;
+    entries.push({ attrKey: 'attackSpeed', valueText: val, label: `${val} Vel.Atk` });
   }
   if (gp.recoveryMultiplier && gp.recoveryMultiplier < 1) {
-    tags.push(`-${Math.round((1 - gp.recoveryMultiplier) * 100)}% Recup.`);
+    const val = `-${Math.round((1 - gp.recoveryMultiplier) * 100)}%`;
+    entries.push({ attrKey: 'recovery', valueText: val, label: `${val} Recup.` });
   }
   if (gp.moveSpeedMultiplier && gp.moveSpeedMultiplier !== 1) {
     const pct = Math.round((gp.moveSpeedMultiplier - 1) * 100);
-    tags.push(`${pct > 0 ? '+' : ''}${pct}% Veloc.`);
+    const val = `${pct > 0 ? '+' : ''}${pct}%`;
+    entries.push({ attrKey: 'moveSpeed', valueText: val, label: `${val} Veloc.` });
   }
   if (gp.jumpMultiplier && gp.jumpMultiplier > 1) {
-    tags.push(`+${Math.round((gp.jumpMultiplier - 1) * 100)}% Pulo`);
+    const val = `+${Math.round((gp.jumpMultiplier - 1) * 100)}%`;
+    entries.push({ attrKey: 'jump', valueText: val, label: `${val} Pulo` });
   }
   if (gp.damageReduction) {
-    tags.push(`+${Math.round(gp.damageReduction * 100)}% Defesa`);
+    const val = `+${Math.round(gp.damageReduction * 100)}%`;
+    entries.push({ attrKey: 'defense', valueText: val, label: `${val} Defesa` });
   }
   if (gp.attackRangeMultiplier && gp.attackRangeMultiplier > 1) {
-    tags.push(`+${Math.round((gp.attackRangeMultiplier - 1) * 100)}% Alcance`);
+    const val = `+${Math.round((gp.attackRangeMultiplier - 1) * 100)}%`;
+    entries.push({ attrKey: 'attackRange', valueText: val, label: `${val} Alcance` });
   }
   if (gp.drinkMagnetBonus) {
-    tags.push(`+${gp.drinkMagnetBonus}px Ímã`);
+    const val = `+${gp.drinkMagnetBonus}px`;
+    entries.push({ attrKey: 'drinkMagnet', valueText: val, label: `${val} Ímã` });
   }
   if (gp.drinkRarityBonus) {
-    tags.push(gp.drinkRarityBonus > 0 ? '+Sorte' : '-Sorte');
+    const val = gp.drinkRarityBonus > 0 ? '+' : '-';
+    entries.push({
+      attrKey: 'luck',
+      valueText: val,
+      label: gp.drinkRarityBonus > 0 ? '+Sorte' : '-Sorte',
+    });
   }
   if (gp.specialShopChanceBonus) {
-    tags.push(`+${Math.round(gp.specialShopChanceBonus * 100)}% Noia`);
+    const val = `+${Math.round(gp.specialShopChanceBonus * 100)}%`;
+    entries.push({ attrKey: 'specialShop', valueText: val, label: `${val} Noia` });
   }
   if (gp.enemyMoveSpeedMultiplier && gp.enemyMoveSpeedMultiplier !== 1) {
     const pct = Math.round((gp.enemyMoveSpeedMultiplier - 1) * 100);
-    tags.push(`${pct > 0 ? '+' : ''}${pct}% Inimigos`);
+    const val = `${pct > 0 ? '+' : ''}${pct}%`;
+    entries.push({ attrKey: 'enemySpeed', valueText: val, label: `${val} Inimigos` });
   }
   if (gp.knockbackResistance) {
-    tags.push(`-${Math.round(gp.knockbackResistance * 100)}% Empurrão`);
+    const val = `-${Math.round(gp.knockbackResistance * 100)}%`;
+    entries.push({ attrKey: 'knockbackResistance', valueText: val, label: `${val} Empurrão` });
   }
   if (gp.bodyScale && gp.bodyScale !== 1) {
-    tags.push(gp.bodyScale > 1 ? 'Gigante' : 'Mini');
+    const val = gp.bodyScale > 1 ? 'G' : 'P';
+    entries.push({
+      attrKey: 'bodyScale',
+      valueText: val,
+      label: gp.bodyScale > 1 ? 'Gigante' : 'Mini',
+    });
   }
   if (flat.drinkResistance) {
     const sign = flat.drinkResistance > 0 ? '+' : '';
-    tags.push(`${sign}${Math.round(flat.drinkResistance * 100)}% Resist.`);
+    const val = `${sign}${Math.round(flat.drinkResistance * 100)}%`;
+    entries.push({ attrKey: 'drinkResistance', valueText: val, label: `${val} Resist.` });
   }
   if (multiplier.drinkResistance && multiplier.drinkResistance !== 1) {
-    tags.push(
-      `${Math.round((multiplier.drinkResistance - 1) * 100)}% Resist.`
-    );
+    const val = `${Math.round((multiplier.drinkResistance - 1) * 100)}%`;
+    entries.push({ attrKey: 'drinkResistance', valueText: val, label: `${val} Resist.` });
   }
 
-  return tags.slice(0, maxItems).join(separator);
+  return entries.slice(0, maxItems);
+}
+
+/**
+ * Resume os modificadores mecânicos de um upgrade em texto curto legível para HUD e Loja.
+ */
+export function summarizeUpgradeEffects(upgrade, { separator = ' • ', maxItems = 3 } = {}) {
+  return getUpgradeEffectEntries(upgrade, { maxItems })
+    .map((entry) => entry.label)
+    .join(separator);
 }
 
 export function getAllUpgrades() {

@@ -1,7 +1,13 @@
 import Phaser from 'phaser';
 import { GAMEPLAY } from '../constants/gameplay.js';
+import {
+  MODAL_BACKDROP_ALPHA,
+  MODAL_BACKDROP_COLOR,
+  getAttributeStyle,
+} from '../constants/styleguide.js';
 import { TYPOGRAPHY } from '../constants/typography.js';
-import { summarizeUpgradeEffects } from '../data/upgrades.js';
+import { getUpgradeEffectEntries } from '../data/upgrades.js';
+import { createIconImage } from './IconFactory.js';
 
 function coverBackground(scene, image, textureKey, width, height) {
   const source = scene.textures?.get?.(textureKey)?.getSourceImage?.();
@@ -48,7 +54,14 @@ export class ShopUI {
       .setVisible(false);
     coverBackground(scene, this.noiaArtwork, 'shop_noia_background', width, height);
 
-    this.backdrop = scene.add.rectangle(0, 0, width, height, 0x020617, 0.42);
+    this.backdrop = scene.add.rectangle(
+      0,
+      0,
+      width,
+      height,
+      MODAL_BACKDROP_COLOR,
+      MODAL_BACKDROP_ALPHA
+    );
 
     this.headerBar = scene.add
       .rectangle(0, -208, width, 112, 0x020617, 0.62)
@@ -118,12 +131,9 @@ export class ShopUI {
     this.currentTheme = session.theme;
 
     const accentColor = session.theme?.accentColor ?? 0x38bdf8;
-    const milestoneSuffix = session.milestone
-      ? `  •  ${session.milestone} INIMIGOS`
-      : '';
 
     this.titleText
-      .setText(`${session.theme?.title ?? 'LOJA'}${milestoneSuffix}`)
+      .setText(`${session.theme?.title ?? 'LOJA'}`)
       .setColor(session.theme?.accentHex ?? '#38bdf8');
     this.subtitleText.setText(session.theme?.subtitle ?? '');
     const isOfficial = session.theme?.id === 'official';
@@ -229,15 +239,43 @@ export class ShopUI {
         })
         .setOrigin(0.5);
 
-      const statsTagText = this.scene.add
-        .text(0, 6, summarizeUpgradeEffects(upgrade), {
-          fontSize: '11.5px',
-          fontStyle: 'bold',
-          color: '#38bdf8',
-          align: 'center',
-          wordWrap: { width: cardWidth - 20 },
-        })
-        .setOrigin(0.5);
+      const effectEntries = getUpgradeEffectEntries(upgrade, { maxItems: 3 });
+      const statsRow = this.scene.add.container(0, 8);
+      if (effectEntries.length > 0) {
+        const pillGap = 8;
+        const pillWidth = Math.min(
+          68,
+          Math.floor((cardWidth - 24 - pillGap * (effectEntries.length - 1)) / effectEntries.length)
+        );
+        const totalRowW =
+          effectEntries.length * pillWidth +
+          (effectEntries.length - 1) * pillGap;
+        const rowStartX = -totalRowW / 2 + pillWidth / 2;
+
+        effectEntries.forEach((entry, entryIdx) => {
+          const style = getAttributeStyle(entry.attrKey);
+          const pillX = rowStartX + entryIdx * (pillWidth + pillGap);
+          const pillBg = this.scene.add
+            .rectangle(pillX, 0, pillWidth, 24, style.color, 0.16)
+            .setStrokeStyle(1, style.color, 0.75);
+          const icon = createIconImage(
+            this.scene,
+            pillX - pillWidth / 2 + 12,
+            0,
+            style.icon,
+            { color: style.colorHex, size: 13 }
+          );
+          const valText = this.scene.add
+            .text(pillX + (icon ? 7 : 0), 0, entry.valueText, {
+              fontFamily: TYPOGRAPHY.UI,
+              fontSize: '11.5px',
+              fontStyle: 'bold',
+              color: style.colorHex,
+            })
+            .setOrigin(0.5);
+          statsRow.add(icon ? [pillBg, icon, valText] : [pillBg, valText]);
+        });
+      }
 
       const descText = this.scene.add
         .text(0, 48, upgrade.description, {
@@ -287,7 +325,7 @@ export class ShopUI {
         medallionOuter,
         medallionInner,
         nameText,
-        statsTagText,
+        statsRow,
         descText,
         btnBg,
         chooseHint,

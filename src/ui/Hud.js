@@ -1,6 +1,13 @@
 import { GAMEPLAY } from '../constants/gameplay.js';
+import {
+  ATTRIBUTE_STYLE,
+  UI_ICONS,
+  getAbilityIconName,
+  hexIntToCss,
+} from '../constants/styleguide.js';
 import { TYPOGRAPHY } from '../constants/typography.js';
 import { summarizeUpgradeEffects } from '../data/upgrades.js';
+import { createIconImage, ensureIconTexture } from './IconFactory.js';
 
 /**
  * Formata os dados de estado do jogador para exibição textual na HUD.
@@ -17,10 +24,6 @@ export function formatHudLines(snapshot) {
     lines.push(`Velocidade: ${snapshot.moveSpeed}`);
   }
   return lines;
-}
-
-export function formatEnemyCounter(defeatedCount = 0, totalTarget = 100) {
-  return `Inimigos: ${defeatedCount} / ${totalTarget}`;
 }
 
 export function formatActiveEffects(activeEffects = []) {
@@ -42,7 +45,7 @@ export function formatDetailedActiveEffects(activeEffects = []) {
   return activeEffects.map((effect) => {
     const seconds = (Math.max(0, effect.remainingMs ?? 0) / 1000).toFixed(1);
     const details = effect.effectSummary ? `\n   ${effect.effectSummary}` : '';
-    return `🍹 ${effect.name} (${seconds}s)${details}`;
+    return `${effect.name} (${seconds}s)${details}`;
   });
 }
 
@@ -65,7 +68,8 @@ export function formatBossHudLabel(bossSnapshot) {
 }
 
 /**
- * HUD completa com detalhes de bebidas ativas e painel lateral dos upgrades adquiridos no canto.
+ * HUD completa com modal do personagem (atributos com ícones do Styleguide e Especial
+ * integrado na base com a cor do personagem), bebidas ativas e upgrades adquiridos.
  */
 export class Hud {
   constructor(
@@ -79,109 +83,189 @@ export class Hud {
     this.lastSnapshot = initialSnapshot;
     this.lastEnemyProgress = enemyProgress;
     this.lastUpgradesCount = -1;
+    this.lastAbilityKey = '';
+    this.lastAbilityIconName = null;
 
-    const padding = 14;
     const screenW = GAMEPLAY.SCREEN_WIDTH;
+    const panelX = 14;
+    const panelY = 74;
+    const panelW = 264;
+    const panelH = 216;
+    const padX = 14;
+
+    this.panelX = panelX;
+    this.panelY = panelY;
+    this.panelW = panelW;
+    this.panelH = panelH;
+
+    const charColorInt = initialSnapshot?.color ?? 0x38bdf8;
+    const charColorHex = hexIntToCss(
+      initialSnapshot?.colorHex ?? charColorInt,
+      '#38bdf8'
+    );
 
     this.panelDecor = scene.add.graphics?.()?.setDepth?.(19) ?? null;
     if (this.panelDecor?.fillRoundedRect) {
       this.panelDecor.fillStyle(0x020617, 0.5);
-      this.panelDecor.fillRoundedRect(18, 17, 256, 156, 10);
+      this.panelDecor.fillRoundedRect(panelX + 4, panelY + 4, panelW, panelH, 10);
       this.panelDecor.fillStyle(0x0b1120, 0.92);
-      this.panelDecor.fillRoundedRect(14, 13, 256, 156, 10);
+      this.panelDecor.fillRoundedRect(panelX, panelY, panelW, panelH, 10);
       this.panelDecor.lineStyle(1.5, 0x334155, 0.95);
-      this.panelDecor.strokeRoundedRect(14, 13, 256, 156, 10);
+      this.panelDecor.strokeRoundedRect(panelX, panelY, panelW, panelH, 10);
     }
 
     this.panel = scene.add
-      .rectangle(14, 13, 256, 156, 0x0f172a, this.panelDecor ? 0.01 : 0.88)
+      .rectangle(panelX, panelY, panelW, panelH, 0x0f172a, this.panelDecor ? 0.01 : 0.88)
       .setOrigin(0, 0)
       .setDepth(20);
     this.panel.setInteractive?.();
 
-    this.colorBadge =
-      scene.add
-        .circle(31, 29, 6.5, initialSnapshot.color)
-        .setStrokeStyle?.(1.5, 0xf8fafc, 0.9) ??
-      scene.add.circle(31, 29, 6.5, initialSnapshot.color);
-    this.colorBadge.setDepth(21);
-
+    // Nome do personagem: maior, na cor principal dele, sem bolinha antes
     this.titleText = scene.add
-      .text(45, 19, '', {
+      .text(panelX + padX, panelY + 9, '', {
         fontFamily: TYPOGRAPHY.DISPLAY,
-        fontSize: '18px',
+        fontSize: '25px',
         fontStyle: 'bold',
-        color: '#f8fafc',
+        color: charColorHex,
         stroke: '#020617',
-        strokeThickness: 3,
+        strokeThickness: 4,
       })
       .setDepth(21);
 
+    // Barra de HP ampliada
+    const hpBarY = panelY + 42;
+    const hpBarW = panelW - padX * 2;
+    this.hpBarW = hpBarW;
+
     this.hpBarBg =
       scene.add
-        .rectangle(14 + padding, 43, 228, 10, 0x1e293b, 1)
+        .rectangle(panelX + padX, hpBarY, hpBarW, 13, 0x1e293b, 1)
         .setOrigin(0, 0)
         .setStrokeStyle?.(1, 0x334155, 0.9) ??
-      scene.add.rectangle(14 + padding, 43, 228, 10, 0x1e293b, 1).setOrigin(0, 0);
+      scene.add.rectangle(panelX + padX, hpBarY, hpBarW, 13, 0x1e293b, 1).setOrigin(0, 0);
     this.hpBarBg.setDepth(21);
 
     this.hpBarFill = scene.add
-      .rectangle(14 + padding, 43, 228, 10, 0x22c55e, 1)
+      .rectangle(panelX + padX, hpBarY, hpBarW, 13, ATTRIBUTE_STYLE.hp.color, 1)
       .setOrigin(0, 0)
       .setDepth(22);
 
     this.hpBarGloss = scene.add
-      .rectangle(14 + padding, 44, 228, 3, 0xffffff, 0.24)
+      .rectangle(panelX + padX, hpBarY + 1, hpBarW, 4, 0xffffff, 0.24)
       .setOrigin(0, 0)
       .setDepth(23);
 
-    this.statsText = scene.add
-      .text(14 + padding, 58, '', {
-        fontFamily: TYPOGRAPHY.UI,
-        fontSize: '13px',
-        color: '#cbd5e1',
-        lineSpacing: 3,
+    // Atributos com ícones do Styleguide (sem nome completo) e fonte maior
+    const row1Y = panelY + 74;
+    const row2Y = panelY + 104;
+    const col1X = panelX + padX + 10;
+    const col2X = panelX + padX + 132;
+
+    const makeStatCell = (x, y, style) => {
+      const icon = createIconImage(scene, x, y, style.icon, {
+        color: style.colorHex,
+        size: 18,
+        depth: 21,
+        scrollFactor: 0,
+      });
+      const text = scene.add
+        .text(x + 15, y, '', {
+          fontFamily: TYPOGRAPHY.UI,
+          fontSize: '16px',
+          fontStyle: 'bold',
+          color: style.colorHex,
+          stroke: '#020617',
+          strokeThickness: 2.5,
+        })
+        .setOrigin(0, 0.5)
+        .setDepth(21);
+      return { icon, text };
+    };
+
+    this.statCells = {
+      hp: makeStatCell(col1X, row1Y, ATTRIBUTE_STYLE.hp),
+      strength: makeStatCell(col2X, row1Y, ATTRIBUTE_STYLE.strength),
+      drinkResistance: makeStatCell(col1X, row2Y, ATTRIBUTE_STYLE.drinkResistance),
+      moveSpeed: makeStatCell(col2X, row2Y, ATTRIBUTE_STYLE.moveSpeed),
+    };
+
+    // Bloco do Especial integrado na base da modal do personagem (cor do personagem + ícone personalizado)
+    this.abilityBoxX = panelX + padX;
+    this.abilityBoxY = panelY + 130;
+    this.abilityBoxW = panelW - padX * 2;
+    this.abilityBoxH = 74;
+
+    this.abilityBoxGfx = scene.add.graphics?.()?.setDepth?.(21) ?? null;
+    this.abilityIcon = createIconImage(
+      scene,
+      this.abilityBoxX + 22,
+      this.abilityBoxY + 24,
+      ATTRIBUTE_STYLE.special.icon,
+      {
+        color: '#ffffff',
+        size: 24,
+        depth: 22,
+        scrollFactor: 0,
+      }
+    );
+    this.abilityTitle = scene.add
+      .text(this.abilityBoxX + 42, this.abilityBoxY + 9, '', {
+        fontFamily: TYPOGRAPHY.DISPLAY,
+        fontSize: '17px',
+        fontStyle: 'bold',
+        color: '#ffffff',
+        stroke: '#020617',
+        strokeThickness: 3,
       })
-      .setDepth(21);
+      .setDepth(22);
 
-    this.enemyPillBg = scene.add
-      .rectangle(14 + padding, 139, 228, 22, 0x1e293b, 0.85)
-      .setOrigin(0, 0)
-      .setDepth(20);
-    this.enemyPillBg.setStrokeStyle?.(1, 0x475569, 0.8);
-
-    this.enemyCounterText = scene.add
-      .text(14 + padding + 10, 142, '', {
+    this.abilityStatus = scene.add
+      .text(this.abilityBoxX + 42, this.abilityBoxY + 32, '', {
         fontFamily: TYPOGRAPHY.UI,
         fontSize: '12.5px',
         fontStyle: 'bold',
-        color: '#fda4af',
+        color: '#f1f5f9',
       })
-      .setDepth(21);
+      .setDepth(22);
 
-    // Painel de bebidas ativas com explicação detalhada dos efeitos
+    // Painel de bebidas ativas (abaixo da modal do personagem) — nomes completos com cor certa e ícone Lucide
+    const effectsY = panelY + panelH + 8;
     this.effectsPanel = scene.add
-      .rectangle(14, 176, 272, 44, 0x090d16, 0.93)
+      .rectangle(panelX, effectsY, 272, 44, 0x090d16, 0.93)
       .setOrigin(0, 0)
       .setStrokeStyle(1.5, 0x38bdf8, 1)
       .setDepth(20)
       .setVisible(false);
 
+    this.effectsIcon = createIconImage(
+      scene,
+      panelX + 16,
+      effectsY + 16,
+      UI_ICONS.drink,
+      {
+        color: '#38bdf8',
+        size: 16,
+        depth: 21,
+        scrollFactor: 0,
+      }
+    );
+    this.effectsIcon?.setVisible?.(false);
+
     this.effectsText = scene.add
-      .text(14 + 12, 183, '', {
+      .text(panelX + 30, effectsY + 8, '', {
         fontFamily: TYPOGRAPHY.UI,
-        fontSize: '11.5px',
+        fontSize: '12px',
         color: '#f1f5f9',
         lineSpacing: 3,
-        wordWrap: { width: 250 },
+        wordWrap: { width: 232 },
       })
       .setDepth(21)
       .setVisible(false);
 
-    // Painel lateral no canto superior direito: UPGRADES ADQUIRIDOS detalhados!
+    // Painel lateral no canto superior direito: UPGRADES ADQUIRIDOS detalhados (ícone Lucide, sem emoji)
     const upgWidth = 244;
     const upgX = screenW - upgWidth - 14;
-    const upgY = 40;
+    const upgY = 14;
 
     this.upgradesPanel = scene.add
       .rectangle(upgX, upgY, upgWidth, 56, 0x090d16, 0.9)
@@ -191,8 +275,22 @@ export class Hud {
       .setVisible(false);
     this.upgradesPanel.setInteractive?.();
 
+    this.upgradesIcon = createIconImage(
+      scene,
+      upgX + 18,
+      upgY + 15,
+      UI_ICONS.upgrades,
+      {
+        color: '#38bdf8',
+        size: 15,
+        depth: 21,
+        scrollFactor: 0,
+      }
+    );
+    this.upgradesIcon?.setVisible?.(false);
+
     this.upgradesTitle = scene.add
-      .text(upgX + 12, upgY + 7, '⚡ UPGRADES ATIVOS', {
+      .text(upgX + 30, upgY + 7, 'UPGRADES ATIVOS', {
         fontFamily: TYPOGRAPHY.DISPLAY,
         fontSize: '14px',
         fontStyle: 'bold',
@@ -212,10 +310,10 @@ export class Hud {
       .setDepth(21)
       .setVisible(false);
 
-    // Barra destacada do Boss Final no topo central
+    // Barra destacada do Boss Final no topo central (abaixo do título da fase)
     const centerX = screenW / 2;
     this.bossContainer =
-      scene.add.container?.(centerX, 54)?.setDepth?.(25) ?? null;
+      scene.add.container?.(centerX, 82)?.setDepth?.(25) ?? null;
     if (this.bossContainer) {
       this.bossPanel = scene.add
         .rectangle(0, 0, 410, 48, 0x090d16, 0.94)
@@ -249,17 +347,27 @@ export class Hud {
     for (const uiObj of [
       this.panelDecor,
       this.panel,
-      this.colorBadge,
       this.titleText,
       this.hpBarBg,
       this.hpBarFill,
       this.hpBarGloss,
-      this.statsText,
-      this.enemyPillBg,
-      this.enemyCounterText,
+      this.statCells.hp.icon,
+      this.statCells.hp.text,
+      this.statCells.strength.icon,
+      this.statCells.strength.text,
+      this.statCells.drinkResistance.icon,
+      this.statCells.drinkResistance.text,
+      this.statCells.moveSpeed.icon,
+      this.statCells.moveSpeed.text,
+      this.abilityBoxGfx,
+      this.abilityIcon,
+      this.abilityTitle,
+      this.abilityStatus,
       this.effectsPanel,
+      this.effectsIcon,
       this.effectsText,
       this.upgradesPanel,
+      this.upgradesIcon,
       this.upgradesTitle,
       this.upgradesListText,
       this.bossContainer,
@@ -290,7 +398,7 @@ export class Hud {
       const column = index % 2;
       const row = Math.floor(index / 2);
       const x = screenW / 2 + (column === 0 ? -104 : 104);
-      const y = 93 + row * 28;
+      const y = 76 + row * 28;
       const card = this.scene.add.container(x, y).setVisible(false);
       const background = this.scene.add
         .rectangle(0, 0, cardWidth, cardHeight, 0x020617, 0.94)
@@ -321,7 +429,7 @@ export class Hud {
     }
 
     const overflow = this.scene.add
-      .text(screenW / 2, 169, '', {
+      .text(screenW / 2, 152, '', {
         fontSize: '10px',
         fontStyle: 'bold',
         color: '#cbd5e1',
@@ -398,20 +506,98 @@ export class Hud {
     );
   }
 
+  updateAbility(snapshot, definition) {
+    if (!snapshot) return;
+
+    const charColor =
+      this.lastSnapshot?.color ?? definition?.color ?? 0x38bdf8;
+    const key = `${snapshot.state}|${Math.round(snapshot.progress * 100)}|${snapshot.kills}|${charColor}`;
+    if (key === this.lastAbilityKey) return;
+    this.lastAbilityKey = key;
+
+    const abilityIconName = getAbilityIconName(snapshot.id ?? definition?.id);
+    if (this.abilityIcon && abilityIconName !== this.lastAbilityIconName) {
+      this.lastAbilityIconName = abilityIconName;
+      const texKey = ensureIconTexture(this.scene, abilityIconName, {
+        color: '#ffffff',
+        size: 24,
+      });
+      this.abilityIcon.setTexture?.(texKey);
+      this.abilityIcon.setDisplaySize?.(24, 24);
+    }
+
+    let statusLabel;
+    let barColor = 0xffffff;
+    if (snapshot.state === 'active') {
+      statusLabel = `ATIVA  ${(snapshot.remainingMs / 1000).toFixed(1)}s`;
+      barColor = 0xfacc15;
+    } else if (snapshot.state === 'ready') {
+      statusLabel = '[E] PRONTA! (ou Q)';
+      barColor = 0x4ade80;
+    } else if (snapshot.chargeType === 'kills') {
+      statusLabel = `Carga: ${snapshot.kills}/${snapshot.killsRequired}`;
+    } else {
+      statusLabel = `Recarga: ${(snapshot.cooldownRemainingMs / 1000).toFixed(0)}s`;
+    }
+
+    this.abilityTitle?.setText(snapshot.name ?? 'Especial');
+    this.abilityStatus?.setText(statusLabel);
+    this.abilityStatus?.setColor(
+      snapshot.state === 'ready'
+        ? '#bbf7d0'
+        : snapshot.state === 'active'
+          ? '#fef08a'
+          : '#f1f5f9'
+    );
+
+    const g = this.abilityBoxGfx;
+    if (g?.clear) {
+      const bx = this.abilityBoxX;
+      const by = this.abilityBoxY;
+      const bw = this.abilityBoxW;
+      const bh = this.abilityBoxH;
+      const isReady = snapshot.state === 'ready';
+      const isActive = snapshot.state === 'active';
+
+      g.clear();
+      // Div do especial com a cor principal do personagem
+      g.fillStyle(charColor, isReady || isActive ? 0.36 : 0.24);
+      g.fillRoundedRect(bx, by, bw, bh, 8);
+      g.lineStyle(
+        isReady || isActive ? 2.5 : 2,
+        isReady ? 0x4ade80 : charColor,
+        0.98
+      );
+      g.strokeRoundedRect(bx, by, bw, bh, 8);
+
+      // Barra de progresso na base da caixa do especial
+      const barX = bx + 10;
+      const barY = by + bh - 13;
+      const barW = bw - 20;
+      g.fillStyle(0x020617, 0.72);
+      g.fillRect(barX, barY, barW, 6);
+      g.fillStyle(barColor, 0.98);
+      g.fillRect(barX, barY, Math.round(barW * Math.max(0, Math.min(1, snapshot.progress))), 6);
+    }
+  }
+
   _setupTooltips() {
     if (!this.tooltip) return;
 
     this.tooltip.attach(this.panel, () => {
       const s = this.lastSnapshot ?? {};
-      const ep = this.lastEnemyProgress ?? {};
       return {
         title: `${s.characterName ?? 'Personagem'} — Atributos`,
         description: [
           `HP (${s.hp}/${s.maxHp}): vida restante antes da derrota.`,
           `Força (${s.strength}): multiplica o dano dos golpes e combos.`,
           `Resistência (${s.drinkResistance}): reduz a duração da embriaguez.`,
-          `Progresso: ${ep.defeatedCount ?? 0}/${ep.totalTarget ?? 100} inimigos comuns.`,
-        ].join('\n'),
+          typeof s.moveSpeed === 'number'
+            ? `Velocidade (${s.moveSpeed}): rapidez de deslocamento.`
+            : null,
+        ]
+          .filter(Boolean)
+          .join('\n'),
       };
     });
 
@@ -445,18 +631,31 @@ export class Hud {
   ) {
     if (snapshot) {
       this.lastSnapshot = snapshot;
-      const [title, ...statLines] = formatHudLines(snapshot);
-      this.colorBadge.setFillStyle(snapshot.color, 1);
-      this.titleText.setText(title);
-      this.statsText.setText(statLines.join('\n'));
+      const charColorHex = hexIntToCss(
+        snapshot.colorHex ?? snapshot.color,
+        '#f8fafc'
+      );
+      this.titleText.setText(snapshot.characterName ?? '');
+      this.titleText.setColor?.(charColorHex);
+
+      this.statCells.hp.text.setText(`${snapshot.hp}/${snapshot.maxHp}`);
+      this.statCells.strength.text.setText(`${snapshot.strength}`);
+      this.statCells.drinkResistance.text.setText(`${snapshot.drinkResistance}`);
+      this.statCells.moveSpeed.text.setText(
+        typeof snapshot.moveSpeed === 'number' ? `${snapshot.moveSpeed}` : '-'
+      );
 
       const ratio =
         snapshot.maxHp > 0
           ? Math.max(0, Math.min(1, snapshot.hp / snapshot.maxHp))
           : 0;
       const barColor =
-        ratio > 0.5 ? 0x22c55e : ratio > 0.25 ? 0xf59e0b : 0xef4444;
-      const fillW = Math.round(228 * ratio);
+        ratio > 0.5
+          ? ATTRIBUTE_STYLE.hp.color
+          : ratio > 0.25
+            ? 0xf59e0b
+            : 0xef4444;
+      const fillW = Math.round(this.hpBarW * ratio);
       this.hpBarFill.width = fillW;
       this.hpBarGloss.width = fillW;
       this.hpBarFill.setFillStyle(barColor, 1);
@@ -464,12 +663,6 @@ export class Hud {
 
     if (enemyProgress) {
       this.lastEnemyProgress = enemyProgress;
-      this.enemyCounterText.setText(
-        formatEnemyCounter(
-          enemyProgress.defeatedCount,
-          enemyProgress.totalTarget
-        )
-      );
     }
 
     if (Array.isArray(activeEffects)) {
@@ -477,6 +670,7 @@ export class Hud {
       const detailedLines = formatDetailedActiveEffects(activeEffects);
       if (detailedLines.length === 0) {
         this.effectsPanel.setVisible(false);
+        this.effectsIcon?.setVisible?.(false);
         this.effectsText.setVisible(false);
       } else {
         const accentColor =
@@ -484,9 +678,10 @@ export class Hud {
         this.effectsText.setText(detailedLines.join('\n')).setVisible(true);
         const textH = this.effectsText.height || detailedLines.length * 32;
         this.effectsPanel
-          .setSize(272, Math.max(38, textH + 14))
+          .setSize(272, Math.max(38, textH + 16))
           .setStrokeStyle(1.5, accentColor, 0.95)
           .setVisible(true);
+        this.effectsIcon?.setVisible?.(true);
       }
     }
 
@@ -503,6 +698,7 @@ export class Hud {
     this.currentUpgrades = upgrades;
     if (upgrades.length === 0) {
       this.upgradesPanel?.setVisible(false);
+      this.upgradesIcon?.setVisible?.(false);
       this.upgradesTitle?.setVisible(false);
       this.upgradesListText?.setVisible(false);
       this.lastUpgradesCount = 0;
@@ -516,13 +712,11 @@ export class Hud {
 
     const visibleUpgrades = upgrades.slice(-8);
     const lines = formatAcquiredUpgradesList(visibleUpgrades);
-    const headerSuffix =
-      upgrades.length > visibleUpgrades.length
-        ? ` (${upgrades.length})`
-        : ` (${upgrades.length})`;
+    const headerSuffix = ` (${upgrades.length})`;
 
+    this.upgradesIcon?.setVisible?.(true);
     this.upgradesTitle
-      ?.setText(`⚡ UPGRADES ATIVOS${headerSuffix}`)
+      ?.setText(`UPGRADES ATIVOS${headerSuffix}`)
       .setVisible(true);
     this.upgradesListText?.setText(lines.join('\n')).setVisible(true);
 
@@ -560,17 +754,23 @@ export class Hud {
 
     safeDestroy(this.panelDecor);
     safeDestroy(this.panel);
-    safeDestroy(this.colorBadge);
     safeDestroy(this.titleText);
     safeDestroy(this.hpBarBg);
     safeDestroy(this.hpBarFill);
     safeDestroy(this.hpBarGloss);
-    safeDestroy(this.statsText);
-    safeDestroy(this.enemyPillBg);
-    safeDestroy(this.enemyCounterText);
+    for (const cell of Object.values(this.statCells ?? {})) {
+      safeDestroy(cell.icon);
+      safeDestroy(cell.text);
+    }
+    safeDestroy(this.abilityBoxGfx);
+    safeDestroy(this.abilityIcon);
+    safeDestroy(this.abilityTitle);
+    safeDestroy(this.abilityStatus);
     safeDestroy(this.effectsPanel);
+    safeDestroy(this.effectsIcon);
     safeDestroy(this.effectsText);
     safeDestroy(this.upgradesPanel);
+    safeDestroy(this.upgradesIcon);
     safeDestroy(this.upgradesTitle);
     safeDestroy(this.upgradesListText);
     safeDestroy(this.bossContainer);
