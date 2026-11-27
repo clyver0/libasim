@@ -17,6 +17,10 @@ import {
   PLATFORM_TYPES,
 } from '../constants/platforms.js';
 import { SHOP_CONFIG } from '../constants/shops.js';
+import {
+  MODAL_BACKDROP_ALPHA,
+  MODAL_BACKDROP_COLOR,
+} from '../constants/styleguide.js';
 import { TYPOGRAPHY } from '../constants/typography.js';
 import {
   DEFAULT_BOSS_DATA,
@@ -554,13 +558,8 @@ export class MainScene extends Phaser.Scene {
       this.spawnSystem.getSnapshot(),
       { tooltip: this.tooltip }
     );
-    this.abilityHud = new AbilityHud(this, { width, height });
-    this.abilityHud.setPhase(
-      this.phaseSystem.getPhase(),
-      0,
-      this.spawnSystem.totalTarget
-    );
-    this.abilityHud.setDrunkLevelLabel(this.drunkEffect.getLevelLabel());
+    this.abilityHud = new AbilityHud(this, { width, height, hud: this.hud });
+    this.abilityHud.setPhase(this.phaseSystem.getPhase());
     this.abilityHud.update(
       this.abilityRuntime.getSnapshot(),
       this.player.state.ability,
@@ -598,22 +597,31 @@ export class MainScene extends Phaser.Scene {
       this.input.keyboard.on('keydown', this._onSecretModalKeyDown);
     }
 
+    const controlsBoxW = 264;
+    const controlsBoxH = 56;
+    this.controlsHintBg = this.add
+      .rectangle(14, 10, controlsBoxW, controlsBoxH, 0x0b1120, 0.88)
+      .setOrigin(0, 0)
+      .setStrokeStyle(1, 0x334155, 0.9)
+      .setDepth(21)
+      .setScrollFactor(0);
+
     this.controlsHintText = this.add
       .text(
-        width - 16,
-        16,
+        22,
+        15,
         this._getControlsHintLabel(),
         {
           fontFamily: TYPOGRAPHY.UI,
-          fontSize: '11px',
-          color: '#94a3b8',
+          fontSize: '10.5px',
+          color: '#cbd5e1',
+          lineSpacing: 3,
+          wordWrap: { width: controlsBoxW - 16, useAdvancedWrap: true },
         }
       )
-      .setOrigin(1, 0)
+      .setOrigin(0, 0)
       .setDepth(22)
-      .setScrollFactor(0)
-      .setInteractive({ useHandCursor: true });
-    this.controlsHintText.on('pointerup', () => this._togglePauseMenu());
+      .setScrollFactor(0);
     this._createPauseMenu(width, height);
 
     this.runEndText = this.add
@@ -835,7 +843,14 @@ export class MainScene extends Phaser.Scene {
       .setDepth(110)
       .setScrollFactor(0);
     const background = this.add
-      .rectangle(width / 2, height / 2, width, height, 0x020617, 0.86)
+      .rectangle(
+        width / 2,
+        height / 2,
+        width,
+        height,
+        MODAL_BACKDROP_COLOR,
+        MODAL_BACKDROP_ALPHA
+      )
       .setInteractive();
     const panelW = 580;
     const panelH = 384;
@@ -1061,7 +1076,7 @@ export class MainScene extends Phaser.Scene {
 
       statusSummary.setText?.(
         `${curPhase?.name ?? 'FASE 1'} (${curPhase?.subtitle ?? ''}) · Visitas Loja: ${this.difficultySystem?.officialShopVisits ?? 0}\n` +
-          `Abates: ${this.spawnSystem?.defeatedCount ?? 0}/${this.spawnSystem?.totalTarget ?? 100} · Upgrades ativos: ${upgradesCount} · Bebidas ativas: ${drinksCount}`
+          `Abates: ${this.spawnSystem?.defeatedCount ?? 0} · Upgrades ativos: ${upgradesCount} · Bebidas ativas: ${drinksCount}`
       );
     };
 
@@ -1101,23 +1116,6 @@ export class MainScene extends Phaser.Scene {
   }
 
   _createPauseMenu(width, height) {
-    const pauseButton = this.add
-      .rectangle(width - 48, height - 27, 74, 30, 0x0f172a, 0.96)
-      .setStrokeStyle(1.5, 0x38bdf8)
-      .setDepth(82)
-      .setScrollFactor(0)
-      .setInteractive({ useHandCursor: true });
-    this.add
-      .text(width - 48, height - 27, 'PAUSAR', {
-        fontSize: '11px',
-        fontStyle: 'bold',
-        color: '#f8fafc',
-      })
-      .setOrigin(0.5)
-      .setDepth(83)
-      .setScrollFactor(0);
-    pauseButton.on('pointerup', () => this._togglePauseMenu());
-
     this.pauseOverlay = this.add
       .container(0, 0)
       .setDepth(100)
@@ -1125,7 +1123,14 @@ export class MainScene extends Phaser.Scene {
       .setVisible(false);
 
     const background = this.add
-      .rectangle(width / 2, height / 2, width, height, 0x020617, 0.82)
+      .rectangle(
+        width / 2,
+        height / 2,
+        width,
+        height,
+        MODAL_BACKDROP_COLOR,
+        MODAL_BACKDROP_ALPHA
+      )
       .setInteractive();
     const panel = this.add
       .rectangle(width / 2, height / 2, 360, 300, 0x0f172a, 0.98)
@@ -1931,8 +1936,8 @@ export class MainScene extends Phaser.Scene {
       healedAmount,
     });
     const label = summary
-      ? `🍹 ${drinkData.name}!\n${summary}`
-      : `🍹 ${drinkData.name}!`;
+      ? `${drinkData.name}!\n${summary}`
+      : `${drinkData.name}!`;
 
     const popup = this.add
       .text(origin.x, origin.y - 44, label, {
@@ -2089,7 +2094,7 @@ export class MainScene extends Phaser.Scene {
     this.musicDirector?.playBossMusic('mini_boss_50', 1);
     this.hud?.updateBossStatus(this.miniBoss.state.getSnapshot());
     this._showBannerText(
-      `⚠ MINI-CHEFÃO (50 MORTOS): ${scaledMiniBoss.name.toUpperCase()}!`,
+      `MINI-CHEFÃO: ${scaledMiniBoss.name.toUpperCase()}!`,
       '#fb923c'
     );
     return this.miniBoss;
@@ -2423,16 +2428,6 @@ export class MainScene extends Phaser.Scene {
     if (this.inputController.isActionJustPressed('MUTE_AUDIO')) {
       audioManager.toggleMute();
       this.controlsHintText?.setText(this._getControlsHintLabel());
-    }
-    if (this.inputController.isActionJustPressed('DRUNK_FX_LEVEL')) {
-      this.drunkEffect?.cycleLevel();
-      this.abilityHud?.setDrunkLevelLabel(this.drunkEffect.getLevelLabel());
-    }
-    if (this.inputController.isActionJustPressed('MUSIC_VOLUME_DOWN')) {
-      this.musicDirector?.adjustVolume(-AUDIO_CONFIG.VOLUME_STEP);
-    }
-    if (this.inputController.isActionJustPressed('MUSIC_VOLUME_UP')) {
-      this.musicDirector?.adjustVolume(AUDIO_CONFIG.VOLUME_STEP);
     }
 
     if (this.player.isDead()) {

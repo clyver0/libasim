@@ -2,6 +2,11 @@ import Phaser from 'phaser';
 import { audioManager } from '../audio/AudioManager.js';
 import { SOUND_KEYS, registerDefaultSoundBank } from '../audio/SoundBank.js';
 import { GAMEPLAY } from '../constants/gameplay.js';
+import {
+  ATTRIBUTE_STYLE,
+  UI_ICONS,
+  getAbilityIconName,
+} from '../constants/styleguide.js';
 import { TYPOGRAPHY } from '../constants/typography.js';
 import { CHARACTERS } from '../data/characters.js';
 import { CharacterAppearanceSystem } from '../systems/CharacterAppearanceSystem.js';
@@ -9,6 +14,7 @@ import { drawStickFigure } from '../entities/Player.js';
 import { InputController } from '../systems/InputController.js';
 import { StatCalculator } from '../systems/StatCalculator.js';
 import { createCyberNightBackdrop } from '../ui/ArenaBackdrop.js';
+import { createIconImage, ensureIconTexture } from '../ui/IconFactory.js';
 import { Tooltip } from '../ui/Tooltip.js';
 import { setupCrispScene } from '../utils/display.js';
 import { MusicDirector } from '../audio/MusicDirector.js';
@@ -74,14 +80,22 @@ export class TitleScene extends Phaser.Scene {
         fontStyle: 'bold',
         color: '#e2e8f0',
         backgroundColor: '#0f172a',
-        padding: { x: 10, y: 6 },
+        padding: { left: 28, right: 10, top: 6, bottom: 6 },
       })
       .setOrigin(1, 0)
       .setInteractive({ useHandCursor: true });
 
+    this.muteIcon = createIconImage(
+      this,
+      width - 20 - (this.muteBadge.width || 114) + 14,
+      30,
+      audioManager.muted ? UI_ICONS.audioOff : UI_ICONS.audioOn,
+      { color: '#e2e8f0', size: 14, depth: 5 }
+    );
+
     this.muteBadge.on('pointerup', () => {
       audioManager.toggleMute();
-      this.muteBadge.setText(this._getAudioLabel());
+      this._refreshAudioBadge();
     });
     this.tooltip.attach(this.muteBadge, () => ({
       title: 'Controle de Áudio [M]',
@@ -111,7 +125,23 @@ export class TitleScene extends Phaser.Scene {
   }
 
   _getAudioLabel() {
-    return audioManager.muted ? '🔇 [M] MUDO' : '🔊 [M] SOM ATIVO';
+    return audioManager.muted ? '[M] MUDO' : '[M] SOM ATIVO';
+  }
+
+  _refreshAudioBadge() {
+    this.muteBadge?.setText(this._getAudioLabel());
+    if (this.muteIcon) {
+      const iconName = audioManager.muted ? UI_ICONS.audioOff : UI_ICONS.audioOn;
+      const texKey = ensureIconTexture(this, iconName, {
+        color: '#e2e8f0',
+        size: 14,
+      });
+      this.muteIcon.setTexture?.(texKey);
+      this.muteIcon.setDisplaySize?.(14, 14);
+      this.muteIcon.setX?.(
+        GAMEPLAY.SCREEN_WIDTH - 20 - (this.muteBadge?.width || 114) + 14
+      );
+    }
   }
 
   _createCharacterCards(width, height) {
@@ -193,26 +223,55 @@ export class TitleScene extends Phaser.Scene {
         })
         .setOrigin(0.5);
 
-      const statsLabel = this.add
-        .text(
-          cardX,
-          centerY + 82,
-          [
-            `❤ HP Máximo: ${effective.maxHp}`,
-            `⚔ Força: ${effective.strength}`,
-            `🛡 Resist. Bebidas: ${effective.drinkResistance}`,
-            `👟 Velocidade: ${moveSpeed}`,
-            `✨ [E] ${character.ability?.name ?? '-'}`,
-          ].join('\n'),
-          {
+      const statRows = [
+        {
+          icon: ATTRIBUTE_STYLE.hp.icon,
+          colorHex: ATTRIBUTE_STYLE.hp.colorHex,
+          text: `${ATTRIBUTE_STYLE.hp.fullLabel}: ${effective.maxHp}`,
+        },
+        {
+          icon: ATTRIBUTE_STYLE.strength.icon,
+          colorHex: ATTRIBUTE_STYLE.strength.colorHex,
+          text: `${ATTRIBUTE_STYLE.strength.fullLabel}: ${effective.strength}`,
+        },
+        {
+          icon: ATTRIBUTE_STYLE.drinkResistance.icon,
+          colorHex: ATTRIBUTE_STYLE.drinkResistance.colorHex,
+          text: `${ATTRIBUTE_STYLE.drinkResistance.fullLabel}: ${effective.drinkResistance}`,
+        },
+        {
+          icon: ATTRIBUTE_STYLE.moveSpeed.icon,
+          colorHex: ATTRIBUTE_STYLE.moveSpeed.colorHex,
+          text: `${ATTRIBUTE_STYLE.moveSpeed.fullLabel}: ${moveSpeed}`,
+        },
+        {
+          icon: getAbilityIconName(character.ability?.id),
+          colorHex: character.colorHex ?? ATTRIBUTE_STYLE.special.colorHex,
+          text: `[E] ${character.ability?.name ?? '-'}`,
+        },
+      ];
+
+      const statsStartY = centerY + 46;
+      const statsRowGap = 18;
+      const statsLeftX = cardX - cardWidth / 2 + 24;
+      const statsLabel = [];
+
+      statRows.forEach((row, rowIdx) => {
+        const y = statsStartY + rowIdx * statsRowGap;
+        const icon = createIconImage(this, statsLeftX, y, row.icon, {
+          color: row.colorHex,
+          size: 14,
+        });
+        const label = this.add
+          .text(statsLeftX + 14, y, row.text, {
             fontFamily: TYPOGRAPHY.UI,
-            fontSize: '13px',
-            color: '#cbd5e1',
-            align: 'center',
-            lineSpacing: 4,
-          }
-        )
-        .setOrigin(0.5);
+            fontSize: '12.5px',
+            fontStyle: 'bold',
+            color: row.colorHex,
+          })
+          .setOrigin(0, 0.5);
+        statsLabel.push({ icon, label });
+      });
 
       bg.on('pointerup', () => {
         if (this.selectedIndex !== index) {
@@ -263,8 +322,8 @@ export class TitleScene extends Phaser.Scene {
       .setStrokeStyle(2, 0x7dd3fc)
       .setInteractive({ useHandCursor: true });
 
-    this.add
-      .text(width / 2, btnY, '▶  PARTIU CORRERIA!', {
+    const startLabel = this.add
+      .text(width / 2 + 12, btnY, 'PARTIU CORRERIA!', {
         fontFamily: TYPOGRAPHY.DISPLAY,
         fontSize: '21px',
         fontStyle: 'bold',
@@ -274,6 +333,13 @@ export class TitleScene extends Phaser.Scene {
         letterSpacing: 1,
       })
       .setOrigin(0.5);
+    createIconImage(
+      this,
+      width / 2 + 12 - (startLabel.width ? startLabel.width / 2 : 76) - 16,
+      btnY,
+      UI_ICONS.play,
+      { color: '#f8fafc', size: 18 }
+    );
 
     buttonBg.on('pointerover', () => buttonBg.setFillStyle(0x0ea5e9, 1));
     buttonBg.on('pointerout', () => buttonBg.setFillStyle(0x0284c7, 1));
@@ -324,7 +390,7 @@ export class TitleScene extends Phaser.Scene {
 
     if (this.inputController.isActionJustPressed('MUTE_AUDIO')) {
       audioManager.toggleMute();
-      this.muteBadge?.setText(this._getAudioLabel());
+      this._refreshAudioBadge();
     }
 
     if (this.inputController.isActionJustPressed('MOVE_LEFT')) {

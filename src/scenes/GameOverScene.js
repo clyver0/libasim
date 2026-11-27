@@ -2,8 +2,10 @@ import Phaser from 'phaser';
 import { audioManager } from '../audio/AudioManager.js';
 import { SOUND_KEYS, registerDefaultSoundBank } from '../audio/SoundBank.js';
 import { InputController } from '../systems/InputController.js';
+import { UI_ICONS } from '../constants/styleguide.js';
 import { TYPOGRAPHY } from '../constants/typography.js';
 import { createCyberNightBackdrop } from '../ui/ArenaBackdrop.js';
+import { createIconImage } from '../ui/IconFactory.js';
 import { setupCrispScene } from '../utils/display.js';
 
 export function formatGameOverSummaryLines(summary = {}) {
@@ -12,7 +14,7 @@ export function formatGameOverSummaryLines(summary = {}) {
     : 0;
   return [
     `Personagem: ${summary.characterName ?? 'Personagem'}`,
-    `Inimigos derrotados: ${summary.defeatedEnemies ?? 0} / ${summary.totalEnemyTarget ?? 100}`,
+    `Inimigos derrotados: ${summary.defeatedEnemies ?? 0}`,
     `Boss alcançado: ${summary.bossSpawned ? 'Sim' : 'Não'}`,
     `Lojas visitadas: ${(summary.officialShopsVisited ?? 0) + (summary.specialShopsVisited ?? 0)}`,
     `Upgrades adquiridos: ${upgradesCount}`,
@@ -47,8 +49,8 @@ export class GameOverScene extends Phaser.Scene {
       .rectangle(width / 2, height / 2, 624, 404, 0x090d16, 0.96)
       .setStrokeStyle(2.5, 0xef4444);
 
-    this.add
-      .text(width / 2, 94, '💀 FIM DE JOGO!', {
+    const titleText = this.add
+      .text(width / 2 + 16, 94, 'FIM DE JOGO!', {
         fontFamily: TYPOGRAPHY.DISPLAY,
         fontSize: '36px',
         fontStyle: 'bold',
@@ -57,6 +59,13 @@ export class GameOverScene extends Phaser.Scene {
         strokeThickness: 6,
       })
       .setOrigin(0.5);
+    createIconImage(
+      this,
+      width / 2 + 16 - (titleText.width ? titleText.width / 2 : 110) - 20,
+      94,
+      UI_ICONS.gameover,
+      { color: '#f87171', size: 32 }
+    );
 
     this.add
       .text(width / 2, 134, 'Você caiu durante a correria urbana.', {

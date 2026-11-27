@@ -2,8 +2,10 @@ import Phaser from 'phaser';
 import { audioManager } from '../audio/AudioManager.js';
 import { SOUND_KEYS, registerDefaultSoundBank } from '../audio/SoundBank.js';
 import { InputController } from '../systems/InputController.js';
+import { UI_ICONS } from '../constants/styleguide.js';
 import { TYPOGRAPHY } from '../constants/typography.js';
 import { createCyberNightBackdrop } from '../ui/ArenaBackdrop.js';
+import { createIconImage } from '../ui/IconFactory.js';
 import { setupCrispScene } from '../utils/display.js';
 
 export function formatVictorySummaryLines(summary = {}) {
@@ -12,7 +14,7 @@ export function formatVictorySummaryLines(summary = {}) {
     : 0;
   return [
     `Personagem: ${summary.characterName ?? 'Personagem'}`,
-    `Inimigos comuns derrotados: ${summary.defeatedEnemies ?? 0} / ${summary.totalEnemyTarget ?? 100}`,
+    `Inimigos comuns derrotados: ${summary.defeatedEnemies ?? 0}`,
     `Boss Final derrotado: ${summary.bossDefeated ? 'Sim' : 'Não'}`,
     `Lojas oficiais visitadas: ${summary.officialShopsVisited ?? 0}`,
     `Lojas especiais (Coquinho Extra): ${summary.specialShopsVisited ?? 0}`,
@@ -48,8 +50,8 @@ export class VictoryScene extends Phaser.Scene {
       .rectangle(width / 2, height / 2, 642, 420, 0x090d16, 0.96)
       .setStrokeStyle(2.5, 0x22c55e);
 
-    this.add
-      .text(width / 2, 86, '🏆 VITÓRIA! RUN CONCLUÍDA!', {
+    const titleText = this.add
+      .text(width / 2 + 16, 86, 'VITÓRIA! RUN CONCLUÍDA!', {
         fontFamily: TYPOGRAPHY.DISPLAY,
         fontSize: '36px',
         fontStyle: 'bold',
@@ -58,6 +60,13 @@ export class VictoryScene extends Phaser.Scene {
         strokeThickness: 6,
       })
       .setOrigin(0.5);
+    createIconImage(
+      this,
+      width / 2 + 16 - (titleText.width ? titleText.width / 2 : 175) - 20,
+      86,
+      UI_ICONS.victory,
+      { color: '#4ade80', size: 32 }
+    );
 
     this.add
       .text(width / 2, 126, 'Você atravessou todas as fases e derrotou o Boss Final!', {
