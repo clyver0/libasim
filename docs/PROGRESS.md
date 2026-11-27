@@ -406,7 +406,82 @@ Registro da Unificação 2D Lateral:
 - **Implementado:** remoção de `Stage3DRenderer.js`, `TopDownRenderer.js` e `PerspectiveSystem.js` e simplificação localizada dos sistemas, entidades e `MainScene.js` para operar exclusivamente em `side_2d` nas 4 fases.
 - **Testes realizados:** suíte completa Vitest (`npx vitest run --pool=vmThreads --reporter=dot` — `15` arquivos / `96` testes aprovados) + verificação estática sem referências residuais de FPS/Top-Down.
 - **Problemas conhecidos:** nenhum erro nos testes automatizados ou na revisão estática.
-- **Próxima tarefa:** aguardar validação manual do usuário e novas instruções.
+- **Próxima tarefa:** Plano de Fluidez de Gameplay — Etapa 1 (Movimentação e Pulo Fluidos).
+
+## Plano de Fluidez de Gameplay — Etapa 1: Movimentação e Pulo Fluidos
+
+Status: Concluída e validada via testes automatizados Vitest (validação visual manual no navegador pelo usuário).
+
+- [x] Centralizar parâmetros de movimentação e pulo em `src/constants/physics.js` (`PLAYER_MOVE_SPEED = 315`, blocos `MOVEMENT` e `JUMP`).
+- [x] Diferenciar `jumpJustPressed`, `jumpHeld` e `down` em `src/systems/InputController.js` mantendo compatibilidade com `jump`.
+- [x] Implementar aceleração/desaceleração no chão e no ar (preservando `abilityMoveSpeed` e `hurtKnockback`), Coyote Time (`100ms`), Jump Buffer (`120ms`), Variable Jump Height (jump-cut), gravidade assimétrica (ápice, queda e fast fall) e Drop-Through em `src/entities/Player.js`.
+- [x] Integrar Drop-Through em plataformas one-way via `isOneWayPlatform` e `shouldCollideWithPlatform` em `src/systems/PlatformCollision.js` e `src/scenes/MainScene.js` sem atravessar o chão sólido.
+- [x] Criar testes unitários em `tests/fluid_movement.test.js` e validar compatibilidade com a suíte existente.
+
+Registro da Etapa 1 (Fluidez de Gameplay):
+- **Implementado:** melhorias de game feel na movimentação e pulo em `src/constants/physics.js`, `src/systems/InputController.js`, `src/entities/Player.js`, `src/systems/PlatformCollision.js` e `src/scenes/MainScene.js`.
+- **Testes realizados:** `npx vitest run tests/fluid_movement.test.js tests/phase1.test.js tests/horizontal_gameplay.test.js tests/expansion.test.js tests/perspective_phases.test.js --reporter=dot --bail=1` (`5` arquivos / `42` testes aprovados).
+- **Problemas conhecidos:** nenhum erro nos testes automatizados ou na revisão estática.
+- **Próxima tarefa:** aguardar validação manual do usuário e aprovação para a próxima etapa.
+
+## Plano de Fluidez de Gameplay — Etapa 3 e Etapa 4: Controles, Combate Fluido e Combate Aéreo / Pogo
+
+Status: Concluída e validada via testes automatizados Vitest (validação visual manual no navegador pelo usuário).
+
+- [x] Drop-through direto ao pressionar para baixo (`S`/`DOWN`) no chão em `src/entities/Player.js`.
+- [x] Teclas dedicadas de Dash (`F`, `0` / `NUMPAD_ZERO`, removendo `SHIFT`) em `src/constants/controls.js` e animação explícita de pulo duplo (giro 360° + `doubleJumpBurst`).
+- [x] Etapa 3 (`src/constants/combat.js`, `src/data/attacks.js`, `src/combat/CombatSystem.js`, `src/entities/Player.js`, `src/scenes/MainScene.js`): buffer antecipado em `ATTACKING` e `RECOVERING` com expiração (`INPUT_BUFFER_WINDOW_MS = 180`), Hit-Cancel, Dash-Cancel, Attack Lunge (`lungeSpeed`) e ajuste fino de `recoveryMs`.
+- [x] Etapa 4 (`src/constants/physics.js`, `src/data/attacks.js`, `src/entities/Player.js`, `src/scenes/MainScene.js`, `src/ui/EffectsManager.js`): Air Stall no ar, ataque `POGO` (`Down` + ataque no ar) com hitbox inferior, bounce vertical + `resetAirDash()` on-hit e feedback visual `pogoArc`.
+- [x] Criar testes unitários em `tests/combat_fluidity.test.js` e validar compatibilidade com a suíte existente.
+
+## Plano de Fluidez de Gameplay — Etapa 2: Dash Tático, Air-Dash, Dash-Jump, Afterimages e Pulo Duplo
+
+Status: Concluída e validada via testes automatizados Vitest (validação visual manual no navegador pelo usuário).
+
+- [x] Adicionar pulo duplo (`JUMP.MAX_JUMPS = 2`) em `src/constants/physics.js` e `src/entities/Player.js`.
+- [x] Refinar parâmetros de dash (`DURATION_MS = 165`, `COOLDOWN_MS = 320`, `MAX_AIR_DASHES = 1`, `DASH_JUMP_BOOST_X = 1.15`, `AFTERIMAGE_INTERVAL_MS = 35`) em `src/constants/physics.js`.
+- [x] Separar `S`/`DOWN` de `DASH` em `src/constants/controls.js`.
+- [x] Implementar air-dash único com suspensão de gravidade, `resetAirDash()`, dash-jump com conservação de momento e emissão de afterimages em `src/entities/Player.js`.
+- [x] Implementar `dashAfterimage()` em `src/ui/EffectsManager.js` e conectar `player:dash-afterimage` em `src/scenes/MainScene.js`.
+- [x] Atualizar e expandir testes em `tests/fluid_movement.test.js` e `tests/phase1.test.js`.
+
+Registro da Etapa 2 (Fluidez de Gameplay):
+- **Implementado:** pulo duplo, dash tático, air-dash com suspensão de gravidade, `resetAirDash()`, dash-jump, separação de `S`/`DOWN` do dash e afterimages.
+- **Testes realizados:** `npx vitest run tests/fluid_movement.test.js tests/phase1.test.js tests/horizontal_gameplay.test.js tests/expansion.test.js tests/perspective_phases.test.js --reporter=dot --bail=1` (`5` arquivos / `43` testes aprovados).
+- **Problemas conhecidos:** nenhum erro nos testes automatizados ou na revisão estática.
+- **Próxima tarefa:** aguardar validação manual do usuário e aprovação para a próxima etapa.
+
+## Plano de Fluidez de Gameplay — Etapa 3 e Etapa 4: Controles, Combate Fluido e Combate Aéreo / Pogo
+
+Status: Concluída e validada via testes automatizados Vitest (validação visual manual no navegador pelo usuário).
+
+- [x] Drop-through direto ao pressionar para baixo (`S`/`DOWN`) no chão em `src/entities/Player.js`.
+- [x] Teclas dedicadas de Dash (`F`, `0` / `NUMPAD_ZERO`, removendo `SHIFT`) em `src/constants/controls.js` e animação explícita de pulo duplo (giro 360° + `doubleJumpBurst`).
+- [x] Etapa 3 (`src/constants/combat.js`, `src/data/attacks.js`, `src/combat/CombatSystem.js`, `src/entities/Player.js`, `src/scenes/MainScene.js`): buffer antecipado em `ATTACKING` e `RECOVERING` com expiração (`INPUT_BUFFER_WINDOW_MS = 180`), Hit-Cancel, Dash-Cancel, Attack Lunge (`lungeSpeed`) e ajuste fino de `recoveryMs`.
+- [x] Etapa 4 (`src/constants/physics.js`, `src/data/attacks.js`, `src/entities/Player.js`, `src/scenes/MainScene.js`, `src/ui/EffectsManager.js`): Air Stall no ar, ataque `POGO` (`Down` + ataque no ar) com hitbox inferior, bounce vertical + `resetAirDash()` on-hit e feedback visual `pogoArc`.
+- [x] Criar testes unitários em `tests/combat_fluidity.test.js` e validar compatibilidade com a suíte existente.
+
+## Plano de Fluidez de Gameplay — Etapa 5 e Etapa 6: Hitstop com Buffer, Launcher/Juggle e Game Feel Visual
+
+Status: Concluída e validada via testes automatizados Vitest (validação visual manual no navegador pelo usuário).
+
+- [x] Etapa 5 (`src/constants/expansion.js`, `src/constants/enemies.js`, `src/data/attacks.js`, `src/entities/Enemy.js`, `src/scenes/MainScene.js`): hitstop escalonado por categoria (`LIGHT`/`HEAVY`/`SPECIAL`/`COMBO`) em `CINEMATIC_CONFIG`, input buffer durante `hitstopTimerMs > 0` na `MainScene`, launcher (`knockbackY`) e `hitstunMs` por golpe, air juggle em inimigos no ar, desaceleração por atrito no estado `HURT` e micro-vibração visual (`hit-shake`).
+- [x] Etapa 6 (`src/constants/platforms.js`, `src/entities/Player.js`, `src/entities/Enemy.js`, `src/ui/EffectsManager.js`, `src/scenes/MainScene.js`): Squash & Stretch exponencial no `Player` (pulo, aterrissagem e dash sem alterar hitbox física), partículas de poeira (`dustPuff`) ao decolar/aterrissar/inverter direção, câmera dinâmica com lookahead horizontal suavizado (`computeDynamicLookahead`) e telegraph visual no `WINDUP` de `Enemy`.
+- [x] Criar testes unitários em `tests/impact_and_gamefeel.test.js` e validar compatibilidade com a suíte existente.
+- [x] Catálogo de bebidas (`src/data/drinks.js`, `src/scenes/MainScene.js`): bebida `chevette` removida; sprite `images.jpg` transferido para `caseirinha_da_casa` como bebida mais rara (`rarityRank: 7`, `rarityWeight: 1`, `isSpecial: true` com destaque sonoro `SPECIAL_DRINK`, aura dourada e banner) e pesos das demais bebidas rebalanceados (`58, 38, 26, 15, 8, 4, 1`).
+- [x] Feedback cinematográfico de impacto em combos e sequência de KO (`src/constants/expansion.js`, `src/constants/enemies.js`, `src/ui/EffectsManager.js`, `src/entities/Enemy.js`, `src/scenes/MainScene.js`): pulso sutil de zoom (`1.05x -> 1.12x -> 1.24x`) focado no jogador com retorno garantido para `1.0x`, rotação leve de câmera sem acúmulo quando `DrunkEffect` está inativo, shake/flash escalonados e áudio progressivo por passo da sequência; inimigos derrotados são lançados em arco na direção do golpe, deitam apoiados no solo (sem flutuar) sem IA/colisão de dano e somem com fade-out antes da limpeza. Testado em `tests/cinematic_ko.test.js`.
+- [x] Validação de combo por acerto (`src/combat/CombatSystem.js`): sequência de combo é resetada ao encerrar a janela ativa (`ATTACKING`) sem atingir nenhum alvo (`hitTargetIds.size === 0`), impedindo fechar combos atacando o vento.
+
+## Reformulação de Inimigos, Spawn por Fase e IA Coordenada — Etapa 5
+
+Status: Concluída e validada via testes automatizados Vitest (validação visual manual no navegador pelo usuário).
+
+- [x] **Catálogo e Constantes (`src/data/enemies.js`, `src/constants/enemies.js`, `src/entities/EnemyState.js`, `src/entities/Enemy.js`):** reestruturado o catálogo para os 5 arquétipos (`common`, `jumper`, `ranged`, `duo`, `tank`), cada um com `aiProfile` (`preferredRange`, `hesitationMs`, `superArmor`, `canJumpPlatforms`, `attackStyle`, `rangedConfig` / parâmetros de salto), estado `FLANKING`, constantes de coordenação e tabela `PHASE_SPAWN_TABLE` das 4 fases conforme `PLANNING.md`.
+- [x] **Spawn Director por Fase (`src/data/enemies.js`, `src/systems/SpawnSystem.js`, `src/scenes/MainScene.js`):** adicionados `pickEnemyTypeForPhase()` e `SpawnSystem.selectEnemyType()`, sorteando inimigos pelos pesos da fase atual e respeitando os limites máximos simultâneos por tipo especial (`ranged`, `duo`, `tank`), integrados ao fluxo de spawn da `MainScene`.
+- [x] **IA Coordenada (`src/systems/EnemyAI.js`):** implementado sistema de Tokens de Ataque (`resolveAttackTokens`, máx. 2 inimigos em agressão direta simultânea), cercamento `FLANKING`/`CIRCLING` esquerda/direita (`assignFlankSide`), hesitação ao promover de flank para atacante (`hesitationMs`) e comportamentos distintos por perfil (`jumper` prioriza saltos/investidas aéreas; `ranged` mantém distância preferencial, recua se o player colar e dispara na faixa segura; `tank` marcha pesado no chão sem pular plataformas).
+- [x] **Testes automatizados:** criada suíte `tests/enemy_redesign_ai.test.js` e atualizado `tests/expansion.test.js` para o catálogo de 5 arquétipos; validada compatibilidade com `phase4.test.js`, `expansion.test.js`, `phase10.test.js`, `horizontal_gameplay.test.js` e `perspective_phases.test.js`.
+- **Problemas conhecidos:** nenhum erro nos testes automatizados ou na revisão estática.
+- **Próxima tarefa:** Etapa 6 de `PLANNING.md` (mecânicas especiais — visual/hitbox do Duplo, Super Armor + ataque de arremesso do Tank, projéteis do Ranged e integração completa na `MainScene.js`).
 
 ## Regras de atualização
 
