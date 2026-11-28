@@ -511,7 +511,9 @@ export class Hud {
 
     const charColor =
       this.lastSnapshot?.color ?? definition?.color ?? 0x38bdf8;
-    const key = `${snapshot.state}|${Math.round(snapshot.progress * 100)}|${snapshot.kills}|${charColor}`;
+    const cooldownSec = Math.ceil((snapshot.cooldownRemainingMs ?? 0) / 1000);
+    const activeDeci = Math.ceil((snapshot.remainingMs ?? 0) / 100);
+    const key = `${snapshot.state}|${Math.round(snapshot.progress * 100)}|${snapshot.kills}|${cooldownSec}|${activeDeci}|${charColor}`;
     if (key === this.lastAbilityKey) return;
     this.lastAbilityKey = key;
 
