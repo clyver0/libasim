@@ -85,3 +85,35 @@
 ### Etapas de Implementação (Enxutas)
 - **Etapa 5 — Catálogo dos 5 Arquétipos, Nomes por Fase, Spawn Director & IA Coordenada:** reestruturar `src/data/enemies.js`, `src/constants/enemies.js`, `src/systems/EnemyAI.js` (tokens de ataque, flanking, perfis de IA, Saltador e Ranged), tabela das 4 fases, variantes do Tank e nomes exibidos acima dos inimigos.
 - **Etapa 6 — Mecânicas Especiais (Duplo, Tank, Ranged) & Estética das Fases 2 e 4:** visual/hitbox do Duplo (2 de mãos dadas juntos até morrer), Super Armor + arremesso do Tank (roxo/rosa/lilás claro), projéteis do Ranged, e reformulação visual da **Fase 2 (Vagabaile — balada mais clara)** e **Fase 4 (Madame — bem escuro com luzes de balada piscando freneticamente)**.
+
+---
+
+## Reformulação de Combos, Ataque Ranged (`C`) & Super por Tempo
+
+### Botões Base de Combate
+- **`Z`:** Soco (rápido, curto alcance)
+- **`X`:** Chute (alcance médio, mais impacto)
+- **`C`:** Tiro / Ranged *(substitui o antigo especial `C`)* — dispara uma bala/projétil na direção do jogador.
+
+### Tabela de Combos (Simples vs. Difíceis)
+*(Prioridade de detecção para sequências mais longas quando houver sobreposição de janela.)*
+
+| Nível | Combo | Exclusivo | Sequência | Efeito |
+| :--- | :--- | :--- | :--- | :--- |
+| **Simples** | **Soco Espanca Noia** | Todos | `Z → Z → Z` | Sequência direta de socos com finalizador forte |
+| **Simples** | **Chute Mata Professora** | Todos | `X → X → X` | Sequência de chutes com empurrão/dano elevado |
+| **Simples** | **Explosão Anti Passarinho** | Todos | `Z → X → C` | Combo híbrido encerrado com disparo explosivo |
+| **Difícil** | **GORFO SECRETO DA COBRA** | Todos | `Z → X → Z → C → C` | Jato líquido reto (estilo laser pela boca) de alcance extremo por **3s**. *Também dispara automaticamente ao tomar **Cachaça de Cobra**.* |
+| **Difícil** | **PIROTECNIA** | Todos | `X → Z → X → Z → C` | Pega madeira da rua, coloca fogo e ataca vários inimigos ao redor (AoE) |
+| **Difícil** | **MARMITÃO NO COFFEE CORNER COM KETCHUP** | **Açougueiro** | `C → C → Z → X → Z` | Não é ataque: tira marmita do bolso, põe ketchup, come e **cura 50% do HP** |
+| **Difícil** | **MANIFESTAÇÃO COMUNISTA** | **Tonegi** | `C → Z → X → C → X` | Levanta placa com ditados comunistas e invoca vários **comunistas vermelhos** atacando todos os inimigos |
+| **Extremo** | **Six or Seven** | Todos | `Z → X → C → Z → X → C → Z` | Exibe a foto especial em **transparência** na tela *(solicitar asset ao usuário se ainda não existir)* e dispara vários **"6"** e **"7"** ao redor em formato de raio atingindo todos os inimigos |
+
+### Reformulação do Super (Especial)
+- **Recarga por tempo:** muda de kills para **1 minuto (60s)** de cooldown, com impacto muito maior.
+- **Tonegi:** invoca vários **mini-tonegis** que perseguem e atacam os inimigos.
+- **Piri:** mantém o Super atual, porém com **duração maior**.
+- **Açougueiro:** continua igual.
+
+### Etapa Consolidada
+- **Etapa 7 — Combos em Camadas, Ranged (`C`) & Super por Tempo:** substituir `C` por disparo ranged, implementar a tabela de combos simples/difíceis/exclusivos (incluindo gatilho da Cachaça de Cobra e asset transparente do *Six or Seven*) e migrar o Super para recarga de 1 minuto com buffs no Tonegi e no Piri.
