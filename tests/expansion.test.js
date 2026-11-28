@@ -309,11 +309,11 @@ describe('Expansão — Personagens, Habilidades, Bebidas, Fases, Formigas, Efei
       random: () => 0.5,
     });
 
-    // Nove abates ainda não carregam a habilidade.
+    // Antes de completar 60s ainda não carrega a habilidade.
     expect(runtime.tryActivate()).toBe(false);
-    for (let i = 0; i < 9; i += 1) runtime.registerKill();
+    runtime.update(ABILITIES.terca_do_cantinho.cooldownMs - 1000);
     expect(runtime.system.isReady()).toBe(false);
-    runtime.registerKill();
+    runtime.update(1000);
     expect(runtime.system.isReady()).toBe(true);
 
     expect(runtime.tryActivate()).toBe(true);
@@ -331,7 +331,7 @@ describe('Expansão — Personagens, Habilidades, Bebidas, Fases, Formigas, Efei
     expect(runtime.isActive()).toBe(false);
   });
 
-  it('4. controla O fit se calou (Piri): carrega com 10 kills, carro invulnerável/rápido atropela e encerra corretamente', () => {
+  it('4. controla O fit se calou (Piri): recarrega em 60s, carro invulnerável/rápido atropela com duração maior e encerra corretamente', () => {
     const scene = createMockScene();
     const player = new Player(scene, 300, 440, getCharacterById('piri'));
     const enemy = new Enemy(scene, 330, 440, ENEMY_TYPES[0], { id: 'e1' });
@@ -343,15 +343,13 @@ describe('Expansão — Personagens, Habilidades, Bebidas, Fases, Formigas, Efei
       getTargets: () => [enemy],
     });
 
-    // 9 abates ainda não liberam
-    for (let i = 0; i < 9; i += 1) {
-      runtime.registerKill();
-    }
+    // Antes de 60s ainda não libera
+    runtime.update(ABILITIES.o_fit_se_calou.cooldownMs - 500);
     expect(runtime.system.isReady()).toBe(false);
     expect(runtime.tryActivate()).toBe(false);
 
-    // 10º abate libera
-    runtime.registerKill();
+    // Ao completar 60s libera
+    runtime.update(500);
     expect(runtime.system.isReady()).toBe(true);
     expect(runtime.tryActivate()).toBe(true);
 
@@ -388,10 +386,10 @@ describe('Expansão — Personagens, Habilidades, Bebidas, Fases, Formigas, Efei
     expect(player.isInvulnerable()).toBe(false);
     expect(player.abilityForm).toBeNull();
     expect(player.abilityMoveSpeed).toBeNull();
-    expect(runtime.getSnapshot().kills).toBe(0);
+    expect(runtime.getSnapshot().cooldownRemainingMs).toBe(ABILITIES.o_fit_se_calou.cooldownMs);
   });
 
-  it('5. controla Pisa ligeiro (Tonegi): encolhe, acelera, fica invulnerável, cria formigas auxiliares que atacam e destrói ao fim', () => {
+  it('5. controla Pisa ligeiro (Tonegi): recarrega em 60s, encolhe, acelera, fica invulnerável, cria mini-tonegis auxiliares que atacam e destrói ao fim', () => {
     const scene = createMockScene();
     const player = new Player(scene, 200, 440, getCharacterById('tonegi'));
     const normalHeight = player.body.height;
@@ -407,7 +405,7 @@ describe('Expansão — Personagens, Habilidades, Bebidas, Fases, Formigas, Efei
     });
 
     const feetBefore = player.body.y + player.body.height;
-    for (let i = 0; i < 10; i += 1) runtime.registerKill();
+    runtime.update(ABILITIES.pisa_ligeiro.cooldownMs);
     expect(runtime.tryActivate()).toBe(true);
     expect(player.isInvulnerable()).toBe(true);
     expect(player.abilityForm).toBe('ant');

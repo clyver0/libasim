@@ -171,6 +171,7 @@ describe('Etapa 6 — Mecânicas Especiais (Duplo, Tank Super Armor/Arremesso, R
       expect(['Comum', 'Saltador']).not.toContain(picked.name);
     }
     expect(phase1Names.has('Véia cagona')).toBe(true);
+
     expect(phase1Names.has('Garoto loló')).toBe(true);
 
     const phase2RangedNames = new Set();

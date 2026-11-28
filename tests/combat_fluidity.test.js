@@ -112,31 +112,25 @@ describe('Fluidez de Combate e Controles (Etapas 3 e 4)', () => {
     expect(attacker.body.velocity.x).toBe(BASIC_ATTACKS[ATTACK_TYPES.LIGHT].lungeSpeed);
   });
 
-  it('não fecha combo ao atacar o ar e fecha normalmente quando acerta um inimigo', () => {
+  it('permite encadear e fechar combo livremente mesmo sem acertar um inimigo', () => {
     const combat = new CombatSystem();
     const attacker = createMockAttacker({ grounded: true });
-    const dummyTarget = {
-      id: 'enemy-1',
-      isDead: () => false,
-      getHurtbox: () => ({ x: 110, y: 80, width: 40, height: 50 }),
-      onHit: vi.fn(),
-    };
 
-    // 1) Ataque no ar (sem alvos) não mantém sequência
+    // 1) Ataque no ar (sem alvos) mantém a sequência aberta na janela
     combat.requestAttack(ATTACK_TYPES.LIGHT, 0, attacker);
     combat.update(120, attacker, []);
-    expect(combat.comboSystem.getCurrentSequence()).toEqual([]);
+    expect(combat.comboSystem.getCurrentSequence()).toEqual([ATTACK_TYPES.LIGHT]);
 
-    // 2) Encadeando LIGHT -> LIGHT -> LIGHT acertando o inimigo fecha o combo_1
+    // 2) Encadeando LIGHT -> LIGHT -> LIGHT sem alvos fecha Soco Espanca Noia
     combat.cancel();
     combat.requestAttack(ATTACK_TYPES.LIGHT, 1000, attacker);
-    combat.update(20, attacker, [dummyTarget]);
-    combat.requestAttack(ATTACK_TYPES.LIGHT, 1080, attacker);
-    combat.update(100, attacker, [dummyTarget]);
-    combat.update(20, attacker, [dummyTarget]);
-    combat.requestAttack(ATTACK_TYPES.LIGHT, 1200, attacker);
-    combat.update(100, attacker, [dummyTarget]);
+    combat.update(BASIC_ATTACKS[ATTACK_TYPES.LIGHT].activeMs + 1, attacker, []);
+    combat.requestAttack(ATTACK_TYPES.LIGHT, 1120, attacker);
+    combat.update(BASIC_ATTACKS[ATTACK_TYPES.LIGHT].recoveryMs + 1, attacker, []);
+    combat.update(BASIC_ATTACKS[ATTACK_TYPES.LIGHT].activeMs + 1, attacker, []);
+    combat.requestAttack(ATTACK_TYPES.LIGHT, 1260, attacker);
+    combat.update(BASIC_ATTACKS[ATTACK_TYPES.LIGHT].recoveryMs + 1, attacker, []);
     expect(combat.activeAttack.isCombo).toBe(true);
-    expect(combat.activeAttack.id).toBe('combo_1');
+    expect(combat.activeAttack.id).toBe('soco_espanca_noia');
   });
 });
