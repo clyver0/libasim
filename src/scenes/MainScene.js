@@ -3,7 +3,8 @@ import { audioManager } from '../audio/AudioManager.js';
 import { MusicDirector } from '../audio/MusicDirector.js';
 import { SOUND_KEYS, registerDefaultSoundBank } from '../audio/SoundBank.js';
 import { CombatSystem } from '../combat/CombatSystem.js';
-import { ATTACK_TYPES } from '../data/attacks.js';
+import { ComboSystem } from '../combat/ComboSystem.js';
+import { ATTACK_TYPES, COMBOS } from '../data/attacks.js';
 import { BOSS_CONFIG } from '../constants/boss.js';
 import {
   AUDIO_CONFIG,
@@ -44,6 +45,7 @@ import { AbilityRuntime } from '../systems/AbilityRuntime.js';
 import { AntManager } from '../systems/AntManager.js';
 import { BossAI } from '../systems/BossAI.js';
 import { CharacterAppearanceSystem } from '../systems/CharacterAppearanceSystem.js';
+import { ComboEffectRuntime } from '../systems/ComboEffectRuntime.js';
 import {
   DevToolsController,
   isDevEnvironment,
@@ -241,6 +243,12 @@ export class MainScene extends Phaser.Scene {
     this.load.image(
       'phase4_madame',
       `${ASSET_BASE}backgrounds/phase4-madame.jpg`
+    );
+    this.load.image('combo_67', `${ASSET_BASE}combos/combo-67.png`);
+    this.load.image('piri_super', `${ASSET_BASE}combos/piri-super.png`);
+    this.load.image(
+      'tonegi_comunismo',
+      `${ASSET_BASE}combos/tonegi-combo-comunismo.jpg`
     );
   }
 
@@ -511,44 +519,61 @@ export class MainScene extends Phaser.Scene {
       getTargets: () => this._getPlayerCombatTargets(),
     });
 
-    // Sistemas de entrada, combate e interface
+    // Sistemas de entrada, combate, efeitos de combo e interface
     this.inputController = new InputController(this);
+    const handlePlayerCombatHit = (target, hitInfo) => {
+      if (hitInfo?.attack?.isPogo) {
+        this.player?.applyPogoBounce?.();
+        this.player?.resetAirDash?.();
+      }
+      const origin = target.getCombatOrigin
+        ? target.getCombatOrigin()
+        : { x: target.x ?? 0, y: target.y ?? 0 };
+      const isCombo = Boolean(hitInfo?.attack?.isCombo);
+      this._spawnBurstEffect(
+        origin.x,
+        origin.y,
+        isCombo ? 0xfacc15 : 0x38bdf8,
+        isCombo ? 24 : 16
+      );
+      this.effects?.hit(origin, hitInfo, {
+        color: this.player?.state?.color ?? 0x38bdf8,
+      });
+      const seqLen =
+        this.combatSystem?.comboSystem?.getCurrentSequence?.().length ?? 0;
+      const impactStep = resolveComboImpactStep(hitInfo, seqLen);
+      const impactProfile = resolveComboImpactProfile(
+        impactStep,
+        CINEMATIC_CONFIG.COMBO_IMPACT,
+        hitInfo
+      );
+      this._triggerCameraImpact(
+        impactProfile,
+        hitInfo?.direction ?? this.player?.facing ?? 1
+      );
+      this.audio?.play(impactProfile.soundKey);
+      this._triggerHitstop(resolveHitstopDuration(hitInfo));
+      if (isCombo && target.isDead?.()) {
+        this._triggerHitstop(CINEMATIC_CONFIG.COMBO_KILL_HITSTOP_MS);
+      }
+    };
+    this.comboEffectRuntime = new ComboEffectRuntime({
+      scene: this,
+      player: this.player,
+      effects: this.effects,
+      antManager: this.antManager,
+      onHit: handlePlayerCombatHit,
+    });
     this.combatSystem = new CombatSystem({
-      onHit: (target, hitInfo) => {
-        if (hitInfo?.attack?.isPogo) {
-          this.player?.applyPogoBounce?.();
-          this.player?.resetAirDash?.();
-        }
-        const origin = target.getCombatOrigin
-          ? target.getCombatOrigin()
-          : { x: target.x ?? 0, y: target.y ?? 0 };
-        const isCombo = Boolean(hitInfo?.attack?.isCombo);
-        this._spawnBurstEffect(
-          origin.x,
-          origin.y,
-          isCombo ? 0xfacc15 : 0x38bdf8,
-          isCombo ? 24 : 16
-        );
-        this.effects?.hit(origin, hitInfo, {
-          color: this.player?.state?.color ?? 0x38bdf8,
+      comboSystem: new ComboSystem(COMBOS, undefined, {
+        characterId: this.selectedCharacterId,
+      }),
+      onHit: handlePlayerCombatHit,
+      onAttackStart: (attack, owner) => {
+        this.comboEffectRuntime?.handleAttackStart(attack, {
+          player: owner ?? this.player,
+          targets: this._getPlayerCombatTargets(),
         });
-        const seqLen =
-          this.combatSystem?.comboSystem?.getCurrentSequence?.().length ?? 0;
-        const impactStep = resolveComboImpactStep(hitInfo, seqLen);
-        const impactProfile = resolveComboImpactProfile(
-          impactStep,
-          CINEMATIC_CONFIG.COMBO_IMPACT,
-          hitInfo
-        );
-        this._triggerCameraImpact(
-          impactProfile,
-          hitInfo?.direction ?? this.player?.facing ?? 1
-        );
-        this.audio?.play(impactProfile.soundKey);
-        this._triggerHitstop(resolveHitstopDuration(hitInfo));
-        if (isCombo && target.isDead?.()) {
-          this._triggerHitstop(CINEMATIC_CONFIG.COMBO_KILL_HITSTOP_MS);
-        }
       },
     });
     this.hitboxGraphics = this.add.graphics().setDepth(50);
@@ -673,7 +698,7 @@ export class MainScene extends Phaser.Scene {
 
   _getControlsHintLabel() {
     const soundState = audioManager.muted ? 'Mudo' : 'Som';
-    return `A/D: Mover | W/Espaço: Pular | Shift/S: Dash | J/K/L: Golpes | E: Especial | TAB: Combos | M: ${soundState} | P: Pausa`;
+    return `A/D: Mover | W/Espaço: Pular | F: Dash | Z/X/C: Soco/Chute/Tiro | E: Super (60s) | TAB: Combos | M: ${soundState} | P: Pausa`;
   }
 
   _createDrinkTimerCamera(width, height) {
@@ -1752,6 +1777,9 @@ export class MainScene extends Phaser.Scene {
       this.audio?.play(SOUND_KEYS.ABILITY_ACTIVATE);
       this._syncPlayerDrinkFeedback();
     }
+    if (result?.appliedUpgrade?.id === 'cachaca_de_cobra') {
+      this.comboEffectRuntime?.triggerCobraBeam(null, this.player);
+    }
   }
 
   _repositionPlayerSafelyAfterRegen() {
@@ -1833,6 +1861,7 @@ export class MainScene extends Phaser.Scene {
       proj?.destroy?.();
     }
     this.enemyProjectiles = [];
+    this.comboEffectRuntime?.clear?.();
   }
 
   _pruneDeadEnemies() {
@@ -2352,6 +2381,7 @@ export class MainScene extends Phaser.Scene {
     safeRun(() => this.drinkSystem?.stop());
     safeRun(() => this.drinkEffectManager?.clear(this.player?.state));
     safeRun(() => this._clearEnemyProjectiles());
+    safeRun(() => this.comboEffectRuntime?.destroy());
     safeRun(() => {
       for (const drink of [...this.drinks]) {
         drink?.destroy?.();
@@ -2725,6 +2755,16 @@ export class MainScene extends Phaser.Scene {
     // Ataques do jogador contra inimigos vivos, formigas hostis, Mini-Chefão, Boss Final e Coquinho Extra
     const combatTargets = this._getPlayerCombatTargets();
     this.combatSystem.update(delta, this.player, combatTargets);
+    this.comboEffectRuntime?.update(delta, {
+      targets: combatTargets,
+      worldBounds: {
+        left: nextScrollX - 140,
+        right: nextScrollX + this.logicalWidth + 160,
+        top: -120,
+        bottom: this.logicalHeight + 80,
+      },
+      layout: this.currentLayout,
+    });
     if (
       this.combatSystem.isAttacking() &&
       this.combatSystem.attackInstanceId !== this._lastVisualAttackId

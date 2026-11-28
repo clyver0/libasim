@@ -4,13 +4,49 @@ import { ANT_CONFIG } from '../constants/expansion.js';
  * Desenha uma formiga estilizada (cabeça, tórax, abdômen, patas animadas e antenas)
  * em um objeto Graphics. Coordenadas relativas ao centro do corpo físico.
  */
-export function drawAnt(graphics, { color = 0x1f2937, facing = 1, timeMs = 0, scale = 1, flash = false } = {}) {
+export function drawAnt(
+  graphics,
+  { color = 0x1f2937, facing = 1, timeMs = 0, scale = 1, flash = false, variant = 'ant' } = {}
+) {
   if (!graphics) return;
   graphics.clear();
   const c = flash ? 0xffffff : color;
   const d = facing >= 0 ? 1 : -1;
   const s = scale;
   const t = timeMs * 0.03;
+
+  if (variant === 'mini_tonegi' || variant === 'communist') {
+    const stride = Math.sin(t) * 5 * s;
+    const isCom = variant === 'communist';
+    // Corpo stick-figure miniatura
+    graphics.lineStyle(2.4 * s, c, 1);
+    graphics.lineBetween(0, -10 * s, 0, 1 * s); // tronco
+    graphics.lineBetween(0, 1 * s, stride, 8 * s); // perna 1
+    graphics.lineBetween(0, 1 * s, -stride, 8 * s); // perna 2
+    graphics.lineBetween(0, -6 * s, d * 7 * s, -4 * s); // braço frente
+    graphics.lineBetween(0, -6 * s, -d * 5 * s, -3 * s); // braço trás
+
+    // Cabeça
+    graphics.fillStyle(c, 1);
+    graphics.fillCircle(0, -13 * s, 4.2 * s);
+
+    if (isCom) {
+      // Placa / bandeira vermelha erguida
+      graphics.lineStyle(1.6 * s, 0xfef08a, 1);
+      graphics.lineBetween(d * 7 * s, -4 * s, d * 9 * s, -22 * s);
+      graphics.fillStyle(0xdc2626, 1);
+      graphics.fillRect(d * 9 * s - (d < 0 ? 12 * s : 0), -23 * s, 12 * s, 8 * s);
+      graphics.fillStyle(0xfacc15, 1);
+      graphics.fillCircle(d * 15 * s - (d < 0 ? 12 * s : 0), -19 * s, 1.8 * s);
+    } else {
+      // Faixa ninja do Mini-Tonegi
+      graphics.fillStyle(0xef4444, 1);
+      graphics.fillRect(-4.2 * s, -15 * s, 8.4 * s, 2 * s);
+      graphics.lineStyle(1.6 * s, 0xef4444, 1);
+      graphics.lineBetween(-d * 4 * s, -14 * s, -d * 9 * s, -12 * s + Math.sin(t) * 2 * s);
+    }
+    return;
+  }
 
   // Patas (6) com ciclo alternado
   graphics.lineStyle(1.2 * s, 0x0f172a, 1);
@@ -68,10 +104,16 @@ export function decideAntMove({
  * (`id`, `isDead`, `isInvulnerable`, `getHurtbox`, `onHit`, `stats`).
  */
 export class Ant {
-  constructor(scene, x, y, { id, faction = 'hostile', stats, onDeath = null } = {}) {
+  constructor(
+    scene,
+    x,
+    y,
+    { id, faction = 'hostile', variant = 'ant', color = null, stats, onDeath = null } = {}
+  ) {
     this.scene = scene;
     this.id = id;
     this.faction = faction;
+    this.variant = variant;
     this.stats = { damageReduction: 0 };
     this.hp = stats.hp;
     this.damage = stats.damage;
@@ -91,8 +133,15 @@ export class Ant {
     this.knockbackTimerMs = 0;
     this.animTimeMs = Math.random() * 400;
     this._redrawTimerMs = 0;
-    this.visualScale = faction === 'ally' ? 0.95 : 0.85;
-    this.color = faction === 'ally' ? 0xfbbf24 : 0x1f2937;
+    this.visualScale =
+      variant === 'communist' ? 1.15 : variant === 'mini_tonegi' ? 1.05 : faction === 'ally' ? 0.95 : 0.85;
+    this.color =
+      color ??
+      (variant === 'communist'
+        ? 0xdc2626
+        : faction === 'ally'
+          ? 0xfbbf24
+          : 0x1f2937);
 
     const w = ANT_CONFIG.BODY_WIDTH;
     const h = ANT_CONFIG.BODY_HEIGHT;
@@ -103,7 +152,13 @@ export class Ant {
     this.body.setSize(w, h);
 
     this.visual = scene.add.graphics({ x, y }).setDepth(14);
-    drawAnt(this.visual, { color: this.color, facing: this.facing, timeMs: this.animTimeMs, scale: this.visualScale });
+    drawAnt(this.visual, {
+      color: this.color,
+      facing: this.facing,
+      timeMs: this.animTimeMs,
+      scale: this.visualScale,
+      variant: this.variant,
+    });
 
     this._onPostUpdate = () => this.syncVisualToBody();
     scene.events?.on?.('postupdate', this._onPostUpdate);
@@ -184,6 +239,7 @@ export class Ant {
         timeMs: this.animTimeMs,
         scale: this.visualScale,
         flash: this.flashMs > 0,
+        variant: this.variant,
       });
     }
   }

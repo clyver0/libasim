@@ -81,13 +81,24 @@ export class AntManager {
     return ant;
   }
 
-  // ---- Auxiliares do Tonegi -----------------------------------------------------------
+  // ---- Auxiliares (Mini-Tonegis / Comunistas / Formigas) ------------------------------
 
-  spawnAlly(x, y, { lifetimeMs, baseDamage = this.config.ALLY.BASE_DAMAGE } = {}) {
+  spawnAlly(
+    x,
+    y,
+    {
+      lifetimeMs,
+      baseDamage = this.config.ALLY.BASE_DAMAGE,
+      variant = 'ant',
+      color = null,
+    } = {}
+  ) {
     const cfg = this.config.ALLY;
     const ant = new Ant(this.scene, x, y, {
       id: `ant_a_${this.nextId++}`,
       faction: 'ally',
+      variant,
+      color,
       stats: {
         hp: cfg.HP,
         damage: baseDamage,
@@ -209,7 +220,13 @@ export class AntManager {
 
       if (ant.contactCooldownMs <= 0 && Hitbox.intersects(ant.getHurtbox(), best.getHurtbox())) {
         ant.contactCooldownMs = ant.contactCooldownMaxMs;
-        const attack = { name: 'Formiga', isCombo: false, baseDamage: ant.damage };
+        const allyName =
+          ant.variant === 'mini_tonegi'
+            ? 'Mini-Tonegi'
+            : ant.variant === 'communist'
+              ? 'Comunista'
+              : 'Formiga';
+        const attack = { name: allyName, isCombo: false, baseDamage: ant.damage };
         const targetStats = best.state?.getCombatStats?.() ?? best.state?.stats ?? best.stats ?? {};
         const damage = DamageCalculator.calculateDamage({
           attack,

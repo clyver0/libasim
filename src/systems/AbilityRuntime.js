@@ -129,6 +129,32 @@ export class AbilityRuntime {
         fx?.announce('O FIT SE CALOU!', { color: def.colorHex, sub: 'VRUUUM!', size: 50, holdMs: 900 });
         fx?.flash(180, 120, 255, 160);
         fx?.shake(260, 0.008);
+        if (
+          def.overlayTexture &&
+          this.scene?.add?.image &&
+          (!this.scene.textures?.exists || this.scene.textures.exists(def.overlayTexture))
+        ) {
+          const w = this.scene.logicalWidth ?? 960;
+          const h = this.scene.logicalHeight ?? 540;
+          const overlay = this.scene.add
+            .image(w / 2, h / 2, def.overlayTexture)
+            .setOrigin(0.5)
+            .setDepth(114)
+            .setScrollFactor?.(0);
+          overlay?.setDisplaySize?.(w, h);
+          overlay?.setAlpha?.(0.32);
+          if (overlay && this.scene?.tweens?.add) {
+            this.scene.tweens.add({
+              targets: overlay,
+              alpha: 0,
+              duration: 1200,
+              ease: 'Quad.easeIn',
+              onComplete: () => overlay.destroy?.(),
+            });
+          } else if (overlay && this.scene?.time?.delayedCall) {
+            this.scene.time.delayedCall(1200, () => overlay.destroy?.());
+          }
+        }
         fx?.sparks(o.x, o.y, 0xf8fafc, 30, { speed: [160, 480], lifespan: 500, scale: 1.4 });
         fx?.ring(o.x, o.y, def.color, { radius: 90, durationMs: 420, width: 6 });
         fx?.startFollower('car_trail', this.player.visual, {
@@ -157,7 +183,7 @@ export class AbilityRuntime {
           form: 'ant',
           scale: def.bodyScaleMultiplier,
         });
-        fx?.announce('PISA LIGEIRO!', { color: def.colorHex, sub: 'Tonegi virou formiga!', size: 50, holdMs: 900 });
+        fx?.announce('PISA LIGEIRO!', { color: def.colorHex, sub: 'Mini-Tonegis em ação!', size: 50, holdMs: 900 });
         fx?.flash(180, 251, 191, 36);
         fx?.shake(200, 0.005);
         fx?.sparks(o.x, o.y, def.color, 30, { speed: [100, 360], lifespan: 450, scale: 1.1 });
@@ -329,8 +355,10 @@ export class AbilityRuntime {
     this.helperTimerMs = cfg.spawnIntervalMs;
     if (this.antManager.allies.length >= cfg.maxActive) return;
     const o = this._origin();
-    const ant = this.antManager.spawnAlly(o.x + (this.random() * 2 - 1) * 24, o.y, {
+    const ant = this.antManager.spawnAlly(o.x + (this.random() * 2 - 1) * 28, o.y, {
       lifetimeMs: cfg.lifetimeMs,
+      baseDamage: cfg.baseDamage,
+      variant: cfg.variant ?? 'mini_tonegi',
     });
     if (ant) this.effects?.sparks(o.x, o.y, 0xfbbf24, 5, { speed: [40, 140], lifespan: 260, scale: 0.6 });
   }
