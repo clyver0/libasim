@@ -1,15 +1,15 @@
-import { ENEMY_CONFIG } from '../constants/enemies.js';
+import { ENEMY_CONFIG } from "../constants/enemies.js";
 
 /**
  * Catálogo dos 5 arquétipos de inimigos comuns (Etapa 5 — Streets of Rage / Fight'N Rage / Ninja Gaiden).
  * Cada arquétipo possui atributos base, hitbox/ataque, identidade visual e `aiProfile`.
  */
-export const DEFAULT_ENEMY_TYPE_ID = 'common';
+export const DEFAULT_ENEMY_TYPE_ID = "common";
 
 export const ENEMY_TYPES = [
   {
-    id: 'common',
-    name: 'Comum',
+    id: "common",
+    name: "Comum",
     color: 0xf43f5e,
     bodyWidth: 24,
     bodyHeight: 56,
@@ -19,14 +19,14 @@ export const ENEMY_TYPES = [
       scale: 1,
       armStrokeWidth: 3.4,
       torsoStrokeWidth: 3.4,
-      activeTypes: ['ninja_headband'],
+      activeTypes: ["ninja_headband"],
     },
     aiProfile: {
       preferredRange: 44,
       hesitationMs: 180,
       superArmor: false,
       canJumpPlatforms: true,
-      attackStyle: 'melee',
+      attackStyle: "melee",
     },
     baseStats: {
       maxHp: 56,
@@ -37,8 +37,8 @@ export const ENEMY_TYPES = [
       damageReduction: 0,
     },
     attack: {
-      id: 'common_strike',
-      name: 'Golpe Direto',
+      id: "common_strike",
+      name: "Golpe Direto",
       isCombo: false,
       baseDamage: 10,
       windupMs: 260,
@@ -56,8 +56,8 @@ export const ENEMY_TYPES = [
     },
   },
   {
-    id: 'jumper',
-    name: 'Saltador',
+    id: "jumper",
+    name: "Saltador",
     color: 0xeab308,
     bodyWidth: 22,
     bodyHeight: 52,
@@ -67,14 +67,14 @@ export const ENEMY_TYPES = [
       scale: 0.92,
       armStrokeWidth: 3.0,
       torsoStrokeWidth: 3.1,
-      activeTypes: ['spring_legs', 'ninja_headband'],
+      activeTypes: ["spring_legs", "ninja_headband"],
     },
     aiProfile: {
       preferredRange: 120,
       hesitationMs: 120,
       superArmor: false,
       canJumpPlatforms: true,
-      attackStyle: 'aerial_leap',
+      attackStyle: "aerial_leap",
       leapRangeMin: ENEMY_CONFIG.AI.JUMPER_LEAP_RANGE_MIN,
       leapRangeMax: ENEMY_CONFIG.AI.JUMPER_LEAP_RANGE_MAX,
       leapCooldownMs: ENEMY_CONFIG.AI.JUMPER_LEAP_COOLDOWN_MS,
@@ -88,8 +88,8 @@ export const ENEMY_TYPES = [
       damageReduction: 0,
     },
     attack: {
-      id: 'jumper_dive',
-      name: 'Voadora Aérea',
+      id: "jumper_dive",
+      name: "Voadora Aérea",
       isCombo: false,
       baseDamage: 10,
       windupMs: 200,
@@ -107,8 +107,8 @@ export const ENEMY_TYPES = [
     },
   },
   {
-    id: 'ranged',
-    name: 'Atirador',
+    id: "ranged",
+    name: "Atirador",
     color: 0x22d3ee,
     bodyWidth: 22,
     bodyHeight: 56,
@@ -118,7 +118,7 @@ export const ENEMY_TYPES = [
       scale: 0.96,
       armStrokeWidth: 2.8,
       torsoStrokeWidth: 3.2,
-      activeTypes: ['precision_glasses'],
+      activeTypes: ["precision_glasses"],
     },
     aiProfile: {
       preferredRange: ENEMY_CONFIG.AI.RANGED_PREFERRED_RANGE,
@@ -126,7 +126,7 @@ export const ENEMY_TYPES = [
       hesitationMs: 240,
       superArmor: false,
       canJumpPlatforms: true,
-      attackStyle: 'ranged',
+      attackStyle: "ranged",
       rangedConfig: {
         projectileSpeed: 240,
         projectileRadius: 8,
@@ -143,8 +143,8 @@ export const ENEMY_TYPES = [
       damageReduction: 0,
     },
     attack: {
-      id: 'ranged_shot',
-      name: 'Disparo Telegrafado',
+      id: "ranged_shot",
+      name: "Disparo Telegrafado",
       isCombo: false,
       isRanged: true,
       baseDamage: 11,
@@ -163,8 +163,8 @@ export const ENEMY_TYPES = [
     },
   },
   {
-    id: 'duo',
-    name: 'Duplo',
+    id: "duo",
+    name: "Duplo",
     color: 0xa855f7,
     bodyWidth: 48,
     bodyHeight: 56,
@@ -174,7 +174,7 @@ export const ENEMY_TYPES = [
       scale: 1,
       armStrokeWidth: 3.4,
       torsoStrokeWidth: 3.4,
-      activeTypes: ['ninja_headband'],
+      activeTypes: ["ninja_headband"],
       isDuo: true,
     },
     aiProfile: {
@@ -182,7 +182,7 @@ export const ENEMY_TYPES = [
       hesitationMs: 220,
       superArmor: false,
       canJumpPlatforms: true,
-      attackStyle: 'duo_sweep',
+      attackStyle: "duo_sweep",
       isDuo: true,
     },
     baseStats: {
@@ -194,8 +194,8 @@ export const ENEMY_TYPES = [
       damageReduction: 0.05,
     },
     attack: {
-      id: 'duo_sweep',
-      name: 'Varredura Dupla',
+      id: "duo_sweep",
+      name: "Varredura Dupla",
       isCombo: false,
       lungeSpeedMultiplier: 1.15,
       baseDamage: 13,
@@ -214,8 +214,8 @@ export const ENEMY_TYPES = [
     },
   },
   {
-    id: 'tank',
-    name: 'Tank',
+    id: "tank",
+    name: "Tank",
     color: 0x9333ea,
     colorVariants: [0x9333ea, 0xec4899, 0xd8b4fe], // roxo, rosa, lilás claro
     bodyWidth: 60,
@@ -227,14 +227,14 @@ export const ENEMY_TYPES = [
       armStrokeWidth: 9.0,
       torsoStrokeWidth: 9.5,
       extraFat: true,
-      activeTypes: ['concrete_shoulders', 'beer_belly'],
+      activeTypes: ["concrete_shoulders", "beer_belly"],
     },
     aiProfile: {
       preferredRange: 56,
       hesitationMs: 320,
       superArmor: true,
       canJumpPlatforms: false,
-      attackStyle: 'heavy_throw',
+      attackStyle: "heavy_throw",
     },
     baseStats: {
       maxHp: 180,
@@ -245,8 +245,8 @@ export const ENEMY_TYPES = [
       damageReduction: 0.2,
     },
     attack: {
-      id: 'tank_throw',
-      name: 'Arremesso Pesado',
+      id: "tank_throw",
+      name: "Arremesso Pesado",
       isCombo: false,
       launchesPlayer: true,
       baseDamage: 20,
@@ -267,9 +267,9 @@ export const ENEMY_TYPES = [
 ];
 
 export const TANK_VARIANTS = [
-  { name: 'Camilão do Pneu', color: 0x9333ea }, // roxo
-  { name: 'Walitaverso afeminado', color: 0xec4899 }, // rosa
-  { name: 'Gordona punk', color: 0xd8b4fe }, // lilás claro
+  { name: "Camilão do Pneu", color: 0x9333ea }, // roxo
+  { name: "Walitaverso afeminado", color: 0xec4899 }, // rosa
+  { name: "Gordona punk", color: 0xd8b4fe }, // lilás claro
 ];
 
 /**
@@ -277,49 +277,42 @@ export const TANK_VARIANTS = [
  */
 export const PHASE_ENEMY_NAMES = {
   1: {
-    common: ['Véia cagona', 'Paulinho liba', 'Nakata', 'Amice'],
-    jumper: ['Garoto loló', 'Yan pé de vidro'],
-    ranged: ['Entregador de pizza idoso'],
-    duo: ['Sayuri e Kekinha (fizeram as pazes!)'],
+    common: ["Véia cagona", "Paulinho liba", "Nakata", "Amice"],
+    jumper: ["Garoto loló", "Yan pé de vidro"],
+    ranged: ["Entregador de pizza idoso"],
+    duo: ["Sayuri e Kekinha (fizeram as pazes!)"],
   },
   2: {
     common: [
-      'Enzo do vagas',
-      'Thalles da KEK',
-      'Paula Chan',
-      'Neonazista do Vagabaile',
+      "Enzo do vagas",
+      "Thalles da KEK",
+      "Paula Chan",
+      "Neonazista do Vagabaile",
     ],
-    jumper: ['Yumi SemRivotril', 'Elle Vagabaile'],
-    ranged: ['Entregador geleia da pizza do @Walisson Kek'],
+    jumper: ["Yumi SemRivotril", "Elle Vagabaile"],
+    ranged: ["Entregador geleia da pizza do @Walisson Kek"],
   },
   3: {
-    common: [
-      'Loirinha da vergs',
-      'Tadalafella',
-      'Lucca (o retorno?)',
-    ],
+    common: ["Loirinha da vergs", "Tadalafella", "Lucca (o retorno?)"],
     jumper: [
-      'João Cardoso (the renegade)',
-      'Cortador de pulso da ponte do extra',
+      "João Cardoso (the renegade)",
+      "Cortador de pulso da ponte do extra",
     ],
-    ranged: ['Dono do bar da cobra'],
+    ranged: ["Dono do bar da cobra"],
     duo: [
-      'Lucca e Julia (o fruto do pecado)',
-      'Malandrão e Laurindo (fizeram amizade!)',
+      "Lucca e Julia (o fruto do pecado)",
+      "Malandrão e Laurindo (fizeram amizade!)",
     ],
   },
   4: {
     common: [
-      'Gótica',
-      'Bia Jardim',
-      'Pai do Tonegi (versão madame)',
-      'Lucas José',
+      "Gótica",
+      "Bia Jardim",
+      "Pai do Tonegi (versão madame)",
+      "Lucas José",
     ],
-    jumper: ['Espirito do Gugu 2', 'Arthur esvael'],
-    ranged: [
-      'Amice Shotgirl',
-      'Loirinha da Vergs atualizada (caloteira?)',
-    ],
+    jumper: ["Espirito do Gugu 2", "Arthur esvael", "Perna"],
+    ranged: ["Amice Shotgirl", "Loirinha da Vergs atualizada (caloteira?)"],
   },
 };
 
@@ -331,7 +324,7 @@ export function resolveEnemyIdentity(enemyType, phaseId = 1, rng = null) {
     return list[idx];
   };
 
-  if (enemyType.id === 'tank') {
+  if (enemyType.id === "tank") {
     const variant = pickFrom(TANK_VARIANTS);
     return {
       ...enemyType,
@@ -398,7 +391,7 @@ export function pickEnemyTypeForPhase(
   phaseId = 1,
   activeEnemies = [],
   rng = null,
-  spawnTable = ENEMY_CONFIG.PHASE_SPAWN_TABLE
+  spawnTable = ENEMY_CONFIG.PHASE_SPAWN_TABLE,
 ) {
   const clampedPhase = Math.max(1, Math.min(4, Math.floor(phaseId || 1)));
   const phaseConfig = spawnTable?.[clampedPhase] ?? spawnTable?.[1];
@@ -412,7 +405,7 @@ export function pickEnemyTypeForPhase(
     if (weight <= 0) continue;
 
     const cap = caps[enemyType.id];
-    if (typeof cap === 'number' && (activeCounts[enemyType.id] ?? 0) >= cap) {
+    if (typeof cap === "number" && (activeCounts[enemyType.id] ?? 0) >= cap) {
       continue;
     }
 
@@ -437,7 +430,7 @@ export function pickEnemyTypeForPhase(
   return resolveEnemyIdentity(
     eligible[eligible.length - 1].enemyType,
     clampedPhase,
-    rng
+    rng,
   );
 }
 
@@ -448,7 +441,7 @@ export function pickEnemyTypeForPhase(
 export function pickEnemyTypeForProgress(
   defeatedCount = 0,
   rng = null,
-  activeEnemies = []
+  activeEnemies = [],
 ) {
   const phaseId = resolvePhaseIdFromDefeated(defeatedCount);
   return pickEnemyTypeForPhase(phaseId, activeEnemies, rng);

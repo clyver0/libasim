@@ -51,7 +51,7 @@ export const CHARACTERS = Object.freeze([
   Object.freeze({
     id: 'piri',
     name: 'Piri',
-    role: 'Muito forte | O fit se calou (10 kills)',
+    role: 'Muito forte | O fit se calou (60s)',
     portraitKey: 'portrait_piri',
     portraitSrc: `${base}characters/piri.png`,
     color: 0x10b981,
@@ -72,7 +72,7 @@ export const CHARACTERS = Object.freeze([
   Object.freeze({
     id: 'tonegi',
     name: 'Tonegi',
-    role: 'Pequeno e ágil | Pisa ligeiro (formigas)',
+    role: 'Pequeno e ágil | Pisa ligeiro (mini-tonegis, 60s)',
     portraitKey: 'portrait_tonegi',
     portraitSrc: `${base}characters/tonegi.png`,
     color: 0xfbbf24,

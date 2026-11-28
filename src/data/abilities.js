@@ -1,16 +1,19 @@
 /**
- * Catálogo configurável de habilidades especiais.
- * `chargeType`:
- *  - 'kills': carrega com inimigos comuns derrotados (reinicia a cada uso).
- *  - 'cooldown': fica disponível após `initialCooldownMs` e recarrega por `cooldownMs`.
+ * Catálogo configurável de habilidades especiais (Super).
+ * Etapa 7: recarga unificada por tempo (`chargeType: 'cooldown'`, 60s = 60000ms),
+ * com maior impacto e duração (Piri com duração ampliada; Tonegi invocando mini-tonegis;
+ * Açougue mantendo a chuva de Cantinho do Vale).
  * Toda habilidade tem `durationMs` finito: nenhuma invulnerabilidade/velocidade é permanente.
  */
+export const SUPER_COOLDOWN_MS = 60000;
+
 export const ABILITIES = {
   terca_do_cantinho: {
     id: 'terca_do_cantinho',
     name: 'Terça do Cantinho',
-    chargeType: 'kills',
-    killsRequired: 10,
+    chargeType: 'cooldown',
+    cooldownMs: SUPER_COOLDOWN_MS,
+    initialCooldownMs: SUPER_COOLDOWN_MS,
     durationMs: 9000,
     invulnerable: false,
     color: 0xa855f7,
@@ -27,38 +30,43 @@ export const ABILITIES = {
   o_fit_se_calou: {
     id: 'o_fit_se_calou',
     name: 'O fit se calou',
-    chargeType: 'kills',
-    killsRequired: 10,
-    durationMs: 5500,
+    chargeType: 'cooldown',
+    cooldownMs: SUPER_COOLDOWN_MS,
+    initialCooldownMs: SUPER_COOLDOWN_MS,
+    durationMs: 9500,
     invulnerable: true,
-    moveSpeed: 660,
+    moveSpeed: 680,
+    overlayTexture: 'piri_super',
     color: 0x22c55e,
     colorHex: '#22c55e',
     ram: {
       name: 'Atropelamento',
-      baseDamage: 24,
-      knockback: 70,
-      width: 76,
+      baseDamage: 32,
+      knockback: 78,
+      width: 78,
       height: 44,
       offsetY: 8,
-      rehitMs: 350,
+      rehitMs: 320,
     },
   },
   pisa_ligeiro: {
     id: 'pisa_ligeiro',
     name: 'Pisa ligeiro, pisa ligeiro',
-    chargeType: 'kills',
-    killsRequired: 10,
-    durationMs: 7000,
+    chargeType: 'cooldown',
+    cooldownMs: SUPER_COOLDOWN_MS,
+    initialCooldownMs: SUPER_COOLDOWN_MS,
+    durationMs: 9000,
     invulnerable: true,
     moveSpeed: 540,
     bodyScaleMultiplier: 0.55,
     color: 0xfbbf24,
     colorHex: '#fbbf24',
     helpers: {
-      spawnIntervalMs: 420,
-      maxActive: 10,
-      lifetimeMs: 4500,
+      variant: 'mini_tonegi',
+      spawnIntervalMs: 320,
+      maxActive: 14,
+      lifetimeMs: 6000,
+      baseDamage: 20,
     },
   },
 };
