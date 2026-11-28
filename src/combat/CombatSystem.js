@@ -12,9 +12,14 @@ import { Hitbox } from './Hitbox.js';
  * - Cálculo centralizado de dano via DamageCalculator
  */
 export class CombatSystem {
-  constructor({ comboSystem = new ComboSystem(), onHit = null } = {}) {
+  constructor({
+    comboSystem = new ComboSystem(),
+    onHit = null,
+    onAttackStart = null,
+  } = {}) {
     this.comboSystem = comboSystem;
     this.onHit = onHit;
+    this.onAttackStart = onAttackStart;
 
     this.state = COMBAT.STATES.IDLE;
     this.activeAttack = null;
@@ -92,10 +97,13 @@ export class CombatSystem {
   }
 
   _startAttack(attackType, inputTime, attacker = null) {
-    const attack = this.comboSystem.registerCommand(attackType, inputTime);
+    const owner = attacker ?? this._lastAttacker;
+    const characterId = owner?.state?.characterId ?? null;
+    const attack = this.comboSystem.registerCommand(attackType, inputTime, {
+      characterId,
+    });
     if (!attack) return false;
 
-    const owner = attacker ?? this._lastAttacker;
     const mods = owner?.state?.gameplayModifiers;
     const speedMult = mods?.attackSpeedMultiplier ?? 1;
     const recoveryMult = mods?.recoveryMultiplier ?? 1;
@@ -123,6 +131,7 @@ export class CombatSystem {
     this.hitTargetIds.clear();
     this.bufferedCommand = null;
     owner?.applyAttackLunge?.(attack);
+    this.onAttackStart?.(attack, owner, this.attackInstanceId);
     return true;
   }
 
@@ -175,30 +184,37 @@ export class CombatSystem {
     }
 
     if (this.state === COMBAT.STATES.ATTACKING) {
-      const origin = attacker.getCombatOrigin
-        ? attacker.getCombatOrigin()
-        : { x: attacker.x, y: attacker.y };
+      const skipMeleeHitbox =
+        Boolean(this.activeAttack.isRanged) || Boolean(this.activeAttack.isUtility);
 
-      const rangeMult =
-        attacker?.state?.gameplayModifiers?.attackRangeMultiplier ?? 1;
-      const hitboxConfig =
-        rangeMult === 1
-          ? this.activeAttack.hitbox
-          : {
-              ...this.activeAttack.hitbox,
-              width: Math.round(this.activeAttack.hitbox.width * rangeMult),
-              offsetX: Math.round(
-                (this.activeAttack.hitbox.offsetX ?? 0) * rangeMult
-              ),
-            };
+      if (!skipMeleeHitbox) {
+        const origin = attacker.getCombatOrigin
+          ? attacker.getCombatOrigin()
+          : { x: attacker.x, y: attacker.y };
 
-      this.currentHitboxBounds = Hitbox.getWorldBounds(
-        origin,
-        hitboxConfig,
-        attacker.facing ?? 1
-      );
+        const rangeMult =
+          attacker?.state?.gameplayModifiers?.attackRangeMultiplier ?? 1;
+        const hitboxConfig =
+          rangeMult === 1
+            ? this.activeAttack.hitbox
+            : {
+                ...this.activeAttack.hitbox,
+                width: Math.round(this.activeAttack.hitbox.width * rangeMult),
+                offsetX: Math.round(
+                  (this.activeAttack.hitbox.offsetX ?? 0) * rangeMult
+                ),
+              };
 
-      this._checkHits(attacker, targets);
+        this.currentHitboxBounds = Hitbox.getWorldBounds(
+          origin,
+          hitboxConfig,
+          attacker.facing ?? 1
+        );
+
+        this._checkHits(attacker, targets);
+      } else {
+        this.currentHitboxBounds = null;
+      }
 
       // Se um callback dentro de `_checkHits` (ex.: abertura de loja ao derrotar 25º inimigo
       // ou acertar Coquinho Extra) chamou `cancel()`, interrompe imediatamente sem entrar em RECOVERING!
@@ -215,9 +231,6 @@ export class CombatSystem {
         return;
       }
       if (this.activeTimerMs <= 0) {
-        if (this.hitTargetIds.size === 0) {
-          this.comboSystem?.reset?.();
-        }
         this.state = COMBAT.STATES.RECOVERING;
         this.recoveryTimerMs =
           this._effectiveRecoveryMs || this.activeAttack.recoveryMs;
