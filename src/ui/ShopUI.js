@@ -3,11 +3,13 @@ import { GAMEPLAY } from '../constants/gameplay.js';
 import {
   MODAL_BACKDROP_ALPHA,
   MODAL_BACKDROP_COLOR,
+  UI_CORNER_RADIUS,
   getAttributeStyle,
 } from '../constants/styleguide.js';
 import { TYPOGRAPHY } from '../constants/typography.js';
 import { getUpgradeEffectEntries } from '../data/upgrades.js';
 import { createIconImage } from './IconFactory.js';
+import { drawRoundedSurface } from './UiSurface.js';
 
 function coverBackground(scene, image, textureKey, width, height) {
   const source = scene.textures?.get?.(textureKey)?.getSourceImage?.();
@@ -205,9 +207,9 @@ export class ShopUI {
       const root = this.scene.add.container(x, 0);
       const swatchColor = upgrade.visual?.color ?? accentColor;
 
+      const bgGfx = this.scene.add.graphics?.() ?? null;
       const bg = this.scene.add
-        .rectangle(0, 0, cardWidth, cardHeight, 0x131c31, 0.96)
-        .setStrokeStyle(2, 0x334155)
+        .rectangle(0, 0, cardWidth, cardHeight, 0x131c31, bgGfx ? 0.001 : 0.96)
         .setInteractive({ useHandCursor: true });
 
       const badge = this.scene.add
@@ -255,9 +257,18 @@ export class ShopUI {
         effectEntries.forEach((entry, entryIdx) => {
           const style = getAttributeStyle(entry.attrKey);
           const pillX = rowStartX + entryIdx * (pillWidth + pillGap);
-          const pillBg = this.scene.add
-            .rectangle(pillX, 0, pillWidth, 24, style.color, 0.16)
-            .setStrokeStyle(1, style.color, 0.75);
+          const pillGfx = this.scene.add.graphics?.() ?? null;
+          if (pillGfx) {
+            drawRoundedSurface(pillGfx, pillX - pillWidth / 2, -12, pillWidth, 24, {
+              radius: 8,
+              fillColor: style.color,
+              fillAlpha: 0.18,
+              borderColor: style.color,
+              borderAlpha: 0.78,
+              borderWidth: 1,
+              glassSheen: false,
+            });
+          }
           const icon = createIconImage(
             this.scene,
             pillX - pillWidth / 2 + 12,
@@ -273,7 +284,11 @@ export class ShopUI {
               color: style.colorHex,
             })
             .setOrigin(0.5);
-          statsRow.add(icon ? [pillBg, icon, valText] : [pillBg, valText]);
+          statsRow.add([
+            ...(pillGfx ? [pillGfx] : []),
+            ...(icon ? [icon] : []),
+            valText,
+          ]);
         });
       }
 
@@ -287,9 +302,15 @@ export class ShopUI {
         })
         .setOrigin(0.5);
 
-      const btnBg = this.scene.add
-        .rectangle(0, cardHeight / 2 - 24, cardWidth - 28, 30, 0x1e293b, 1)
-        .setStrokeStyle(1.5, 0x475569);
+      const btnGfx = this.scene.add.graphics?.() ?? null;
+      const btnBg = this.scene.add.rectangle(
+        0,
+        cardHeight / 2 - 24,
+        cardWidth - 28,
+        30,
+        0x1e293b,
+        btnGfx ? 0.001 : 1
+      );
 
       const chooseHint = this.scene.add
         .text(0, cardHeight / 2 - 24, 'ADQUIRIR UPGRADE', {
@@ -320,6 +341,7 @@ export class ShopUI {
       }
 
       root.add([
+        ...(bgGfx ? [bgGfx] : []),
         bg,
         badge,
         medallionOuter,
@@ -327,11 +349,22 @@ export class ShopUI {
         nameText,
         statsRow,
         descText,
+        ...(btnGfx ? [btnGfx] : []),
         btnBg,
         chooseHint,
       ]);
       this.cardsContainer.add(root);
-      this.cardElements.push({ root, bg, badge, btnBg, chooseHint });
+      this.cardElements.push({
+        root,
+        bgGfx,
+        bg,
+        badge,
+        btnGfx,
+        btnBg,
+        chooseHint,
+        cardWidth,
+        cardHeight,
+      });
     });
 
     this._refreshHighlight(accentColor);
@@ -340,10 +373,47 @@ export class ShopUI {
   _refreshHighlight(accentColor = this.currentTheme?.accentColor ?? 0x38bdf8) {
     this.cardElements.forEach((card, idx) => {
       const active = idx === this.selectedIndex;
-      card.bg.setFillStyle(active ? 0x0f172a : 0x131c31, 0.99);
-      card.bg.setStrokeStyle(active ? 3 : 1.5, active ? accentColor : 0x334155);
-      card.btnBg.setFillStyle(active ? accentColor : 0x1e293b, active ? 0.22 : 1);
-      card.btnBg.setStrokeStyle(1.5, active ? accentColor : 0x475569);
+      if (card.bgGfx) {
+        drawRoundedSurface(
+          card.bgGfx,
+          -card.cardWidth / 2,
+          -card.cardHeight / 2,
+          card.cardWidth,
+          card.cardHeight,
+          {
+            radius: UI_CORNER_RADIUS,
+            fillColor: active ? 0x0f172a : 0x131c31,
+            fillAlpha: 0.94,
+            borderColor: active ? accentColor : 0x334155,
+            borderAlpha: 0.95,
+            borderWidth: active ? 3 : 1.5,
+          }
+        );
+      } else {
+        card.bg.setFillStyle(active ? 0x0f172a : 0x131c31, 0.99);
+        card.bg.setStrokeStyle(active ? 3 : 1.5, active ? accentColor : 0x334155);
+      }
+      if (card.btnGfx) {
+        drawRoundedSurface(
+          card.btnGfx,
+          -(card.cardWidth - 28) / 2,
+          card.cardHeight / 2 - 39,
+          card.cardWidth - 28,
+          30,
+          {
+            radius: Math.min(UI_CORNER_RADIUS, 10),
+            fillColor: active ? accentColor : 0x1e293b,
+            fillAlpha: active ? 0.25 : 0.95,
+            borderColor: active ? accentColor : 0x475569,
+            borderAlpha: 0.95,
+            borderWidth: 1.5,
+            glassSheen: false,
+          }
+        );
+      } else {
+        card.btnBg.setFillStyle(active ? accentColor : 0x1e293b, active ? 0.22 : 1);
+        card.btnBg.setStrokeStyle(1.5, active ? accentColor : 0x475569);
+      }
       card.chooseHint.setColor(
         active ? this.currentTheme?.accentHex ?? '#38bdf8' : '#94a3b8'
       );

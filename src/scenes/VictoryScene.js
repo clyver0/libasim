@@ -2,10 +2,12 @@ import Phaser from 'phaser';
 import { audioManager } from '../audio/AudioManager.js';
 import { SOUND_KEYS, registerDefaultSoundBank } from '../audio/SoundBank.js';
 import { InputController } from '../systems/InputController.js';
-import { UI_ICONS } from '../constants/styleguide.js';
+import { UI_CORNER_RADIUS, UI_ICONS } from '../constants/styleguide.js';
 import { TYPOGRAPHY } from '../constants/typography.js';
 import { createCyberNightBackdrop } from '../ui/ArenaBackdrop.js';
 import { createIconImage } from '../ui/IconFactory.js';
+import { createPhaserButton } from '../ui/UiButton.js';
+import { drawRoundedSurface } from '../ui/UiSurface.js';
 import { setupCrispScene } from '../utils/display.js';
 
 export function formatVictorySummaryLines(summary = {}) {
@@ -45,10 +47,21 @@ export class VictoryScene extends Phaser.Scene {
       Phaser.Input.Keyboard.KeyCodes.ESC
     );
 
-    this.add.rectangle(width / 2, height / 2 + 6, 650, 428, 0x000000, 0.55);
-    this.add
-      .rectangle(width / 2, height / 2, 642, 420, 0x090d16, 0.96)
-      .setStrokeStyle(2.5, 0x22c55e);
+    const panelGfx = this.add.graphics?.() ?? null;
+    if (panelGfx) {
+      drawRoundedSurface(panelGfx, width / 2 - 321, height / 2 - 210, 642, 420, {
+        radius: UI_CORNER_RADIUS,
+        fillColor: 0x090d16,
+        fillAlpha: 0.92,
+        borderColor: 0x22c55e,
+        borderAlpha: 0.95,
+        borderWidth: 2.5,
+      });
+    } else {
+      this.add
+        .rectangle(width / 2, height / 2, 642, 420, 0x090d16, 0.96)
+        .setStrokeStyle(2.5, 0x22c55e);
+    }
 
     const titleText = this.add
       .text(width / 2 + 16, 86, 'VITÓRIA! RUN CONCLUÍDA!', {
@@ -87,37 +100,22 @@ export class VictoryScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
 
-    const playAgainBtn = this.add
-      .rectangle(width / 2 - 122, 406, 214, 44, 0x16a34a, 1)
-      .setStrokeStyle(2, 0x86efac)
-      .setInteractive({ useHandCursor: true });
-    this.add
-      .text(width / 2 - 122, 406, 'JOGAR NOVAMENTE', {
-        fontSize: '14px',
-        fontStyle: 'bold',
-        color: '#f8fafc',
-      })
-      .setOrigin(0.5);
+    createPhaserButton(this, width / 2 - 122, 406, {
+      label: 'JOGAR NOVAMENTE',
+      width: 214,
+      height: 44,
+      variant: 'success',
+      onClick: () => this.restartRun(),
+    });
 
-    const menuBtn = this.add
-      .rectangle(width / 2 + 122, 406, 214, 44, 0x1e293b, 1)
-      .setStrokeStyle(2, 0x64748b)
-      .setInteractive({ useHandCursor: true });
-    this.add
-      .text(width / 2 + 122, 406, 'SELEÇÃO DE PERSONAGEM', {
-        fontSize: '13px',
-        fontStyle: 'bold',
-        color: '#e2e8f0',
-      })
-      .setOrigin(0.5);
-
-    playAgainBtn.on('pointerover', () => playAgainBtn.setFillStyle(0x22c55e, 1));
-    playAgainBtn.on('pointerout', () => playAgainBtn.setFillStyle(0x16a34a, 1));
-    playAgainBtn.on('pointerup', () => this.restartRun());
-
-    menuBtn.on('pointerover', () => menuBtn.setFillStyle(0x334155, 1));
-    menuBtn.on('pointerout', () => menuBtn.setFillStyle(0x1e293b, 1));
-    menuBtn.on('pointerup', () => this.goToTitle());
+    createPhaserButton(this, width / 2 + 122, 406, {
+      label: 'SELEÇÃO DE PERSONAGEM',
+      width: 214,
+      height: 44,
+      variant: 'secondary',
+      fontSize: '13px',
+      onClick: () => this.goToTitle(),
+    });
 
     this.add
       .text(

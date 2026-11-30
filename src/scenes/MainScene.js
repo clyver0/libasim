@@ -21,6 +21,7 @@ import { SHOP_CONFIG } from '../constants/shops.js';
 import {
   MODAL_BACKDROP_ALPHA,
   MODAL_BACKDROP_COLOR,
+  UI_CORNER_RADIUS,
 } from '../constants/styleguide.js';
 import { TYPOGRAPHY } from '../constants/typography.js';
 import {
@@ -79,6 +80,8 @@ import {
 import { ComboGuide } from '../ui/ComboGuide.js';
 import { DrunkEffect } from '../ui/DrunkEffect.js';
 import { EffectsManager } from '../ui/EffectsManager.js';
+import { createPhaserButton } from '../ui/UiButton.js';
+import { drawRoundedSurface } from '../ui/UiSurface.js';
 import { Hud } from '../ui/Hud.js';
 import { ShopUI } from '../ui/ShopUI.js';
 import { Tooltip } from '../ui/Tooltip.js';
@@ -600,7 +603,7 @@ export class MainScene extends Phaser.Scene {
       }
       this._togglePauseMenu();
     };
-    this.pauseKeyEvents = ['keydown-P'];
+    this.pauseKeyEvents = ['keydown-ESC', 'keydown-P'];
     for (const eventName of this.pauseKeyEvents) {
       this.input.keyboard.on(eventName, this._onPauseKeyDown);
     }
@@ -622,31 +625,7 @@ export class MainScene extends Phaser.Scene {
       this.input.keyboard.on('keydown', this._onSecretModalKeyDown);
     }
 
-    const controlsBoxW = 264;
-    const controlsBoxH = 56;
-    this.controlsHintBg = this.add
-      .rectangle(14, 10, controlsBoxW, controlsBoxH, 0x0b1120, 0.88)
-      .setOrigin(0, 0)
-      .setStrokeStyle(1, 0x334155, 0.9)
-      .setDepth(21)
-      .setScrollFactor(0);
-
-    this.controlsHintText = this.add
-      .text(
-        22,
-        15,
-        this._getControlsHintLabel(),
-        {
-          fontFamily: TYPOGRAPHY.UI,
-          fontSize: '10.5px',
-          color: '#cbd5e1',
-          lineSpacing: 3,
-          wordWrap: { width: controlsBoxW - 16, useAdvancedWrap: true },
-        }
-      )
-      .setOrigin(0, 0)
-      .setDepth(22)
-      .setScrollFactor(0);
+    this._createControlsHint(width);
     this._createPauseMenu(width, height);
 
     this.runEndText = this.add
@@ -698,7 +677,97 @@ export class MainScene extends Phaser.Scene {
 
   _getControlsHintLabel() {
     const soundState = audioManager.muted ? 'Mudo' : 'Som';
-    return `A/D: Mover | W/Espaço: Pular | F: Dash | Z/X/C: Soco/Chute/Tiro | E: Super (60s) | TAB: Combos | M: ${soundState} | P: Pausa`;
+    return `A/D: Mover | W/Espaço: Pular | F: Dash | Z/X/C: Golpes\nE: Super | TAB: Combos | M: ${soundState} | ESC: Pausa`;
+  }
+
+  _getControlsHintLines() {
+    const soundState = audioManager.muted ? 'Mudo' : 'Som';
+    return [
+      [
+        { text: 'A/D', isKey: true },
+        { text: ': Mover  |  ', isKey: false },
+        { text: 'W/Espaço', isKey: true },
+        { text: ': Pular  |  ', isKey: false },
+        { text: 'F', isKey: true },
+        { text: ': Dash  |  ', isKey: false },
+        { text: 'Z/X/C', isKey: true },
+        { text: ': Golpes', isKey: false },
+      ],
+      [
+        { text: 'E', isKey: true },
+        { text: ': Super  |  ', isKey: false },
+        { text: 'TAB', isKey: true },
+        { text: ': Combos  |  ', isKey: false },
+        { text: 'M', isKey: true },
+        { text: `: ${soundState}  |  `, isKey: false },
+        { text: 'ESC', isKey: true },
+        { text: ': Pausa', isKey: false },
+      ],
+    ];
+  }
+
+  _createControlsHint(width) {
+    this.controlsHintWidth = width;
+    if (typeof this.add?.container !== 'function') {
+      this.controlsHintText = this.add
+        .text(width - 14, 10, this._getControlsHintLabel(), {
+          fontFamily: TYPOGRAPHY.UI,
+          fontSize: '10.5px',
+          color: '#94a3b8',
+          align: 'right',
+        })
+        .setOrigin(1, 0)
+        .setDepth(22)
+        .setScrollFactor(0);
+      return;
+    }
+
+    this.controlsHintContainer = this.add
+      .container(0, 0)
+      .setDepth(22)
+      .setScrollFactor(0);
+    this._refreshControlsHint();
+  }
+
+  _refreshControlsHint() {
+    if (!this.controlsHintContainer) {
+      this.controlsHintText?.setText?.(this._getControlsHintLabel());
+      return;
+    }
+
+    this.controlsHintContainer.removeAll?.(true);
+    const rightX = (this.controlsHintWidth ?? this.logicalWidth ?? 960) - 14;
+    const startY = 10;
+    const lineHeight = 16;
+    const lines = this._getControlsHintLines();
+
+    lines.forEach((segments, lineIdx) => {
+      const y = startY + lineIdx * lineHeight;
+      const nodes = segments.map((seg) =>
+        this.add
+          .text(0, y, seg.text, {
+            fontFamily: TYPOGRAPHY.UI,
+            fontSize: '10.5px',
+            fontStyle: seg.isKey ? 'bold' : 'normal',
+            color: seg.isKey ? '#ffffff' : '#94a3b8',
+            stroke: '#020617',
+            strokeThickness: 2.5,
+          })
+          .setOrigin(0, 0)
+      );
+
+      let totalW = 0;
+      for (const n of nodes) {
+        totalW += n.width || 0;
+      }
+
+      let cursorX = rightX - totalW;
+      for (const n of nodes) {
+        n.setX(cursorX);
+        cursorX += n.width || 0;
+        this.controlsHintContainer.add(n);
+      }
+    });
   }
 
   _createDrinkTimerCamera(width, height) {
@@ -1157,53 +1226,67 @@ export class MainScene extends Phaser.Scene {
         MODAL_BACKDROP_ALPHA
       )
       .setInteractive();
-    const panel = this.add
-      .rectangle(width / 2, height / 2, 360, 300, 0x0f172a, 0.98)
-      .setStrokeStyle(2, 0x38bdf8);
+    const panelGfx = this.add.graphics?.() ?? null;
+    if (panelGfx) {
+      drawRoundedSurface(panelGfx, width / 2 - 180, height / 2 - 172, 360, 344, {
+        radius: UI_CORNER_RADIUS,
+        fillColor: 0x0f172a,
+        fillAlpha: 0.96,
+        borderColor: 0x38bdf8,
+        borderAlpha: 0.95,
+        borderWidth: 2,
+      });
+    }
     const title = this.add
-      .text(width / 2, height / 2 - 104, 'JOGO PAUSADO', {
+      .text(width / 2, height / 2 - 128, 'JOGO PAUSADO', {
         fontSize: '25px',
         fontStyle: 'bold',
         color: '#f8fafc',
       })
       .setOrigin(0.5);
-    this.pauseOverlay.add([background, panel, title]);
+    this.pauseOverlay.add(
+      panelGfx ? [background, panelGfx, title] : [background, title]
+    );
 
-    const addButton = (y, label, onClick, color) => {
-      const button = this.add
-        .rectangle(width / 2, y, 292, 44, color, 1)
-        .setStrokeStyle(1.5, 0x7dd3fc)
-        .setInteractive({ useHandCursor: true });
-      const text = this.add
-        .text(width / 2, y, label, {
-          fontSize: '14px',
-          fontStyle: 'bold',
-          color: '#f8fafc',
-        })
-        .setOrigin(0.5);
-      button.on('pointerup', onClick);
-      button.on('pointerover', () => button.setFillStyle(0x0369a1, 1));
-      button.on('pointerout', () => button.setFillStyle(color, 1));
-      this.pauseOverlay.add([button, text]);
+    const addButton = (y, label, onClick, variant = 'secondary') => {
+      const btn = createPhaserButton(this, width / 2, y, {
+        label,
+        width: 284,
+        height: 42,
+        variant,
+        onClick,
+      });
+      this.pauseOverlay.add(btn.objects);
     };
 
     addButton(
-      height / 2 - 30,
+      height / 2 - 64,
       'CONTINUAR',
       () => this._togglePauseMenu(),
-      0x0284c7
+      'primary'
     );
     addButton(
-      height / 2 + 24,
+      height / 2 - 10,
+      'MOSTRAR COMBOS',
+      () => {
+        this._togglePauseMenu();
+        if (this.comboGuide && !this.comboGuide.visible) {
+          this.comboGuide.toggle();
+        }
+      },
+      'secondary'
+    );
+    addButton(
+      height / 2 + 44,
       'REINICIAR PARTIDA',
       () => this._restartRun(),
-      0x7c2d12
+      'danger'
     );
     addButton(
-      height / 2 + 78,
+      height / 2 + 98,
       'VOLTAR À SELEÇÃO',
       () => this._returnToTitleScene(),
-      0x334155
+      'secondary'
     );
   }
 
@@ -1515,14 +1598,24 @@ export class MainScene extends Phaser.Scene {
     const scaledData = this.phaseSystem
       ? this.phaseSystem.scaleEnemyData(shopScaled)
       : shopScaled;
-    const enemy = new Enemy(this, spawnRequest.x, spawnRequest.y, scaledData, {
+    const gameplayMods = this.player?.state.gameplayModifiers;
+    const enemyDamageMultiplier = gameplayMods?.enemyDamageMultiplier ?? 1;
+    const adjustedData =
+      enemyDamageMultiplier !== 1 && typeof scaledData?.damage === 'number'
+        ? { ...scaledData, damage: Math.max(1, Math.round(scaledData.damage * enemyDamageMultiplier)) }
+        : scaledData;
+
+    const enemy = new Enemy(this, spawnRequest.x, spawnRequest.y, adjustedData, {
       id: spawnRequest.id,
       onDefeated: (defeatedEnemy) => this._handleEnemyDefeated(defeatedEnemy),
       onFireProjectile: (spec) => this._spawnEnemyProjectile(spec),
     });
     enemy.setMoveSpeedMultiplier(
-      this.player?.state.gameplayModifiers.enemyMoveSpeedMultiplier ?? 1
+      gameplayMods?.enemyMoveSpeedMultiplier ?? 1
     );
+    enemy.avoidsPlayer =
+      !enemy.isBoss &&
+      Math.random() < (gameplayMods?.enemyAvoidChance ?? 0);
 
     this.enemyGroup.add(enemy.collider);
     this.enemies.push(enemy);
@@ -2418,6 +2511,14 @@ export class MainScene extends Phaser.Scene {
   }
 
   update(time, delta = 16.67) {
+    const hideGlassHud =
+      this.runEnded ||
+      this.pauseMenuOpen ||
+      this.secretModeModalOpen ||
+      this.shopSystem?.isOpen?.() ||
+      this.comboGuide?.visible;
+    this.hud?.setGlassOverlayVisible?.(!hideGlassHud);
+
     if (this.runEnded) {
       return;
     }
@@ -2457,7 +2558,7 @@ export class MainScene extends Phaser.Scene {
 
     if (this.inputController.isActionJustPressed('MUTE_AUDIO')) {
       audioManager.toggleMute();
-      this.controlsHintText?.setText(this._getControlsHintLabel());
+      this._refreshControlsHint();
     }
 
     if (this.player.isDead()) {
