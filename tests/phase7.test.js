@@ -124,7 +124,7 @@ describe('Fase 7 — CharacterAppearanceSystem e Aparência dos Personagens', ()
       'coroa_do_caos',
       'mochila_de_bebidas',
       'aliado_chiquinho_promos',
-      'marmita_ketchup_roubado',
+      'marmita_ketchup',
       'faixa_branca_jiu_emy',
       'capa_de_super_heroi',
     ];

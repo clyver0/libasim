@@ -81,7 +81,7 @@ export class AntManager {
     return ant;
   }
 
-  // ---- Auxiliares (Mini-Tonegis / Comunistas / Formigas) ------------------------------
+  // ---- Auxiliares (Mini-Tonegis / Comunistas / Perna & Bruno / Formigas) --------------
 
   spawnAlly(
     x,
@@ -91,6 +91,12 @@ export class AntManager {
       baseDamage = this.config.ALLY.BASE_DAMAGE,
       variant = 'ant',
       color = null,
+      moveSpeed = null,
+      knockback = null,
+      hp = null,
+      label = null,
+      flankSide = 0,
+      attackPose = 'light',
     } = {}
   ) {
     const cfg = this.config.ALLY;
@@ -99,12 +105,15 @@ export class AntManager {
       faction: 'ally',
       variant,
       color,
+      label,
+      flankSide,
+      attackPose,
       stats: {
-        hp: cfg.HP,
+        hp: hp ?? cfg.HP,
         damage: baseDamage,
-        moveSpeed: cfg.MOVE_SPEED,
+        moveSpeed: moveSpeed ?? cfg.MOVE_SPEED,
         jumpVelocity: cfg.JUMP_VELOCITY,
-        knockback: cfg.KNOCKBACK,
+        knockback: knockback ?? cfg.KNOCKBACK,
         contactCooldownMs: cfg.CONTACT_COOLDOWN_MS,
         lifetimeMs,
       },
@@ -188,12 +197,18 @@ export class AntManager {
 
   _updateAllies(deltaMs, targets, ownerStrength) {
     const valid = targets.filter((t) => t && !t.isDead?.() && !t.destroyed);
+    const claimedTargetIds = new Set();
+
     for (const ant of this.allies) {
       if (ant.isDead() || ant.destroyed) continue;
       const pos = ant.getCombatOrigin();
       let best = null;
       let bestDist = this.config.ALLY.SEARCH_RADIUS;
+
+      // Aliados com flankSide (Perna e Bruno) evitam escolher o mesmo alvo quando há 2+ inimigos
+      const preferUnclaimed = Boolean(ant.flankSide) && valid.length > 1;
       for (const target of valid) {
+        if (preferUnclaimed && claimedTargetIds.has(target.id)) continue;
         const o = target.getCombatOrigin();
         const dist = Math.abs(o.x - pos.x) + Math.abs(o.y - pos.y) * 0.6;
         if (dist < bestDist) {
@@ -201,14 +216,29 @@ export class AntManager {
           best = target;
         }
       }
+      if (!best && preferUnclaimed) {
+        for (const target of valid) {
+          const o = target.getCombatOrigin();
+          const dist = Math.abs(o.x - pos.x) + Math.abs(o.y - pos.y) * 0.6;
+          if (dist < bestDist) {
+            bestDist = dist;
+            best = target;
+          }
+        }
+      }
+      if (best && ant.flankSide) {
+        claimedTargetIds.add(best.id);
+      }
 
       let move = { dir: 0, jump: false };
       if (best) {
         const o = best.getCombatOrigin();
+        // Quando cercam o mesmo alvo, flanqueiam por lados opostos (esquerda vs direita)
+        const flankOffsetX = ant.flankSide && valid.length === 1 ? ant.flankSide * 26 : 0;
         move = decideAntMove({
           x: pos.x,
           y: pos.y,
-          targetX: o.x,
+          targetX: o.x + flankOffsetX,
           targetY: o.y,
           grounded: ant.isGrounded(),
           blockedSide: Boolean(ant.body.blocked?.left || ant.body.blocked?.right),
@@ -220,12 +250,18 @@ export class AntManager {
 
       if (ant.contactCooldownMs <= 0 && Hitbox.intersects(ant.getHurtbox(), best.getHurtbox())) {
         ant.contactCooldownMs = ant.contactCooldownMaxMs;
+        ant.triggerAttackAnim?.();
         const allyName =
-          ant.variant === 'mini_tonegi'
+          ant.label ??
+          (ant.variant === 'mini_tonegi'
             ? 'Mini-Tonegi'
             : ant.variant === 'communist'
               ? 'Comunista'
-              : 'Formiga';
+              : ant.variant === 'perna'
+                ? 'Perna'
+                : ant.variant === 'bruno'
+                  ? 'Bruno'
+                  : 'Formiga');
         const attack = { name: allyName, isCombo: false, baseDamage: ant.damage };
         const targetStats = best.state?.getCombatStats?.() ?? best.state?.stats ?? best.stats ?? {};
         const damage = DamageCalculator.calculateDamage({

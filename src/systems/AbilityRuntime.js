@@ -110,7 +110,7 @@ export class AbilityRuntime {
       case 'terca_do_cantinho': {
         this.rainTimerMs = 0;
         this.rainSpawned = 0;
-        fx?.announce('TERÇA DO CANTINHO!', { color: def.colorHex, sub: 'Chove Cantinho do Vale!', size: 52, holdMs: 1200 });
+        fx?.announce('TERÇA DO CANTINHO!', { color: def.colorHex, size: 52, holdMs: 1200 });
         fx?.flash(220, 168, 85, 247);
         fx?.shake(300, 0.006);
         fx?.ring(o.x, o.y, def.color, { radius: 120, durationMs: 600, width: 6 });
@@ -126,7 +126,7 @@ export class AbilityRuntime {
           autoRun: true,
           form: 'car',
         });
-        fx?.announce('O FIT SE CALOU!', { color: def.colorHex, sub: 'VRUUUM!', size: 50, holdMs: 900 });
+        fx?.announce('O FIT SE CALOU!', { color: def.colorHex, size: 50, holdMs: 900 });
         fx?.flash(180, 120, 255, 160);
         fx?.shake(260, 0.008);
         if (
@@ -183,7 +183,7 @@ export class AbilityRuntime {
           form: 'ant',
           scale: def.bodyScaleMultiplier,
         });
-        fx?.announce('PISA LIGEIRO!', { color: def.colorHex, sub: 'Mini-Tonegis em ação!', size: 50, holdMs: 900 });
+        fx?.announce('PISA LIGEIRO!', { color: def.colorHex, size: 50, holdMs: 900 });
         fx?.flash(180, 251, 191, 36);
         fx?.shake(200, 0.005);
         fx?.sparks(o.x, o.y, def.color, 30, { speed: [100, 360], lifespan: 450, scale: 1.1 });

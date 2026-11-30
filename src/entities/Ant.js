@@ -1,4 +1,6 @@
 import { ANT_CONFIG } from '../constants/expansion.js';
+import { PHYSICS } from '../constants/physics.js';
+import { CharacterAppearanceSystem } from '../systems/CharacterAppearanceSystem.js';
 
 /**
  * Desenha uma formiga estilizada (cabeça, tórax, abdômen, patas animadas e antenas)
@@ -15,20 +17,31 @@ export function drawAnt(
   const s = scale;
   const t = timeMs * 0.03;
 
-  if (variant === 'mini_tonegi' || variant === 'communist') {
+  if (
+    variant === 'mini_tonegi' ||
+    variant === 'communist' ||
+    variant === 'perna' ||
+    variant === 'bruno'
+  ) {
     const stride = Math.sin(t) * 5 * s;
     const isCom = variant === 'communist';
-    // Corpo stick-figure miniatura
-    graphics.lineStyle(2.4 * s, c, 1);
+    const isBrawler = variant === 'perna' || variant === 'bruno';
+    // Aura poderosa para Perna e Bruno
+    if (isBrawler) {
+      graphics.fillStyle(c, 0.22);
+      graphics.fillCircle(0, -4 * s, 14 * s);
+    }
+    // Corpo stick-figure
+    graphics.lineStyle((isBrawler ? 3.2 : 2.4) * s, c, 1);
     graphics.lineBetween(0, -10 * s, 0, 1 * s); // tronco
     graphics.lineBetween(0, 1 * s, stride, 8 * s); // perna 1
     graphics.lineBetween(0, 1 * s, -stride, 8 * s); // perna 2
-    graphics.lineBetween(0, -6 * s, d * 7 * s, -4 * s); // braço frente
+    graphics.lineBetween(0, -6 * s, d * 8 * s, -4 * s); // braço frente
     graphics.lineBetween(0, -6 * s, -d * 5 * s, -3 * s); // braço trás
 
     // Cabeça
     graphics.fillStyle(c, 1);
-    graphics.fillCircle(0, -13 * s, 4.2 * s);
+    graphics.fillCircle(0, -13 * s, (isBrawler ? 4.8 : 4.2) * s);
 
     if (isCom) {
       // Placa / bandeira vermelha erguida
@@ -38,6 +51,10 @@ export function drawAnt(
       graphics.fillRect(d * 9 * s - (d < 0 ? 12 * s : 0), -23 * s, 12 * s, 8 * s);
       graphics.fillStyle(0xfacc15, 1);
       graphics.fillCircle(d * 15 * s - (d < 0 ? 12 * s : 0), -19 * s, 1.8 * s);
+    } else if (isBrawler) {
+      // Luvas brilhantes de impacto
+      graphics.fillStyle(0xfacc15, 1);
+      graphics.fillCircle(d * 8.5 * s, -4 * s, 3 * s);
     } else {
       // Faixa ninja do Mini-Tonegi
       graphics.fillStyle(0xef4444, 1);
@@ -108,12 +125,26 @@ export class Ant {
     scene,
     x,
     y,
-    { id, faction = 'hostile', variant = 'ant', color = null, stats, onDeath = null } = {}
+    {
+      id,
+      faction = 'hostile',
+      variant = 'ant',
+      color = null,
+      label = null,
+      flankSide = 0,
+      attackPose = 'light',
+      stats,
+      onDeath = null,
+    } = {}
   ) {
     this.scene = scene;
     this.id = id;
     this.faction = faction;
     this.variant = variant;
+    this.label = label;
+    this.flankSide = flankSide;
+    this.attackPose = attackPose;
+    this.attackAnimTimerMs = 0;
     this.stats = { damageReduction: 0 };
     this.hp = stats.hp;
     this.damage = stats.damage;
@@ -133,8 +164,16 @@ export class Ant {
     this.knockbackTimerMs = 0;
     this.animTimeMs = Math.random() * 400;
     this._redrawTimerMs = 0;
-    this.visualScale =
-      variant === 'communist' ? 1.15 : variant === 'mini_tonegi' ? 1.05 : faction === 'ally' ? 0.95 : 0.85;
+    this._isPlayerStyleAlly = variant === 'perna' || variant === 'bruno';
+    this.visualScale = this._isPlayerStyleAlly
+      ? 1.05
+      : variant === 'communist'
+        ? 1.15
+        : variant === 'mini_tonegi'
+          ? 1.05
+          : faction === 'ally'
+            ? 0.95
+            : 0.85;
     this.color =
       color ??
       (variant === 'communist'
@@ -143,8 +182,12 @@ export class Ant {
           ? 0xfbbf24
           : 0x1f2937);
 
-    const w = ANT_CONFIG.BODY_WIDTH;
-    const h = ANT_CONFIG.BODY_HEIGHT;
+    const w = this._isPlayerStyleAlly
+      ? PHYSICS.PLAYER_BODY_WIDTH
+      : ANT_CONFIG.BODY_WIDTH;
+    const h = this._isPlayerStyleAlly
+      ? PHYSICS.PLAYER_BODY_HEIGHT
+      : ANT_CONFIG.BODY_HEIGHT;
     this.collider = scene.add.rectangle(x, y, w, h, 0xffffff, 0);
     scene.physics.add.existing(this.collider);
     this.body = this.collider.body;
@@ -152,16 +195,58 @@ export class Ant {
     this.body.setSize(w, h);
 
     this.visual = scene.add.graphics({ x, y }).setDepth(14);
+    this._labelOffsetY = this._isPlayerStyleAlly ? -44 : -34;
+    this.labelText =
+      label && scene.add?.text
+        ? scene.add
+            .text(x, y + this._labelOffsetY, label, {
+              fontSize: '12px',
+              fontStyle: 'bold',
+              color: '#f8fafc',
+              stroke: '#020617',
+              strokeThickness: 3,
+            })
+            .setOrigin(0.5)
+            .setDepth(16)
+        : null;
+    this._redrawVisual();
+
+    this._onPostUpdate = () => this.syncVisualToBody();
+    scene.events?.on?.('postupdate', this._onPostUpdate);
+  }
+
+  triggerAttackAnim(durationMs = 220) {
+    this.attackAnimTimerMs = Math.max(this.attackAnimTimerMs, durationMs);
+  }
+
+  _redrawVisual() {
+    if (!this.visual || this.destroyed) return;
+    if (this._isPlayerStyleAlly) {
+      const pose = this.attackAnimTimerMs > 0 ? this.attackPose : 'idle';
+      CharacterAppearanceSystem.renderCharacter(this.visual, {
+        color: this.flashMs > 0 ? 0xffffff : this.color,
+        facing: this.facing,
+        pose,
+        footY: PHYSICS.PLAYER_BODY_HEIGHT / 2,
+        baseVisualTypes: ['boxing_gloves', 'hero_cape'],
+        motion: {
+          animTimeMs: this.animTimeMs,
+          vx: this.body?.velocity?.x ?? 0,
+          vy: this.body?.velocity?.y ?? 0,
+          grounded: this.isGrounded(),
+          attackProgress: this.attackAnimTimerMs > 0 ? 0.5 : 0,
+        },
+      });
+      return;
+    }
     drawAnt(this.visual, {
       color: this.color,
       facing: this.facing,
       timeMs: this.animTimeMs,
       scale: this.visualScale,
+      flash: this.flashMs > 0,
       variant: this.variant,
     });
-
-    this._onPostUpdate = () => this.syncVisualToBody();
-    scene.events?.on?.('postupdate', this._onPostUpdate);
   }
 
   isDead() {
@@ -213,6 +298,9 @@ export class Ant {
     if (this.contactCooldownMs > 0) this.contactCooldownMs = Math.max(0, this.contactCooldownMs - deltaMs);
     if (this.jumpCooldownMs > 0) this.jumpCooldownMs = Math.max(0, this.jumpCooldownMs - deltaMs);
     if (this.flashMs > 0) this.flashMs = Math.max(0, this.flashMs - deltaMs);
+    if (this.attackAnimTimerMs > 0) {
+      this.attackAnimTimerMs = Math.max(0, this.attackAnimTimerMs - deltaMs);
+    }
 
     if (this.lifetimeMs <= 0) {
       this.kill('expired');
@@ -232,21 +320,17 @@ export class Ant {
 
     this._redrawTimerMs -= deltaMs;
     if (this._redrawTimerMs <= 0) {
-      this._redrawTimerMs = 50;
-      drawAnt(this.visual, {
-        color: this.color,
-        facing: this.facing,
-        timeMs: this.animTimeMs,
-        scale: this.visualScale,
-        flash: this.flashMs > 0,
-        variant: this.variant,
-      });
+      this._redrawTimerMs = this._isPlayerStyleAlly ? 25 : 50;
+      this._redrawVisual();
     }
   }
 
   syncVisualToBody() {
     if (this.destroyed || !this.body) return;
-    this.visual?.setPosition(this.body.x + this.body.halfWidth, this.body.y + this.body.halfHeight);
+    const cx = this.body.x + this.body.halfWidth;
+    const cy = this.body.y + this.body.halfHeight;
+    this.visual?.setPosition(cx, cy);
+    this.labelText?.setPosition?.(cx, cy + (this._labelOffsetY ?? -34));
   }
 
   destroy() {
@@ -254,6 +338,7 @@ export class Ant {
     this.destroyed = true;
     this.scene?.events?.off?.('postupdate', this._onPostUpdate);
     this.visual?.destroy();
+    this.labelText?.destroy?.();
     this.collider?.destroy();
   }
 }

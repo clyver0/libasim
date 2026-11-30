@@ -1,17 +1,19 @@
 import { DamageCalculator } from '../combat/DamageCalculator.js';
 import { Hitbox } from '../combat/Hitbox.js';
-import { TYPOGRAPHY } from '../constants/typography.js';
 import { getComboById } from '../data/attacks.js';
 import { PlayerProjectile } from '../entities/PlayerProjectile.js';
 
 /**
- * Runtime desacoplado dos efeitos especiais dos combos (Etapa 7) e disparos ranged (C):
+ * Runtime desacoplado dos efeitos especiais dos combos e disparos ranged (C):
  *  - Tiro (C) e Explosão Anti Passarinho (Z -> X -> C) via PlayerProjectile
  *  - GORFO SECRETO DA COBRA (jato líquido laser de 3s pela boca; também disparado pela Cachaça de Cobra)
  *  - PIROTECNIA (madeira em chamas AoE ao redor do jogador)
  *  - MARMITÃO NO COFFEE CORNER COM KETCHUP (Açougue: cura 50% do HP)
- *  - MANIFESTAÇÃO COMUNISTA (Tonegi: placa com ditados + invoca comunistas vermelhos)
- *  - Six or Seven (foto transparente na tela + raios de "6" e "7" atingindo todos os inimigos)
+ *  - MANIFESTAÇÃO COMUNISTA (Tonegi: invoca comunistas vermelhos)
+ *  - Chamar Perna e Bruno (Piri: invoca dois aliados hiperpoderosos)
+ *  - Garras da Tia Lia (varredura sequencial de garras de gato)
+ *  - Prisão do Malbec (prende inimigos próximos com cordas por 3s)
+ *  - Six or Seven (foto transparente + enxurrada de projéteis "6" e "7" com dano por colisão)
  */
 export class ComboEffectRuntime {
   constructor({
@@ -30,6 +32,7 @@ export class ComboEffectRuntime {
     this.random = random;
 
     this.projectiles = [];
+    this.clawSweeps = [];
     this.cobraBeam = null;
     this._beamGraphics = null;
     this._tempVisuals = [];
@@ -58,8 +61,14 @@ export class ComboEffectRuntime {
         return this.triggerMarmitao(attack, owner);
       case 'communist_rally':
         return this.triggerCommunistRally(attack, owner);
+      case 'perna_e_bruno':
+        return this.triggerPernaEBruno(attack, owner);
+      case 'tia_lia_claws':
+        return this.triggerTiaLiaClaws(attack, owner, targets);
+      case 'malbec_prison':
+        return this.triggerMalbecPrison(attack, owner, targets);
       case 'six_or_seven':
-        return this.triggerSixOrSeven(attack, owner, targets);
+        return this.triggerSixOrSeven(attack, owner);
       default:
         return null;
     }
@@ -185,7 +194,6 @@ export class ComboEffectRuntime {
 
     this.effects?.announce?.('GORFO SECRETO DA COBRA!', {
       color: '#a3e635',
-      sub: 'JATO LÍQUIDO POR 3s!',
       size: 36,
       holdMs: 900,
     });
@@ -225,7 +233,6 @@ export class ComboEffectRuntime {
       height: beam.thickness,
     };
 
-    // Desenho do laser líquido reto pela boca
     if (this._beamGraphics) {
       this._beamGraphics.clear();
       const pulse = 1 + Math.sin(beam.remainingMs * 0.04) * 0.16;
@@ -257,7 +264,6 @@ export class ComboEffectRuntime {
       this._beamGraphics.fillCircle(mouthX, mouthY, h * 0.45);
     }
 
-    // Dano periódico em todos os inimigos atingidos pelo jato
     beam.tickTimerMs -= deltaMs;
     if (beam.tickTimerMs <= 0) {
       beam.tickTimerMs = beam.tickIntervalMs;
@@ -298,7 +304,6 @@ export class ComboEffectRuntime {
 
     this.effects?.announce?.('PIROTECNIA!', {
       color: '#fb923c',
-      sub: 'Madeira em chamas!',
       size: 38,
       holdMs: 800,
     });
@@ -319,7 +324,6 @@ export class ComboEffectRuntime {
     });
     this.effects?.shake?.(220, 0.009);
 
-    // Visual temporário de pedaço de madeira em chamas girando
     if (this.scene?.add?.graphics) {
       const wood = this.scene.add.graphics({ x: origin.x, y: origin.y }).setDepth(50);
       wood.fillStyle(0x78350f, 1);
@@ -352,10 +356,9 @@ export class ComboEffectRuntime {
     const healed = state.heal?.(healAmount) ?? 0;
     const origin = this._getOrigin(owner);
 
-    this.effects?.announce?.('MARMITÃO COM KETCHUP!', {
+    this.effects?.announce?.('MARMITÃO NO COFFEE CORNER COM KETCHUP!', {
       color: '#f87171',
-      sub: healed > 0 ? `+${healed} HP (Coffee Corner)` : 'HP no máximo!',
-      size: 34,
+      size: 30,
       holdMs: 950,
     });
     this.effects?.floatingText?.(
@@ -378,7 +381,7 @@ export class ComboEffectRuntime {
     return { healed, targetHeal: healAmount };
   }
 
-  // ---- MANIFESTAÇÃO COMUNISTA (Tonegi: placa + comunistas vermelhos) ----------------------
+  // ---- MANIFESTAÇÃO COMUNISTA (Tonegi: comunistas vermelhos) ------------------------------
 
   triggerCommunistRally(attack, owner = this.player) {
     const origin = this._getOrigin(owner);
@@ -388,13 +391,9 @@ export class ComboEffectRuntime {
       baseDamage: 18,
       color: 0xdc2626,
       overlayTexture: 'tonegi_comunismo',
-      slogans: ['TRABALHADORES DO LIBA, UNI-VOS!'],
     };
 
-    const slogans = cfg.slogans ?? ['TRABALHADORES DO LIBA, UNI-VOS!'];
-    const slogan = slogans[Math.floor(this.random() * slogans.length) % slogans.length];
     const spawned = [];
-
     if (this.antManager?.spawnAlly) {
       const count = cfg.count ?? 7;
       for (let i = 0; i < count; i += 1) {
@@ -411,7 +410,6 @@ export class ComboEffectRuntime {
 
     this.effects?.announce?.('MANIFESTAÇÃO COMUNISTA!', {
       color: '#ef4444',
-      sub: slogan,
       size: 36,
       holdMs: 1100,
     });
@@ -422,82 +420,294 @@ export class ComboEffectRuntime {
       durationMs: 1300,
     });
 
-    return { spawnedCount: spawned.length, slogan };
+    return { spawnedCount: spawned.length };
   }
 
-  // ---- Six or Seven (foto transparente + raios de "6" e "7" atingindo todos) --------------
+  // ---- Chamar Perna e Bruno (Piri: 2 aliados hiperpoderosos) ------------------------------
 
-  triggerSixOrSeven(attack, owner = this.player, targets = []) {
+  triggerPernaEBruno(attack, owner = this.player) {
+    const origin = this._getOrigin(owner);
+    const facing = owner?.facing ?? 1;
+    const cfg = attack.summons ?? {
+      lifetimeMs: 7500,
+      baseDamage: 38,
+      moveSpeed: 330,
+      knockback: 54,
+      hp: 999,
+      allies: [
+        { name: 'Perna', variant: 'perna', color: 0x10b981 },
+        { name: 'Bruno', variant: 'bruno', color: 0x3b82f6 },
+      ],
+    };
+
+    const spawned = [];
+    if (this.antManager?.spawnAlly) {
+      const allies = cfg.allies ?? [
+        { name: 'Perna', variant: 'perna', color: 0x10b981 },
+        { name: 'Bruno', variant: 'bruno', color: 0x3b82f6 },
+      ];
+      allies.forEach((spec, idx) => {
+        const offsetX =
+          typeof spec.spawnOffsetX === 'number'
+            ? facing * spec.spawnOffsetX
+            : facing * (idx === 0 ? 56 : -56);
+        const ally = this.antManager.spawnAlly(origin.x + offsetX, origin.y - 8, {
+          lifetimeMs: cfg.lifetimeMs ?? 7500,
+          baseDamage: spec.baseDamage ?? cfg.baseDamage ?? 38,
+          moveSpeed: spec.moveSpeed ?? cfg.moveSpeed ?? 330,
+          knockback: spec.knockback ?? cfg.knockback ?? 54,
+          hp: cfg.hp ?? 999,
+          variant: spec.variant,
+          color: spec.color,
+          label: spec.name,
+          flankSide: spec.flankSide ?? (idx === 0 ? -1 : 1),
+          attackPose: spec.attackPose ?? 'light',
+        });
+        if (ally) spawned.push(ally);
+      });
+    }
+
+    this.effects?.announce?.('CHAMAR PERNA E BRUNO!', {
+      color: '#10b981',
+      size: 38,
+      holdMs: 1000,
+    });
+    this.effects?.flash?.(160, 16, 185, 129);
+    this.effects?.shake?.(220, 0.008);
+    this.effects?.ring?.(origin.x, origin.y, 0x10b981, {
+      radius: 110,
+      durationMs: 420,
+      width: 6,
+    });
+
+    return { spawnedCount: spawned.length, names: spawned.map((a) => a.label ?? a.variant) };
+  }
+
+  // ---- Garras da Tia Lia (varredura sequencial de garras de gato) -------------------------
+
+  triggerTiaLiaClaws(attack, owner = this.player, targets = []) {
+    const origin = this._getOrigin(owner);
+    const facing = owner?.facing ?? 1;
+    const cfg = attack.claws ?? {
+      count: 6,
+      stepIntervalMs: 90,
+      stepSpacing: 80,
+      width: 92,
+      height: 112,
+      color: 0xf472b6,
+    };
+
+    const sweep = {
+      owner,
+      attack,
+      originX: origin.x,
+      originY: origin.y,
+      facing,
+      count: cfg.count ?? 6,
+      stepIntervalMs: cfg.stepIntervalMs ?? 90,
+      stepSpacing: cfg.stepSpacing ?? 80,
+      width: cfg.width ?? 92,
+      height: cfg.height ?? 112,
+      color: cfg.color ?? 0xf472b6,
+      nextStep: 0,
+      timerMs: 0,
+      totalHits: 0,
+    };
+
+    this.effects?.announce?.('GARRAS DA TIA LIA!', {
+      color: '#f472b6',
+      size: 38,
+      holdMs: 900,
+    });
+    this.effects?.shake?.(200, 0.007);
+
+    // Dispara a primeira garra imediatamente
+    this._fireClawStep(sweep, targets);
+    if (sweep.nextStep < sweep.count) {
+      this.clawSweeps.push(sweep);
+    }
+
+    return { count: sweep.count, immediateHits: sweep.totalHits };
+  }
+
+  _fireClawStep(sweep, targets = []) {
+    const idx = sweep.nextStep;
+    sweep.nextStep += 1;
+    sweep.timerMs = sweep.stepIntervalMs;
+
+    const cx = sweep.originX + sweep.facing * (64 + idx * sweep.stepSpacing);
+    const cy = sweep.originY - 6;
+    const clawRect = {
+      x: cx - sweep.width / 2,
+      y: cy - sweep.height / 2,
+      width: sweep.width,
+      height: sweep.height,
+    };
+
+    for (const target of targets) {
+      if (!target || target.isDead?.() || target.isInvulnerable?.()) continue;
+      const hurtbox = target.getHurtbox ? target.getHurtbox() : target.hurtbox;
+      if (Hitbox.intersects(clawRect, hurtbox)) {
+        this._dealAttackDamage(sweep.attack, sweep.owner, target, sweep.facing);
+        sweep.totalHits += 1;
+      }
+    }
+
+    // Visual de 3 marcas paralelas de garra de gato rasgando o ar
+    if (this.scene?.add?.graphics) {
+      const g = this.scene.add.graphics({ x: cx, y: cy }).setDepth(52);
+      const d = sweep.facing;
+      const offsets = [-22, 0, 22];
+      for (const oy of offsets) {
+        g.lineStyle(6, sweep.color, 0.45);
+        g.lineBetween(-d * 34, oy - 28, d * 34, oy + 28);
+        g.lineStyle(2.8, 0xfdf2f8, 0.95);
+        g.lineBetween(-d * 30, oy - 24, d * 30, oy + 24);
+      }
+      this._trackTempVisual(g, 280, (elapsed, dur) => {
+        g.alpha = Math.max(0, 1 - elapsed / dur);
+      });
+    }
+    this.effects?.sparks?.(cx, cy, sweep.color, 10, {
+      speed: [90, 240],
+      lifespan: 240,
+      scale: 0.9,
+    });
+  }
+
+  _updateClawSweeps(deltaMs, targets = []) {
+    for (let i = this.clawSweeps.length - 1; i >= 0; i -= 1) {
+      const sweep = this.clawSweeps[i];
+      sweep.timerMs -= deltaMs;
+      while (sweep.timerMs <= 0 && sweep.nextStep < sweep.count) {
+        this._fireClawStep(sweep, targets);
+      }
+      if (sweep.nextStep >= sweep.count) {
+        this.clawSweeps.splice(i, 1);
+      }
+    }
+  }
+
+  // ---- Prisão do Malbec (prende inimigos próximos com cordas por 3s) ----------------------
+
+  triggerMalbecPrison(attack, owner = this.player, targets = []) {
+    const origin = this._getOrigin(owner);
+    const radius = attack.prison?.radius ?? 310;
+    const durationMs = attack.prison?.durationMs ?? 3000;
+    const color = attack.prison?.color ?? 0x9f1239;
+    const trappedTargets = [];
+
+    for (const target of targets) {
+      if (!target || target.isDead?.() || target.isInvulnerable?.()) continue;
+      const tOrigin = target.getCombatOrigin
+        ? target.getCombatOrigin()
+        : { x: target.x ?? 0, y: target.y ?? 0 };
+      const dist = Math.hypot(tOrigin.x - origin.x, tOrigin.y - origin.y);
+      if (dist <= radius) {
+        const applied = target.trap?.(durationMs);
+        if (applied !== false) {
+          trappedTargets.push(target);
+          this.effects?.ring?.(tOrigin.x, tOrigin.y, 0xd97706, {
+            radius: 44,
+            durationMs: 360,
+            width: 5,
+          });
+        }
+      }
+    }
+
+    this.effects?.announce?.('PRISÃO DO MALBEC!', {
+      color: '#fb7185',
+      size: 38,
+      holdMs: 950,
+    });
+    this.effects?.ring?.(origin.x, origin.y, color, {
+      radius,
+      durationMs: 440,
+      width: 6,
+    });
+    this.effects?.sparks?.(origin.x, origin.y, 0xd97706, 24, {
+      speed: [100, 320],
+      lifespan: 380,
+      scale: 1.1,
+    });
+    this.effects?.shake?.(180, 0.006);
+
+    return { trappedCount: trappedTargets.length, durationMs, radius };
+  }
+
+  // ---- Six or Seven (foto transparente + enxurrada de projéteis "6" e "7") ----------------
+
+  triggerSixOrSeven(attack, owner = this.player) {
     const origin = this._getOrigin(owner);
     const cfg = attack.lightning ?? {
       overlayTexture: 'combo_67',
       overlayAlpha: 0.42,
-      durationMs: 1600,
-      boltCount: 16,
+      durationMs: 1800,
+      boltCount: 40,
+      speedMin: 460,
+      speedMax: 720,
+      maxRange: 940,
+      lifetimeMs: 1850,
+      radius: 18,
       color: 0xfacc15,
     };
 
-    const hitTargets = [];
-    for (const target of targets) {
-      if (!target || target.isDead?.() || target.isInvulnerable?.()) continue;
-      this._dealAttackDamage(attack, owner, target);
-      hitTargets.push(target);
-      const tOrigin = target.getCombatOrigin
-        ? target.getCombatOrigin()
-        : { x: target.x ?? 0, y: target.y ?? 0 };
-      this.effects?.ring?.(tOrigin.x, tOrigin.y, cfg.color ?? 0xfacc15, {
-        radius: 68,
-        durationMs: 360,
-        width: 4,
+    const boltCount = cfg.boltCount ?? 40;
+    const speedMin = cfg.speedMin ?? 460;
+    const speedMax = cfg.speedMax ?? 720;
+    const maxRange = cfg.maxRange ?? 940;
+    const lifetimeMs = cfg.lifetimeMs ?? 1850;
+    const radius = cfg.radius ?? 18;
+
+    const spawnedProjectiles = [];
+    for (let i = 0; i < boltCount; i += 1) {
+      const angle = (i / boltCount) * Math.PI * 2;
+      const ringFactor = i % 2 === 0 ? 1 : 0.78;
+      const speed = (speedMin + ((i % 4) / 3) * (speedMax - speedMin)) * ringFactor;
+      const vx = Math.cos(angle) * speed;
+      const vy = Math.sin(angle) * speed;
+      const glyph = i % 2 === 0 ? '6' : '7';
+
+      const proj = new PlayerProjectile(this.scene, {
+        attacker: owner,
+        attack,
+        x: origin.x + Math.cos(angle) * 18,
+        y: origin.y + Math.sin(angle) * 18,
+        vx,
+        vy,
+        speed,
+        radius,
+        maxRange,
+        lifetimeMs,
+        color: cfg.color ?? 0xfacc15,
+        glyph,
+        glyphColor: glyph === '6' ? '#facc15' : '#38bdf8',
+        ignoreGround: true,
+        onHit: (target, hitInfo) => this.onHit?.(target, hitInfo),
       });
+      this.projectiles.push(proj);
+      spawnedProjectiles.push(proj);
     }
 
     this.effects?.announce?.('SIX OR SEVEN!', {
       color: '#facc15',
-      sub: '6 7 6 7 6 7!',
       size: 46,
       holdMs: 1200,
     });
     this.effects?.flash?.(240, 250, 204, 21);
     this.effects?.shake?.(340, 0.011);
 
-    // Exibe a foto especial em transparência na tela
     this._showTransparentOverlay(cfg.overlayTexture ?? 'combo_67', {
       alpha: cfg.overlayAlpha ?? 0.42,
-      durationMs: cfg.durationMs ?? 1600,
+      durationMs: cfg.durationMs ?? 1800,
     });
 
-    // Dispara vários "6" e "7" em formato de raio ao redor
-    const boltCount = cfg.boltCount ?? 16;
-    if (this.scene?.add?.text) {
-      for (let i = 0; i < boltCount; i += 1) {
-        const angle = (i / boltCount) * Math.PI * 2;
-        const label = i % 2 === 0 ? '6' : '7';
-        const glyph = this.scene.add
-          .text(origin.x, origin.y, label, {
-            fontFamily: TYPOGRAPHY.DISPLAY,
-            fontSize: '34px',
-            fontStyle: 'bold',
-            color: i % 2 === 0 ? '#facc15' : '#38bdf8',
-            stroke: '#020617',
-            strokeThickness: 6,
-          })
-          .setOrigin(0.5)
-          .setDepth(116);
-        const speed = 260 + (i % 3) * 90;
-        const vx = Math.cos(angle) * speed;
-        const vy = Math.sin(angle) * speed;
-        this._trackTempVisual(glyph, 900, (elapsed, dur) => {
-          const t = elapsed / 1000;
-          glyph.x = origin.x + vx * t;
-          glyph.y = origin.y + vy * t;
-          glyph.rotation = angle + t * 5;
-          glyph.alpha = Math.max(0, 1 - elapsed / dur);
-        });
-      }
-    }
-
-    return { hitCount: hitTargets.length, overlayTexture: cfg.overlayTexture ?? 'combo_67' };
+    return {
+      projectileCount: spawnedProjectiles.length,
+      maxRange,
+      overlayTexture: cfg.overlayTexture ?? 'combo_67',
+    };
   }
 
   _showTransparentOverlay(textureKey, { alpha = 0.4, durationMs = 1500 } = {}) {
@@ -507,11 +717,12 @@ export class ComboEffectRuntime {
     }
     const width = this.scene.logicalWidth ?? 960;
     const height = this.scene.logicalHeight ?? 540;
-    const img = this.scene.add
-      .image(width / 2, height / 2, textureKey)
-      .setOrigin(0.5)
-      .setDepth(115)
-      .setScrollFactor?.(0) ?? null;
+    const img =
+      this.scene.add
+        .image(width / 2, height / 2, textureKey)
+        .setOrigin(0.5)
+        .setDepth(115)
+        .setScrollFactor?.(0) ?? null;
     if (!img) return null;
     img.setDisplaySize?.(width, height);
     img.setAlpha?.(alpha);
@@ -529,7 +740,7 @@ export class ComboEffectRuntime {
   }
 
   update(deltaMs, { targets = [], worldBounds = null, layout = null } = {}) {
-    // Atualiza projéteis do jogador
+    // Atualiza projéteis do jogador (Tiro C, Explosão Anti Passarinho, projéteis "6" e "7")
     for (let i = this.projectiles.length - 1; i >= 0; i -= 1) {
       const proj = this.projectiles[i];
       if (!proj || proj.destroyed) {
@@ -542,10 +753,13 @@ export class ComboEffectRuntime {
       }
     }
 
+    // Atualiza varredura sequencial das Garras da Tia Lia
+    this._updateClawSweeps(deltaMs, targets);
+
     // Atualiza Gorfo Secreto da Cobra
     this._updateCobraBeam(deltaMs, targets);
 
-    // Atualiza visuais temporários (overlay Six or Seven, madeira em chamas, raios 6/7)
+    // Atualiza visuais temporários
     for (let i = this._tempVisuals.length - 1; i >= 0; i -= 1) {
       const item = this._tempVisuals[i];
       item.elapsedMs += deltaMs;
@@ -563,6 +777,7 @@ export class ComboEffectRuntime {
       proj?.destroy?.();
     }
     this.projectiles = [];
+    this.clawSweeps = [];
     this._stopCobraBeam();
     for (const item of this._tempVisuals) {
       item.obj?.destroy?.();

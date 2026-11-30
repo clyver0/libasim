@@ -1,12 +1,14 @@
 import { DamageCalculator } from '../combat/DamageCalculator.js';
 import { COMBAT } from '../constants/combat.js';
+import { TYPOGRAPHY } from '../constants/typography.js';
 
 let playerProjectileSeq = 0;
 
 /**
- * Projétil disparado pelo jogador (botão C = Tiro/Ranged e combo Explosão Anti Passarinho).
- * Suporta impacto simples ou explosão em área (`explosive: true`), reutilizando
- * DamageCalculator sem duplicar regras de dano.
+ * Projétil disparado pelo jogador (botão C = Tiro/Ranged, Explosão Anti Passarinho
+ * e projéteis radiais "6"/"7" do combo Six or Seven).
+ * Suporta vetor (vx, vy) arbitrário, visual de texto (`glyph`), impacto simples ou
+ * explosão em área (`explosive: true`), reutilizando DamageCalculator.
  */
 export class PlayerProjectile {
   constructor(
@@ -18,11 +20,16 @@ export class PlayerProjectile {
       x = 0,
       y = 0,
       direction = 1,
+      vx = null,
+      vy = null,
       speed = COMBAT.PLAYER_PROJECTILE.DEFAULT_SPEED,
       radius = COMBAT.PLAYER_PROJECTILE.DEFAULT_RADIUS,
       maxRange = COMBAT.PLAYER_PROJECTILE.DEFAULT_MAX_RANGE,
       lifetimeMs = COMBAT.PLAYER_PROJECTILE.DEFAULT_LIFETIME_MS,
       color = COMBAT.PLAYER_PROJECTILE.DEFAULT_COLOR,
+      glyph = null,
+      glyphColor = null,
+      ignoreGround = false,
       explosive = false,
       explosionRadius = 125,
       onHit = null,
@@ -47,14 +54,22 @@ export class PlayerProjectile {
     };
     this.x = x;
     this.y = y;
-    this.direction = direction >= 0 ? 1 : -1;
     this.speed = Math.max(60, speed);
-    this.vx = this.direction * this.speed;
-    this.vy = 0;
+    if (typeof vx === 'number' && typeof vy === 'number') {
+      this.vx = vx;
+      this.vy = vy;
+      this.direction = vx < 0 ? -1 : 1;
+    } else {
+      this.direction = direction >= 0 ? 1 : -1;
+      this.vx = this.direction * this.speed;
+      this.vy = 0;
+    }
     this.radius = Math.max(4, radius);
     this.maxRange = Math.max(80, maxRange);
     this.lifetimeMs = Math.max(100, lifetimeMs);
     this.color = color;
+    this.glyph = glyph;
+    this.ignoreGround = Boolean(ignoreGround);
     this.explosive = Boolean(explosive);
     this.explosionRadius = Math.max(24, explosionRadius);
     this.onHit = onHit;
@@ -66,9 +81,25 @@ export class PlayerProjectile {
     this.destroyed = false;
     this.hitCount = 0;
 
-    this.visual = scene?.add?.graphics?.({ x, y }) ?? null;
-    this.visual?.setDepth?.(48);
-    this._redrawVisual();
+    this.visual = null;
+    this.textVisual = null;
+    if (this.glyph && scene?.add?.text) {
+      this.textVisual = scene.add
+        .text(x, y, String(this.glyph), {
+          fontFamily: TYPOGRAPHY.DISPLAY,
+          fontSize: '34px',
+          fontStyle: 'bold',
+          color: glyphColor ?? (this.glyph === '6' ? '#facc15' : '#38bdf8'),
+          stroke: '#020617',
+          strokeThickness: 6,
+        })
+        .setOrigin(0.5)
+        .setDepth(116);
+    } else {
+      this.visual = scene?.add?.graphics?.({ x, y }) ?? null;
+      this.visual?.setDepth?.(48);
+      this._redrawVisual();
+    }
   }
 
   getBounds() {
@@ -92,7 +123,13 @@ export class PlayerProjectile {
   }
 
   _redrawVisual() {
-    if (!this.visual || this.destroyed) return;
+    if (this.destroyed) return;
+    if (this.textVisual) {
+      this.textVisual.setPosition?.(this.x, this.y);
+      this.textVisual.rotation = (this.elapsedMs / 1000) * 6 * this.direction;
+      return;
+    }
+    if (!this.visual) return;
     this.visual.clear();
     const r = this.radius;
     const pulse = 1 + Math.sin(this.elapsedMs * 0.03) * 0.14;
@@ -216,9 +253,13 @@ export class PlayerProjectile {
       }
     }
 
-    // Colisão com o chão
+    // Colisão com o chão (ignorada para projéteis radiais como "6" e "7")
     const ground = layout?.ground;
-    if (ground && this.y + this.radius >= ground.y - ground.height / 2) {
+    if (
+      !this.ignoreGround &&
+      ground &&
+      this.y + this.radius >= ground.y - ground.height / 2
+    ) {
       if (this.explosive) {
         this._triggerExplosion(targets);
       }
@@ -235,5 +276,6 @@ export class PlayerProjectile {
     this.active = false;
     this.destroyed = true;
     this.visual?.destroy?.();
+    this.textVisual?.destroy?.();
   }
 }

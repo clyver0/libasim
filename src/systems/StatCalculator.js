@@ -88,6 +88,8 @@ export class StatCalculator {
     let drinkRarityBonus = 0;
     let drinkMagnetBonus = 0;
     let enemyMoveSpeedMultiplier = 1;
+    let enemyDamageMultiplier = 1;
+    let enemyAvoidChance = 0;
     let specialShopChanceBonus = 0;
 
     for (const mod of modifiers) {
@@ -139,6 +141,12 @@ export class StatCalculator {
       }
       if (gp.enemyMoveSpeedMultiplier !== undefined) {
         enemyMoveSpeedMultiplier *= Number(gp.enemyMoveSpeedMultiplier);
+      }
+      if (gp.enemyDamageMultiplier !== undefined) {
+        enemyDamageMultiplier *= Number(gp.enemyDamageMultiplier);
+      }
+      if (gp.enemyAvoidChance !== undefined) {
+        enemyAvoidChance += Number(gp.enemyAvoidChance);
       }
       if (gp.specialShopChanceBonus !== undefined) {
         specialShopChanceBonus += Number(gp.specialShopChanceBonus);
@@ -235,6 +243,8 @@ export class StatCalculator {
           limits.MAX_ENEMY_SPEED_MULTIPLIER
         )
       ),
+      enemyDamageMultiplier: round3(clamp(enemyDamageMultiplier, 0.5, 2.5)),
+      enemyAvoidChance: round3(clamp(enemyAvoidChance, 0, 0.6)),
       specialShopChanceBonus: round3(
         clamp(specialShopChanceBonus, 0, limits.MAX_SPECIAL_SHOP_CHANCE_BONUS)
       ),

@@ -31,6 +31,7 @@ export class Enemy {
     this.facing = -1;
     this.animTimeMs = Math.random() * 600;
     this.hurtTimerMs = 0;
+    this.trappedTimerMs = 0;
     this.hitShakeTimerMs = 0;
     this.flashTimerMs = 0;
     this.attackTimerMs = 0;
@@ -230,6 +231,24 @@ export class Enemy {
       }
     }
 
+    // Cordas da Prisão do Malbec envolvendo o corpo enquanto preso
+    if (this.isTrapped() && this.visual?.lineStyle) {
+      const halfW = Math.max(12, this.state.bodyWidth * 0.42);
+      const halfH = Math.max(18, this.state.bodyHeight * 0.36);
+      this.visual.lineStyle(3.5, 0x78350f, 0.95);
+      for (let i = -2; i <= 2; i += 1) {
+        const ry = i * (halfH * 0.38);
+        this.visual.lineBetween(-halfW, ry - 3, halfW, ry + 3);
+      }
+      this.visual.lineStyle(2.2, 0xd97706, 0.95);
+      for (let i = -2; i <= 2; i += 1) {
+        const ry = i * (halfH * 0.38);
+        this.visual.lineBetween(-halfW, ry + 2, halfW, ry - 2);
+      }
+      this.visual.fillStyle?.(0x9f1239, 0.95);
+      this.visual.fillCircle?.(0, 0, 5);
+    }
+
     // Telegraph claro acima da cabeça durante WINDUP (reforçado para Super Armor / Tank)
     if (behavior === ENEMY_CONFIG.STATES.WINDUP && this.visual?.fillStyle) {
       const headY = -(this.state.bodyHeight / 2) - 22;
@@ -266,8 +285,25 @@ export class Enemy {
     this.hpBar.fillRect(-barWidth / 2, offsetY, barWidth * ratio, barHeight);
   }
 
+  isTrapped() {
+    return !this.isDead() && this.trappedTimerMs > 0;
+  }
+
+  trap(durationMs = 3000) {
+    if (this.isDead() || !(durationMs > 0)) return false;
+    this.trappedTimerMs = Math.max(this.trappedTimerMs, durationMs);
+    this.currentHitboxBounds = null;
+    this.attackTimerMs = 0;
+    this.body?.setVelocityX?.(0);
+    if (this.state.behaviorState !== ENEMY_CONFIG.STATES.DEAD) {
+      this.state.setBehaviorState(ENEMY_CONFIG.STATES.IDLE);
+    }
+    this._redrawVisual();
+    return true;
+  }
+
   moveHorizontal(moveDir) {
-    if (this.isDead()) return;
+    if (this.isDead() || this.isTrapped()) return;
     const velocityX =
       moveDir * this.state.moveSpeed * this.moveSpeedMultiplier;
     this.body.setVelocityX(velocityX);
@@ -284,7 +320,7 @@ export class Enemy {
   }
 
   jump() {
-    if (this.isDead() || !this.isGrounded()) {
+    if (this.isDead() || this.isTrapped() || !this.isGrounded()) {
       return false;
     }
     this.body.setVelocityY(this.state.jumpVelocity);
@@ -292,7 +328,7 @@ export class Enemy {
   }
 
   startAttack(facing) {
-    if (this.isDead()) return false;
+    if (this.isDead() || this.isTrapped()) return false;
     this.facing = facing ?? this.facing;
     this.state.setBehaviorState(ENEMY_CONFIG.STATES.WINDUP);
     this.attackTimerMs = this.state.attack.windupMs;
@@ -551,6 +587,14 @@ export class Enemy {
 
     if (this.attackCooldownMs > 0) {
       this.attackCooldownMs = Math.max(0, this.attackCooldownMs - deltaMs);
+    }
+
+    if (this.trappedTimerMs > 0) {
+      this.trappedTimerMs = Math.max(0, this.trappedTimerMs - deltaMs);
+      this.currentHitboxBounds = null;
+      this.body?.setVelocityX?.(0);
+      this._redrawVisual();
+      return;
     }
 
     const behavior = this.state.behaviorState;

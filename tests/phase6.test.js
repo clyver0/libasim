@@ -289,7 +289,7 @@ describe('Fase 6 — Sistema de Upgrades (30 Upgrades e Regras)', () => {
       attackerStats: { strength: 10 },
       targetStats: state.getCombatStats(),
     });
-    system.acquireUpgrade('marmita_ketchup_roubado', state);
+    system.acquireUpgrade('marmita_ketchup', state);
     expect(state.effectiveStats.maxHp).toBeGreaterThan(100);
     expect(state.gameplayModifiers.damageReduction).toBeGreaterThan(0);
     expect(state.gameplayModifiers.enemyMoveSpeedMultiplier).toBeGreaterThan(0.9);

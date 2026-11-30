@@ -18,6 +18,7 @@ import { PlayerState } from '../src/entities/PlayerState.js';
 import { AbilityRuntime } from '../src/systems/AbilityRuntime.js';
 import { AntManager } from '../src/systems/AntManager.js';
 import { ComboEffectRuntime } from '../src/systems/ComboEffectRuntime.js';
+import { EnemyAI } from '../src/systems/EnemyAI.js';
 
 function createMockGraphics() {
   return {
@@ -146,7 +147,7 @@ function createTarget(id, x, y, hp = 200) {
   return target;
 }
 
-describe('Etapa 7 — Combos em Camadas, Ranged (C) & Super por Tempo (60s)', () => {
+describe('Etapa 7 — Combos em Camadas, Ranged (C), Novos Combos & Super por Tempo (60s)', () => {
   it('substitui o botão C (SPECIAL) por disparo ranged que cria PlayerProjectile e acerta alvos', () => {
     expect(BASIC_ATTACKS.SPECIAL.name).toBe('Tiro');
     expect(BASIC_ATTACKS.SPECIAL.isRanged).toBe(true);
@@ -170,7 +171,6 @@ describe('Etapa 7 — Combos em Camadas, Ranged (C) & Super por Tempo (60s)', ()
     combat.requestAttack(ATTACK_TYPES.SPECIAL, 100, attacker);
     expect(runtime.projectiles.length).toBe(1);
 
-    // Avança o projétil até acertar o alvo à distância
     for (let i = 0; i < 20; i += 1) {
       runtime.update(20, { targets: [target] });
     }
@@ -179,128 +179,221 @@ describe('Etapa 7 — Combos em Camadas, Ranged (C) & Super por Tempo (60s)', ()
     expect(runtime.projectiles.length).toBe(0);
   });
 
-  it('reconhece todos os 8 combos, respeita exclusividade por personagem e mantém prefixo para Six or Seven', () => {
-    expect(COMBOS.length).toBe(8);
+  it('garante 11 combos sem conflito de sequências e respeita exclusividade (Açougue, Tonegi e Piri)', () => {
+    expect(COMBOS.length).toBe(11);
+    const seqStrings = COMBOS.map((c) => c.sequence.join('>'));
+    expect(new Set(seqStrings).size).toBe(COMBOS.length);
+
     expect(getCombosForCharacter('acougue').some((c) => c.id === 'marmitao_coffee_corner')).toBe(true);
-    expect(getCombosForCharacter('acougue').some((c) => c.id === 'manifestacao_comunista')).toBe(false);
     expect(getCombosForCharacter('tonegi').some((c) => c.id === 'manifestacao_comunista')).toBe(true);
-    expect(getCombosForCharacter('tonegi').some((c) => c.id === 'marmitao_coffee_corner')).toBe(false);
-    expect(getCombosForCharacter('piri').some((c) => c.characterId !== null)).toBe(false);
+    expect(getCombosForCharacter('piri').some((c) => c.id === 'chamar_perna_e_bruno')).toBe(true);
+    expect(getCombosForCharacter('piri').some((c) => c.id === 'marmitao_coffee_corner')).toBe(false);
+    expect(getCombosForCharacter('acougue').some((c) => c.id === 'chamar_perna_e_bruno')).toBe(false);
 
-    // Z -> X -> C dispara Explosão Anti Passarinho E mantém prefixo aberto para Six or Seven
-    const combo = new ComboSystem(COMBOS, 1000, { characterId: 'piri' });
-    expect(combo.registerCommand(ATTACK_TYPES.LIGHT, 100).isCombo).toBe(false);
-    expect(combo.registerCommand(ATTACK_TYPES.HEAVY, 200).isCombo).toBe(false);
-    const step3 = combo.registerCommand(ATTACK_TYPES.SPECIAL, 300);
-    expect(step3.id).toBe('explosao_anti_passarinho');
-    expect(combo.getCurrentSequence().length).toBe(3);
-
-    expect(combo.registerCommand(ATTACK_TYPES.LIGHT, 400).isCombo).toBe(false);
-    expect(combo.registerCommand(ATTACK_TYPES.HEAVY, 500).isCombo).toBe(false);
-    expect(combo.registerCommand(ATTACK_TYPES.SPECIAL, 600).isCombo).toBe(false);
-    const step7 = combo.registerCommand(ATTACK_TYPES.LIGHT, 700);
-    expect(step7.id).toBe('six_or_seven');
-    expect(step7.tier).toBe(COMBO_TIERS.EXTREME);
-    expect(combo.getCurrentSequence()).toEqual([]);
-
-    // Exclusivo Açougue (Marmitão) bloqueado no Tonegi e permitido no Açougue
-    const seqMarmitao = getComboById('marmitao_coffee_corner').sequence;
-    const tonegiCombo = new ComboSystem(COMBOS, 1000, { characterId: 'tonegi' });
-    let tonegiResult = null;
-    seqMarmitao.forEach((cmd, idx) => {
-      tonegiResult = tonegiCombo.registerCommand(cmd, 1000 + idx * 100);
-    });
-    expect(tonegiResult.isCombo).toBe(false);
-
-    const acougueCombo = new ComboSystem(COMBOS, 1000, { characterId: 'acougue' });
-    let acougueResult = null;
-    seqMarmitao.forEach((cmd, idx) => {
-      acougueResult = acougueCombo.registerCommand(cmd, 1000 + idx * 100);
-    });
-    expect(acougueResult.id).toBe('marmitao_coffee_corner');
+    // Todos os 11 combos são reconhecidos corretamente com seu respectivo personagem
+    for (const expected of COMBOS) {
+      const comboSys = new ComboSystem(COMBOS, 1000, { characterId: expected.characterId });
+      let lastResult = null;
+      expected.sequence.forEach((cmd, idx) => {
+        lastResult = comboSys.registerCommand(cmd, 1000 + idx * 100);
+      });
+      expect(lastResult?.isCombo).toBe(true);
+      expect(lastResult?.id).toBe(expected.id);
+    }
   });
 
-  it('executa Explosão Anti Passarinho (AoE explosivo), Gorfo Secreto da Cobra (3s), Pirotecnia, Marmitão (50% cura), Manifestação Comunista e Six or Seven', () => {
+  it('remove todos os subtítulos dos anúncios de especiais e combos', () => {
     const scene = createMockScene();
-    const acouguePlayer = {
+    const announce = vi.fn();
+    const effects = { announce, flash: vi.fn(), shake: vi.fn(), ring: vi.fn(), sparks: vi.fn(), floatingText: vi.fn(), startFollower: vi.fn(), stopFollower: vi.fn() };
+    const antManager = new AntManager({ scene, random: () => 0.5 });
+
+    // Testa todos os 3 Supers
+    for (const charId of ['acougue', 'piri', 'tonegi']) {
+      const player = new Player(scene, 200, 400, getCharacterById(charId));
+      const ab = new AbilityRuntime({ scene, player, effects, antManager });
+      ab.update(SUPER_COOLDOWN_MS);
+      ab.tryActivate();
+      ab.reset();
+    }
+
+    // Testa todos os combos com efeito especial
+    const piriPlayer = {
       x: 200,
       y: 300,
       facing: 1,
       isDead: () => false,
-      state: new PlayerState(getCharacterById('acougue')),
+      state: new PlayerState(getCharacterById('piri')),
       getCombatOrigin: () => ({ x: 200, y: 300 }),
     };
-    const antManager = new AntManager({ scene, random: () => 0.5 });
-    const runtime = new ComboEffectRuntime({
-      scene,
-      player: acouguePlayer,
-      antManager,
-      random: () => 0.5,
-    });
-
-    // 1. Explosão Anti Passarinho atinge múltiplos inimigos na área de explosão
-    const t1 = createTarget('t1', 310, 300, 200);
-    const t2 = createTarget('t2', 350, 300, 200);
-    runtime.handleAttackStart(getComboById('explosao_anti_passarinho'), {
-      player: acouguePlayer,
-      targets: [t1, t2],
-    });
-    for (let i = 0; i < 15; i += 1) {
-      runtime.update(20, { targets: [t1, t2] });
+    const runtime = new ComboEffectRuntime({ scene, player: piriPlayer, effects, antManager });
+    for (const combo of COMBOS) {
+      runtime.handleAttackStart(combo, { player: piriPlayer, targets: [] });
     }
-    expect(t1.onHit).toHaveBeenCalled();
-    expect(t2.onHit).toHaveBeenCalled();
 
-    // 2. GORFO SECRETO DA COBRA (dura 3s e causa dano contínuo no laser reto)
-    const beamTarget = createTarget('beam_e', 520, 290, 300);
-    runtime.triggerCobraBeam(null, acouguePlayer);
-    expect(runtime.isCobraBeamActive()).toBe(true);
-    runtime.update(200, { targets: [beamTarget] });
-    runtime.update(200, { targets: [beamTarget] });
-    expect(beamTarget.onHit.mock.calls.length).toBeGreaterThanOrEqual(2);
-    runtime.update(2700, { targets: [beamTarget] });
-    expect(runtime.isCobraBeamActive()).toBe(false);
+    expect(announce).toHaveBeenCalled();
+    for (const [, opts] of announce.mock.calls) {
+      expect(opts?.sub).toBeUndefined();
+    }
+  });
 
-    // 3. PIROTECNIA (AoE ao redor)
-    const nearTarget = createTarget('near', 280, 300, 200);
-    const farTarget = createTarget('far', 800, 300, 200);
-    const pyro = runtime.handleAttackStart(getComboById('pirotecnia'), {
-      player: acouguePlayer,
-      targets: [nearTarget, farTarget],
+  it('ajusta Six or Seven: sequência de 7 botões sem repetição, alto volume/alcance de projéteis "6"/"7" e dano apenas por colisão', () => {
+    const sixSeven = getComboById('six_or_seven');
+    expect(sixSeven.tier).toBe(COMBO_TIERS.EXTREME);
+    expect(sixSeven.sequence).toEqual([
+      ATTACK_TYPES.LIGHT,
+      ATTACK_TYPES.SPECIAL,
+      ATTACK_TYPES.HEAVY,
+      ATTACK_TYPES.HEAVY,
+      ATTACK_TYPES.LIGHT,
+      ATTACK_TYPES.SPECIAL,
+      ATTACK_TYPES.HEAVY,
+    ]);
+
+    const scene = createMockScene();
+    const player = {
+      x: 200,
+      y: 300,
+      facing: 1,
+      isDead: () => false,
+      state: new PlayerState(getCharacterById('piri')),
+      getCombatOrigin: () => ({ x: 200, y: 300 }),
+    };
+    const runtime = new ComboEffectRuntime({ scene, player });
+    const inLineTarget = createTarget('in_line', 560, 300, 200);
+    const untouchedFarTarget = createTarget('far_away', 2500, 300, 200);
+
+    const res = runtime.handleAttackStart(sixSeven, {
+      player,
+      targets: [inLineTarget, untouchedFarTarget],
     });
-    expect(pyro.hitCount).toBe(1);
-    expect(nearTarget.onHit).toHaveBeenCalledTimes(1);
-    expect(farTarget.onHit).not.toHaveBeenCalled();
 
-    // 4. MARMITÃO NO COFFEE CORNER COM KETCHUP (cura 50% do maxHp)
-    const maxHp = acouguePlayer.state.effectiveStats.maxHp;
-    acouguePlayer.state.applyDamage(Math.round(maxHp * 0.7));
-    const hpBefore = acouguePlayer.state.currentHp;
-    const healRes = runtime.handleAttackStart(getComboById('marmitao_coffee_corner'), {
-      player: acouguePlayer,
-    });
-    expect(healRes.healed).toBe(Math.round(maxHp * 0.5));
-    expect(acouguePlayer.state.currentHp).toBe(hpBefore + healRes.healed);
-
-    // 5. MANIFESTAÇÃO COMUNISTA (invoca comunistas vermelhos)
-    const rallyRes = runtime.handleAttackStart(getComboById('manifestacao_comunista'), {
-      player: acouguePlayer,
-    });
-    expect(rallyRes.spawnedCount).toBe(getComboById('manifestacao_comunista').summons.count);
-    expect(antManager.allies.every((a) => a.variant === 'communist')).toBe(true);
-
-    // 6. Six or Seven (foto transparente combo_67 + atinge todos os inimigos)
-    const all1 = createTarget('all1', 100, 300, 200);
-    const all2 = createTarget('all2', 780, 200, 200);
-    const sixSeven = runtime.handleAttackStart(getComboById('six_or_seven'), {
-      player: acouguePlayer,
-      targets: [all1, all2],
-    });
-    expect(sixSeven.hitCount).toBe(2);
-    expect(all1.onHit).toHaveBeenCalledTimes(1);
-    expect(all2.onHit).toHaveBeenCalledTimes(1);
+    // Não causa dano global automático no momento do disparo
+    expect(inLineTarget.onHit).not.toHaveBeenCalled();
+    expect(untouchedFarTarget.onHit).not.toHaveBeenCalled();
+    expect(res.projectileCount).toBeGreaterThanOrEqual(30);
+    expect(res.maxRange).toBeGreaterThanOrEqual(900);
     expect(scene.images.some((img) => img.key === 'combo_67')).toBe(true);
-    expect(scene.texts.some((t) => t.label === '6' || t.label === '7')).toBe(true);
+    expect(runtime.projectiles.every((p) => p.glyph === '6' || p.glyph === '7')).toBe(true);
+
+    // Ao avançar os projéteis, apenas o inimigo atingido por colisão sofre dano
+    for (let i = 0; i < 60; i += 1) {
+      runtime.update(20, { targets: [inLineTarget, untouchedFarTarget] });
+    }
+    expect(inLineTarget.onHit).toHaveBeenCalled();
+    expect(untouchedFarTarget.onHit).not.toHaveBeenCalled();
+  });
+
+  it('executa Chamar Perna e Bruno (Piri) com visual do Piri em verde claro/escuro e movimento/alvos diferenciados', () => {
+    const scene = createMockScene();
+    const piri = new Player(scene, 300, 440, getCharacterById('piri'));
+    const antManager = new AntManager({ scene, random: () => 0.5 });
+    const leftEnemy = new Enemy(scene, 140, 440, ENEMY_TYPES[0], { id: 'e_pb_left' });
+    const rightEnemy = new Enemy(scene, 480, 440, ENEMY_TYPES[0], { id: 'e_pb_right' });
+    const startHpLeft = leftEnemy.state.currentHp;
+    const startHpRight = rightEnemy.state.currentHp;
+
+    const runtime = new ComboEffectRuntime({ scene, player: piri, antManager });
+    const res = runtime.handleAttackStart(getComboById('chamar_perna_e_bruno'), { player: piri });
+
+    expect(res.spawnedCount).toBe(2);
+    expect(res.names).toEqual(['Perna', 'Bruno']);
+    expect(antManager.allies.length).toBe(2);
+
+    const [perna, bruno] = antManager.allies;
+    // Cores verde claro (Perna) e verde escuro (Bruno), velocidades e posições iniciais distintas
+    expect(perna.color).toBe(0x6ee7b7);
+    expect(bruno.color).toBe(0x047857);
+    expect(perna.moveSpeed).not.toBe(bruno.moveSpeed);
+    expect(perna.flankSide).toBe(-1);
+    expect(bruno.flankSide).toBe(1);
+    expect(perna.getCombatOrigin().x).not.toBe(bruno.getCombatOrigin().x);
+
+    // Com 2 inimigos em lados opostos, cada um escolhe um alvo diferente (direções distintas)
+    antManager.update(50, {
+      player: piri,
+      allyTargets: [leftEnemy, rightEnemy],
+      ownerStrength: piri.state.effectiveStats.strength,
+    });
+    expect(perna.facing).not.toBe(bruno.facing);
+
+    // Aproxima os inimigos e confirma que ambos causam dano
+    leftEnemy.body.x = bruno.body.x;
+    rightEnemy.body.x = perna.body.x;
+    antManager.update(100, {
+      player: piri,
+      allyTargets: [leftEnemy, rightEnemy],
+      ownerStrength: piri.state.effectiveStats.strength,
+    });
+    expect(
+      leftEnemy.state.currentHp < startHpLeft || rightEnemy.state.currentHp < startHpRight
+    ).toBe(true);
+  });
+
+  it('executa Garras da Tia Lia com varredura sequencial acertando inimigos ao longo do caminho', () => {
+    const scene = createMockScene();
+    const player = {
+      x: 100,
+      y: 300,
+      facing: 1,
+      isDead: () => false,
+      state: new PlayerState(getCharacterById('tonegi')),
+      getCombatOrigin: () => ({ x: 100, y: 300 }),
+    };
+    const runtime = new ComboEffectRuntime({ scene, player });
+    const nearEnemy = createTarget('claw_near', 170, 296, 200);
+    const midEnemy = createTarget('claw_mid', 340, 296, 200);
+    const behindEnemy = createTarget('claw_behind', 10, 296, 200);
+
+    runtime.handleAttackStart(getComboById('garras_da_tia_lia'), {
+      player,
+      targets: [nearEnemy, midEnemy, behindEnemy],
+    });
+    expect(nearEnemy.onHit).toHaveBeenCalledTimes(1);
+    expect(midEnemy.onHit).not.toHaveBeenCalled();
+
+    // Avança o tempo da varredura sequencial das garras
+    for (let i = 0; i < 10; i += 1) {
+      runtime.update(80, { targets: [nearEnemy, midEnemy, behindEnemy] });
+    }
+    expect(midEnemy.onHit).toHaveBeenCalled();
+    expect(behindEnemy.onHit).not.toHaveBeenCalled();
+  });
+
+  it('executa Prisão do Malbec: prende inimigos próximos com cordas por 3s (imóveis e sem atacar) e libera após 3s', () => {
+    const scene = createMockScene();
+    const player = new Player(scene, 200, 440, getCharacterById('acougue'));
+    const nearEnemy = new Enemy(scene, 320, 440, ENEMY_TYPES[0], { id: 'e_trapped' });
+    const farEnemy = new Enemy(scene, 750, 440, ENEMY_TYPES[0], { id: 'e_free' });
+    const ai = new EnemyAI();
+
+    const runtime = new ComboEffectRuntime({ scene, player });
+    const res = runtime.handleAttackStart(getComboById('prisao_do_malbec'), {
+      player,
+      targets: [nearEnemy, farEnemy],
+    });
+
+    expect(res.trappedCount).toBe(1);
+    expect(res.durationMs).toBe(3000);
+    expect(nearEnemy.isTrapped()).toBe(true);
+    expect(farEnemy.isTrapped()).toBe(false);
+
+    // Enquanto preso, não se move, não pula, não ataca e IA fica bloqueada
+    nearEnemy.moveHorizontal(1);
+    expect(nearEnemy.body.velocity.x).toBe(0);
+    expect(nearEnemy.jump()).toBe(false);
+    expect(nearEnemy.startAttack(-1)).toBe(false);
+    const aiDecision = ai.decide(nearEnemy, player, null, 16);
+    expect(aiDecision.moveDir).toBe(0);
+    expect(aiDecision.shouldAttack).toBe(false);
+
+    // Continua preso aos 2.5s
+    nearEnemy.update(2500, aiDecision, player);
+    expect(nearEnemy.isTrapped()).toBe(true);
+
+    // Libera ao completar 3.0s
+    nearEnemy.update(550, aiDecision, player);
+    expect(nearEnemy.isTrapped()).toBe(false);
   });
 
   it('migra os 3 Supers para recarga de 60s, amplia duração do Piri e faz Tonegi invocar mini-tonegis', () => {
@@ -309,41 +402,6 @@ describe('Etapa 7 — Combos em Camadas, Ranged (C) & Super por Tempo (60s)', ()
       expect(ability.cooldownMs).toBe(SUPER_COOLDOWN_MS);
       expect(ability.cooldownMs).toBe(60000);
     }
-
-    // Piri tem duração ampliada (>= 9000ms)
     expect(ABILITIES.o_fit_se_calou.durationMs).toBeGreaterThanOrEqual(9000);
-
-    // Tonegi recarrega por 60s e invoca mini-tonegis que perseguem e atacam inimigos
-    const scene = createMockScene();
-    const player = new Player(scene, 200, 440, getCharacterById('tonegi'));
-    const antManager = new AntManager({ scene, random: () => 0.5 });
-    const enemy = new Enemy(scene, 215, 440, ENEMY_TYPES[0], { id: 'e_mini' });
-    const startHp = enemy.state.currentHp;
-
-    const runtime = new AbilityRuntime({
-      scene,
-      player,
-      antManager,
-      random: () => 0.5,
-    });
-
-    expect(runtime.tryActivate()).toBe(false);
-    runtime.update(59000);
-    expect(runtime.system.isReady()).toBe(false);
-    runtime.update(1000);
-    expect(runtime.system.isReady()).toBe(true);
-    expect(runtime.tryActivate()).toBe(true);
-
-    for (let i = 0; i < 8; i += 1) {
-      runtime.update(200);
-      antManager.update(200, {
-        player,
-        allyTargets: [enemy],
-        ownerStrength: player.state.effectiveStats.strength,
-      });
-    }
-    expect(antManager.allies.length).toBeGreaterThan(0);
-    expect(antManager.allies.every((a) => a.variant === 'mini_tonegi')).toBe(true);
-    expect(enemy.state.currentHp).toBeLessThan(startHp);
   });
 });

@@ -293,7 +293,7 @@ export class EnemyAI {
       facing: enemy.facing ?? 1,
     };
 
-    if (!enemy || !player || enemy.isDead() || player.isDead?.()) {
+    if (!enemy || !player || enemy.isDead() || enemy.isTrapped?.() || player.isDead?.()) {
       return result;
     }
 
@@ -371,6 +371,15 @@ export class EnemyAI {
       if (behavior === ENEMY_CONFIG.STATES.CHASING && enemy.isGrounded()) {
         state.setBehaviorState(ENEMY_CONFIG.STATES.FLANKING);
       }
+    }
+
+    // ---- Inimigo intimidado evita se aproximar do jogador ----
+    if (enemy.avoidsPlayer && absDx < 220) {
+      memory.role = 'retreating';
+      result.role = 'retreating';
+      result.moveDir = -facingToPlayer;
+      result.facing = facingToPlayer;
+      return result;
     }
 
     // ---- Perfil RANGED: mantém distância preferencial, recua se o player colar e dispara ----
