@@ -6,6 +6,12 @@
 export const MODAL_BACKDROP_COLOR = 0x020617;
 export const MODAL_BACKDROP_ALPHA = 0.25;
 
+export const HUD_PANEL_FILL_COLOR = 0x000000;
+export const HUD_PANEL_FILL_ALPHA = 0.25;
+export const UI_CORNER_RADIUS = 12;
+export const UI_GLASS_BORDER_COLOR = 0xffffff;
+export const UI_GLASS_BORDER_ALPHA = 0.18;
+
 export const ATTRIBUTE_STYLE = Object.freeze({
   hp: Object.freeze({
     key: 'hp',
@@ -29,7 +35,7 @@ export const ATTRIBUTE_STYLE = Object.freeze({
     fullLabel: 'Resist. Bebidas',
     colorHex: '#38bdf8',
     color: 0x38bdf8,
-    icon: 'Shield',
+    icon: 'Beer',
   }),
   moveSpeed: Object.freeze({
     key: 'moveSpeed',

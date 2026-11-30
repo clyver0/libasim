@@ -2,6 +2,7 @@ import {
   AlertTriangle,
   Anchor,
   ArrowUp,
+  Beer,
   Bug,
   CarFront,
   Clover,
@@ -30,6 +31,7 @@ const ICON_MAP = Object.freeze({
   AlertTriangle,
   Anchor,
   ArrowUp,
+  Beer,
   Bug,
   CarFront,
   Clover,
@@ -150,6 +152,27 @@ function drawLucideNode(ctx, tag, attrs = {}) {
 
 export function getLucideIconNodes(iconName) {
   return ICON_MAP[iconName] ?? ICON_MAP.Sparkles;
+}
+
+/**
+ * Gera string SVG inline de um ícone Lucide para uso em elementos DOM (ex.: HUD com backdrop-filter).
+ */
+export function createIconSvgString(
+  iconName,
+  { color = '#f8fafc', size = 16, strokeWidth = 2.2 } = {}
+) {
+  const safeName = ICON_MAP[iconName] ? iconName : 'Sparkles';
+  const nodes = getLucideIconNodes(safeName);
+  const inner = nodes
+    .map(([tag, attrs = {}]) => {
+      const attrStr = Object.entries(attrs)
+        .filter(([k]) => k !== 'key')
+        .map(([k, v]) => `${k}="${String(v).replace(/"/g, '&quot;')}"`)
+        .join(' ');
+      return `<${tag} ${attrStr}/>`;
+    })
+    .join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round" style="display:block;flex-shrink:0;">${inner}</svg>`;
 }
 
 export function ensureIconTexture(

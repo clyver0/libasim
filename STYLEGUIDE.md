@@ -11,9 +11,11 @@ Guia oficial de identidade visual, ícones, cores de atributos e padrões de int
 
 ---
 
-## 2. Opacidade de Modais
+## 2. Opacidade e Cantos Arredondados
 
 - **Backdrop padrão de todas as modais**: `25%` de opacidade (`MODAL_BACKDROP_ALPHA = 0.25` em `src/constants/styleguide.js`), sobre `0x020617`, para manter o contexto visual do jogo visível sem atrapalhar.
+- **Containers HUD**: fundo preto a `25%` de opacidade (`HUD_PANEL_FILL_COLOR = 0x000000`, `HUD_PANEL_FILL_ALPHA = 0.25`, equivalente a `bg-black/25`) com acabamento glassmorphism limpo via `UiSurface.js`.
+- **Corner-radius uniforme**: todos os componentes de UI e HUD usam `UI_CORNER_RADIUS = 12` (cantos arredondados padronizados).
 - Aplica-se a:
   - Loja (**Chiquinho Promos** e **Coquinho Extra** — `ShopUI.js`)
   - Menu de Pausa (`MainScene.js`)
@@ -30,7 +32,7 @@ Cada atributo possui **cor fixa** e **ícone Lucide dedicado** definidos em `ATT
 | --- | --- | --- | --- |
 | HP / Vida | `hp` | `#22c55e` (Verde) | `Heart` |
 | Força | `strength` | `#ef4444` (Vermelho) | `Sword` |
-| Resistência a Bebidas | `drinkResistance` | `#38bdf8` (Ciano) | `Shield` |
+| Resistência a Bebidas | `drinkResistance` | `#38bdf8` (Ciano) | `Beer` |
 | Velocidade | `moveSpeed` | `#facc15` (Amarelo) | `Footprints` |
 | Dano / Combos | `damage` | `#f97316` (Laranja) | `Swords` |
 | Defesa | `defense` | `#60a5fa` (Azul) | `ShieldCheck` |
