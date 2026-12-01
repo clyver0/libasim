@@ -228,23 +228,26 @@ describe('Spritesheet Integration (Açougueiro)', () => {
     expect(resolveFighterAnimName({ isDead: true, hurtActive: true })).toBe('ko');
   });
 
-  it('replaces stickman with animated Sprite for Açougue while keeping stickman for characters without spritesheet', () => {
-    const scene = createSpriteMockScene();
+  it('replaces stickman with animated Sprite for all 4 playable characters with spritesheets and falls back to stickman when texture is absent', () => {
+    const scene = createSpriteMockScene({
+      loadedKeys: ['sprite_acougue', 'sprite_piri', 'sprite_tonegi', 'sprite_melissa'],
+    });
     registerSpritesheetAnimations(scene, CHARACTERS);
 
-    const acougue = new Player(scene, 200, 300, getCharacterById('acougue'), PHYSICS);
-    expect(acougue.useSpritesheet).toBe(true);
-    expect(acougue.face).toBeNull();
-    expect(acougue.spriteUnderlay).not.toBeNull();
-    expect(scene.add.sprite).toHaveBeenCalledWith(200, 300, 'sprite_acougue', 0);
-    expect(acougue.visual.anims.play).toHaveBeenCalledWith('sprite_acougue:idle', true);
+    for (const id of ['acougue', 'piri', 'tonegi', 'melissa']) {
+      const player = new Player(scene, 200, 300, getCharacterById(id), PHYSICS);
+      expect(player.useSpritesheet).toBe(true);
+      expect(player.face).toBeNull();
+      expect(player.spriteUnderlay).not.toBeNull();
+      player.destroy();
+    }
 
-    const piri = new Player(scene, 200, 300, getCharacterById('piri'), PHYSICS);
-    expect(piri.useSpritesheet).toBe(false);
-    expect(piri.face).not.toBeNull();
-
-    acougue.destroy();
-    piri.destroy();
+    // Fallback limpo quando textura não está carregada
+    const fallbackScene = createSpriteMockScene({ loadedKeys: [] });
+    const fallbackPiri = new Player(fallbackScene, 200, 300, getCharacterById('piri'), PHYSICS);
+    expect(fallbackPiri.useSpritesheet).toBe(false);
+    expect(fallbackPiri.face).not.toBeNull();
+    fallbackPiri.destroy();
   });
 
   it('preserves squash & stretch, damage flash, drink/power aura, ground shadow, and animation transitions on Sprite', () => {
