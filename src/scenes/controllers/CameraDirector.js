@@ -1,0 +1,339 @@
+import { SOUND_KEYS } from '../../audio/SoundBank.js';
+import { BRENO_CONFIG } from '../../constants/boss.js';
+import { CINEMATIC_CONFIG } from '../../constants/expansion.js';
+import { HORIZONTAL_TRACK_CONFIG } from '../../constants/platforms.js';
+import { syncUiCameraObjects } from '../../ui/UiCameraLayer.js';
+
+export function resolveHitstopDuration(hitInfo, config = CINEMATIC_CONFIG) {
+  const table =
+    config?.HITSTOP_BY_CATEGORY ?? CINEMATIC_CONFIG.HITSTOP_BY_CATEGORY;
+  if (!table) return 0;
+  if (hitInfo?.attack?.isCombo) {
+    return table.COMBO ?? 75;
+  }
+  const type = hitInfo?.attack?.type;
+  if (type && table[type] != null) {
+    return table[type];
+  }
+  return table.LIGHT ?? 20;
+}
+
+export function computeDynamicLookahead(
+  currentLookahead,
+  facing = 1,
+  velocityX = 0,
+  deltaMs = 16.67,
+  config = HORIZONTAL_TRACK_CONFIG
+) {
+  const base = config?.CAMERA_LOOKAHEAD_X ?? 140;
+  const velFactor = config?.CAMERA_LOOKAHEAD_VEL_FACTOR ?? 0.22;
+  const maxX = config?.CAMERA_LOOKAHEAD_MAX_X ?? 200;
+  const smoothing = config?.CAMERA_LOOKAHEAD_SMOOTHING ?? 0.1;
+
+  const dir = facing < 0 ? -1 : 1;
+  const rawTarget = dir * base + (velocityX ?? 0) * velFactor;
+  const target = Math.max(-maxX, Math.min(maxX, rawTarget));
+  const lerp =
+    1 - Math.pow(1 - smoothing, Math.min(3, Math.max(0, deltaMs) / 16.67));
+  return currentLookahead + (target - currentLookahead) * lerp;
+}
+
+export function resolveComboImpactStep(hitInfo, sequenceLength = 0) {
+  if (hitInfo?.attack?.isCombo) return 3;
+  if (sequenceLength >= 2) return 2;
+  return 1;
+}
+
+export function resolveComboImpactProfile(
+  step,
+  config = CINEMATIC_CONFIG.COMBO_IMPACT,
+  hitInfo = null
+) {
+  const cfg = config ?? CINEMATIC_CONFIG.COMBO_IMPACT;
+  const clampedStep = Math.max(1, Math.min(3, Math.floor(step || 1)));
+  const attackType = hitInfo?.attack?.type;
+  let soundKey = SOUND_KEYS.ATTACK_LIGHT;
+  if (clampedStep >= 3) {
+    soundKey = SOUND_KEYS.COMBO_HIT;
+  } else if (
+    clampedStep === 2 ||
+    attackType === 'HEAVY' ||
+    attackType === 'SPECIAL'
+  ) {
+    soundKey = SOUND_KEYS.ATTACK_HEAVY;
+  }
+
+  return {
+    step: clampedStep,
+    zoom: cfg.ZOOM_BY_STEP?.[clampedStep] ?? 1.1,
+    rotationRad: cfg.ROTATION_RAD_BY_STEP?.[clampedStep] ?? 0.012,
+    shakeDurationMs: cfg.SHAKE_DURATION_BY_STEP?.[clampedStep] ?? 75,
+    shakeIntensity: cfg.SHAKE_INTENSITY_BY_STEP?.[clampedStep] ?? 0.0025,
+    holdMs: cfg.HOLD_MS_BY_STEP?.[clampedStep] ?? 240,
+    soundKey,
+  };
+}
+
+export function stepCameraImpactState(
+  state,
+  deltaMs = 16.67,
+  config = CINEMATIC_CONFIG.COMBO_IMPACT
+) {
+  const cfg = config ?? CINEMATIC_CONFIG.COMBO_IMPACT;
+  const defaultZoom = cfg.DEFAULT_ZOOM ?? 1.0;
+  const next = {
+    currentZoom: state?.currentZoom ?? defaultZoom,
+    targetZoom: state?.targetZoom ?? defaultZoom,
+    currentRotation: state?.currentRotation ?? 0,
+    targetRotation: state?.targetRotation ?? 0,
+    holdTimerMs: Math.max(0, (state?.holdTimerMs ?? 0) - Math.max(0, deltaMs)),
+    lastStep: state?.lastStep ?? 0,
+  };
+
+  if (next.holdTimerMs <= 0) {
+    next.targetZoom = defaultZoom;
+    next.targetRotation = 0;
+    next.lastStep = 0;
+  }
+
+  const frames = Math.min(3, Math.max(0, deltaMs) / 16.67);
+  const zoomRate =
+    next.targetZoom > next.currentZoom
+      ? cfg.ZOOM_IN_LERP ?? 0.28
+      : cfg.ZOOM_OUT_LERP ?? 0.1;
+  const zoomLerp = 1 - Math.pow(1 - zoomRate, frames);
+  const rotLerp = 1 - Math.pow(1 - (cfg.ROTATION_LERP ?? 0.14), frames);
+
+  next.currentZoom += (next.targetZoom - next.currentZoom) * zoomLerp;
+  next.currentRotation += (next.targetRotation - next.currentRotation) * rotLerp;
+
+  if (
+    next.holdTimerMs <= 0 &&
+    Math.abs(next.currentZoom - defaultZoom) < 0.001
+  ) {
+    next.currentZoom = defaultZoom;
+  }
+  if (next.holdTimerMs <= 0 && Math.abs(next.currentRotation) < 0.0005) {
+    next.currentRotation = 0;
+  }
+
+  return next;
+}
+
+/**
+ * Executa 1 passo de hitstop (enfileirando inputs sem perder comandos) e retorna
+ * `true` se o frame atual ainda estiver pausado em hitstop.
+ */
+export function stepSceneHitstop(scene, delta) {
+  if (!(scene.hitstopTimerMs > 0)) return false;
+
+  if (scene.inputController && !scene.shopSystem?.isOpen()) {
+    const moveDuringHitstop = scene.inputController.readMovementIntent();
+    const combatDuringHitstop = scene.inputController.readCombatIntent();
+    if (moveDuringHitstop?.jumpJustPressed || moveDuringHitstop?.jump) {
+      scene._hitstopBufferedIntent.jump = true;
+    }
+    if (moveDuringHitstop?.dash) {
+      scene._hitstopBufferedIntent.dash = true;
+    }
+    if (moveDuringHitstop?.down) {
+      scene._hitstopBufferedIntent.down = true;
+    }
+    if (combatDuringHitstop?.attackType) {
+      scene._hitstopBufferedIntent.attackType = combatDuringHitstop.attackType;
+    }
+  }
+  scene.hitstopTimerMs = Math.max(0, scene.hitstopTimerMs - delta);
+  if (scene.hitstopTimerMs <= 0 && !scene.shopSystem?.isOpen()) {
+    scene.physics?.world?.resume?.();
+  }
+  return true;
+}
+
+/**
+ * Controlador de câmera da MainScene:
+ * - Câmera dedicada de UI livre de pós-processamento de bebida
+ * - Hitstop e impacto de combo (zoom/rotação)
+ * - Seguimento horizontal com lookahead dinâmico e limites do mundo físico
+ */
+export class CameraDirector {
+  constructor(scene) {
+    this.scene = scene;
+    this._syncUiCameraHandler = null;
+  }
+
+  setupUiCamera(width, height) {
+    const scene = this.scene;
+    if (typeof scene.cameras?.add !== 'function') return;
+
+    // Câmera dedicada de UI/modais acima da câmera principal, livre de pós-processamento de bebida
+    scene.uiCamera = scene.cameras.add(0, 0, width, height);
+    scene.uiCamera.setScroll(0, 0);
+    scene.drinkTimerCamera = scene.uiCamera;
+
+    const cameraState = {
+      uiObjects: new WeakSet(),
+      worldObjects: new WeakSet(),
+    };
+    this._syncUiCameraHandler = () => {
+      const excluded = new Set();
+      if (scene.acougueHeatOverlay) excluded.add(scene.acougueHeatOverlay);
+      if (scene.abilityRuntime?.confetti) excluded.add(scene.abilityRuntime.confetti);
+      if (scene.abilityRuntime?.revolutionBg) excluded.add(scene.abilityRuntime.revolutionBg);
+      if (scene.abilityRuntime?.revolutionVideo) {
+        excluded.add(scene.abilityRuntime.revolutionVideo);
+      }
+
+      syncUiCameraObjects(
+        scene.cameras.main,
+        scene.uiCamera,
+        scene.children?.list ?? [],
+        cameraState,
+        { excluded }
+      );
+    };
+    scene._syncDrinkTimerCamera = this._syncUiCameraHandler;
+    scene.events.on('postupdate', this._syncUiCameraHandler);
+    this._syncUiCameraHandler();
+  }
+
+  triggerHitstop(durationMs = 60) {
+    const scene = this.scene;
+    if (!(durationMs > 0) || scene.runEnded || scene.pauseMenuOpen) return;
+    scene.hitstopTimerMs = Math.max(scene.hitstopTimerMs, durationMs);
+    scene.physics?.world?.pause?.();
+  }
+
+  triggerCameraImpact(profile, direction = 1) {
+    const scene = this.scene;
+    if (!profile) return;
+    if (!scene._cameraImpact) {
+      scene._cameraImpact = {
+        currentZoom: CINEMATIC_CONFIG.COMBO_IMPACT?.DEFAULT_ZOOM ?? 1.0,
+        targetZoom: CINEMATIC_CONFIG.COMBO_IMPACT?.DEFAULT_ZOOM ?? 1.0,
+        currentRotation: 0,
+        targetRotation: 0,
+        holdTimerMs: 0,
+        lastStep: 0,
+      };
+    }
+    const dir = direction < 0 ? -1 : 1;
+    const tiltSign = profile.step % 2 === 0 ? -dir : dir;
+    scene._cameraImpact.targetZoom = Math.max(
+      scene._cameraImpact.holdTimerMs > 0 ? scene._cameraImpact.targetZoom : 1.0,
+      profile.zoom
+    );
+    scene._cameraImpact.targetRotation = tiltSign * profile.rotationRad;
+    scene._cameraImpact.holdTimerMs = Math.max(
+      scene._cameraImpact.holdTimerMs,
+      profile.holdMs
+    );
+    scene._cameraImpact.lastStep = Math.max(
+      scene._cameraImpact.lastStep,
+      profile.step
+    );
+    scene.effects?.impactDistortion?.(profile);
+  }
+
+  updateFollowAndBounds({ delta, playerOrigin, camScrollXBefore }) {
+    const scene = this.scene;
+    scene.cameraLookaheadX = computeDynamicLookahead(
+      scene.cameraLookaheadX ?? HORIZONTAL_TRACK_CONFIG.CAMERA_LOOKAHEAD_X,
+      scene.player.facing ?? 1,
+      scene.player.body?.velocity?.x ?? 0,
+      delta
+    );
+    const brenoArenaLocked = Boolean(
+      scene.brenoBoss &&
+        !scene.brenoBoss.isDead() &&
+        typeof scene.brenoArenaLeft === 'number'
+    );
+    const desiredScrollX = brenoArenaLocked
+      ? scene.brenoArenaLeft
+      : Math.max(
+          0,
+          playerOrigin.x - (scene.logicalWidth / 2 - scene.cameraLookaheadX)
+        );
+    const lerpFactor =
+      1 -
+      Math.pow(
+        1 - HORIZONTAL_TRACK_CONFIG.CAMERA_LERP_X,
+        Math.min(3, delta / 16.67)
+      );
+    const nextScrollX = brenoArenaLocked
+      ? scene.brenoArenaLeft
+      : camScrollXBefore + (desiredScrollX - camScrollXBefore) * lerpFactor;
+
+    scene._cameraImpact = stepCameraImpactState(scene._cameraImpact, delta);
+    const impactZoom = scene._cameraImpact.currentZoom ?? 1;
+    const maxImpactZoom =
+      CINEMATIC_CONFIG.COMBO_IMPACT?.ZOOM_BY_STEP?.[3] ?? 1.6;
+    const zoomBlend =
+      maxImpactZoom > 1
+        ? Math.max(0, Math.min(1, (impactZoom - 1) / (maxImpactZoom - 1)))
+        : 0;
+    const focusScrollX =
+      nextScrollX +
+      (Math.max(0, playerOrigin.x - scene.logicalWidth / 2) - nextScrollX) *
+        (zoomBlend * 0.55);
+    const focusScrollY =
+      (playerOrigin.y - scene.logicalHeight / 2) * (zoomBlend * 0.45);
+    scene.cameras.main.setZoom?.(impactZoom);
+    scene.cameras.main.setScroll(focusScrollX, focusScrollY);
+    scene.parallaxBackdrop?.update(nextScrollX, delta);
+
+    const minPlayableX = brenoArenaLocked
+      ? scene.brenoArenaLeft
+      : Math.max(
+          0,
+          Math.floor(
+            nextScrollX - HORIZONTAL_TRACK_CONFIG.LEFT_BACKTRACK_MARGIN_PX
+          )
+        );
+    const dynamicWorldWidth = brenoArenaLocked
+      ? scene.logicalWidth
+      : Math.max(
+          scene.logicalWidth * 4,
+          Math.ceil(playerOrigin.x - minPlayableX + scene.logicalWidth * 3)
+        );
+    scene.physics.world.setBounds(
+      minPlayableX,
+      0,
+      dynamicWorldWidth,
+      scene.logicalHeight,
+      true,
+      brenoArenaLocked,
+      true,
+      false
+    );
+
+    return { nextScrollX, minPlayableX, dynamicWorldWidth, brenoArenaLocked };
+  }
+
+  applyCameraRotation({ time, drunkActiveIntensity = 0 }) {
+    const scene = this.scene;
+    if (!scene.cameras?.main?.setRotation) return;
+    const impactRot = scene._cameraImpact?.currentRotation ?? 0;
+    const brenoDesperation = Boolean(
+      scene.brenoBoss &&
+        !scene.brenoBoss.isDead() &&
+        scene.brenoBoss.state?.isDesperationPhase?.()
+    );
+    const brenoSwayRot = brenoDesperation
+      ? Math.sin(
+          time *
+            (BRENO_CONFIG.ATTACKS.cheirar_po.desperationRotationSpeed ?? 0.0042)
+        ) * (BRENO_CONFIG.ATTACKS.cheirar_po.desperationRotationRad ?? 0.048)
+      : 0;
+    const baseRot =
+      drunkActiveIntensity > 0 ? (scene.cameras.main.rotation ?? 0) : 0;
+    scene.cameras.main.setRotation(baseRot + impactRot + brenoSwayRot);
+  }
+
+  destroy() {
+    if (this._syncUiCameraHandler) {
+      this.scene?.events?.off?.('postupdate', this._syncUiCameraHandler);
+      this._syncUiCameraHandler = null;
+    }
+  }
+}

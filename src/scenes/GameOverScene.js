@@ -1,6 +1,5 @@
 import Phaser from 'phaser';
-import { audioManager } from '../audio/AudioManager.js';
-import { SOUND_KEYS, registerDefaultSoundBank } from '../audio/SoundBank.js';
+import { SOUND_KEYS } from '../audio/SoundBank.js';
 import {
   HUD_PANEL_FILL_ALPHA,
   UI_CORNER_RADIUS,
@@ -8,33 +7,15 @@ import {
   UI_ICONS,
 } from '../constants/styleguide.js';
 import { TYPOGRAPHY } from '../constants/typography.js';
-import { InputController } from '../systems/InputController.js';
 import { createDomButton } from '../ui/UiButton.js';
-import { setupCrispScene } from '../utils/display.js';
+import { ASSET_BASE as base } from '../utils/assetUrl.js';
+import { coverImageScale } from '../utils/display.js';
+import {
+  formatGameOverSummaryLines,
+  setupEndRunScene,
+} from './hooks/EndRunSceneBase.js';
 
-const base = (import.meta.env?.BASE_URL ?? './').replace(/\/?$/, '/');
-
-function coverImageScale(scene, textureKey, width, height, extraMargin = 1.07) {
-  const source = scene.textures?.get?.(textureKey)?.getSourceImage?.();
-  const sw = source?.naturalWidth || source?.width || width;
-  const sh = source?.naturalHeight || source?.height || height;
-  return Math.max(width / sw, height / sh) * extraMargin;
-}
-
-export function formatGameOverSummaryLines(summary = {}) {
-  const upgradesCount = Array.isArray(summary.acquiredUpgrades)
-    ? summary.acquiredUpgrades.length
-    : 0;
-  return [
-    `Personagem: ${summary.characterName ?? 'Personagem'}`,
-    `Inimigos derrotados: ${summary.defeatedEnemies ?? 0}`,
-    `Boss alcançado: ${summary.bossSpawned ? 'Sim' : 'Não'}`,
-    `Lojas visitadas: ${(summary.officialShopsVisited ?? 0) + (summary.specialShopsVisited ?? 0)}`,
-    `Upgrades adquiridos: ${upgradesCount}`,
-    `Bebidas coletadas: ${summary.drinksCollected ?? 0}`,
-    `Tempo de sobrevivência: ${summary.elapsedSeconds ?? 0}s`,
-  ];
-}
+export { formatGameOverSummaryLines };
 
 export class GameOverScene extends Phaser.Scene {
   constructor() {
@@ -43,6 +24,7 @@ export class GameOverScene extends Phaser.Scene {
     this.pointerNorm = { x: 0, y: 0 };
     this.particles = [];
     this.domOverlay = null;
+    this.endRunHook = null;
   }
 
   init(data = {}) {
@@ -54,20 +36,16 @@ export class GameOverScene extends Phaser.Scene {
   }
 
   create() {
-    const { width, height } = setupCrispScene(this);
-    this.logicalWidth = width;
-    this.logicalHeight = height;
     this.fxTimeMs = 0;
     this.pointerNorm = { x: 0, y: 0 };
 
-    registerDefaultSoundBank(audioManager);
-    audioManager.play(SOUND_KEYS.DEFEAT);
-
-    this.cameras.main.fadeIn?.(320, 9, 13, 22);
-    this.inputController = new InputController(this);
-    this.escapeKey = this.input.keyboard?.addKey?.(
-      Phaser.Input.Keyboard.KeyCodes.ESC
-    );
+    this.endRunHook = setupEndRunScene(this, {
+      soundKey: SOUND_KEYS.DEFEAT,
+      fadeInMs: 320,
+      onConfirm: () => this.retryRun(),
+      onEscape: () => this.goToTitle(),
+    });
+    const { width, height } = this.endRunHook;
 
     this.input.on?.('pointermove', (pointer) => {
       this.pointerNorm.x = (pointer.x / width - 0.5) * 2;
@@ -299,24 +277,20 @@ export class GameOverScene extends Phaser.Scene {
       }
     }
 
-    if (this.inputController.isActionJustPressed('CONFIRM')) {
-      this.retryRun();
-    } else if (this.escapeKey && Phaser.Input.Keyboard.JustDown(this.escapeKey)) {
-      this.goToTitle();
-    }
+    this.endRunHook?.handleUpdateInput();
   }
 
   retryRun() {
-    audioManager.play(SOUND_KEYS.UI_CONFIRM);
-    this._destroyDomOverlay();
-    this.scene.start('MainScene', {
-      characterId: this.summary.characterId,
+    this.endRunHook?.startMainRun({
+      playSound: true,
+      beforeStart: () => this._destroyDomOverlay(),
     });
   }
 
   goToTitle() {
-    audioManager.play(SOUND_KEYS.UI_MOVE);
-    this._destroyDomOverlay();
-    this.scene.start('TitleScene');
+    this.endRunHook?.startTitleScene({
+      playSound: true,
+      beforeStart: () => this._destroyDomOverlay(),
+    });
   }
 }

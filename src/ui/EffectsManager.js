@@ -309,7 +309,13 @@ export class EffectsManager {
     });
   }
 
-  floatingText(x, y, text, style = {}, { rise = 34, durationMs = 900 } = {}) {
+  floatingText(
+    x,
+    y,
+    text,
+    style = {},
+    { rise = 34, durationMs = 900, depth = 85, scrollFactor = null } = {}
+  ) {
     const { scene } = this;
     if (this.disposed || !scene?.add?.text || !scene?.tweens?.add) return null;
     if (this.activeTexts >= (this.config.MAX_FLOATING_TEXTS ?? 14)) return null;
@@ -325,7 +331,10 @@ export class EffectsManager {
         ...style,
       })
       .setOrigin(0.5)
-      .setDepth(85);
+      .setDepth(depth);
+    if (scrollFactor !== null) {
+      label.setScrollFactor?.(scrollFactor);
+    }
     this.activeTexts += 1;
     scene.tweens.add({
       targets: label,
@@ -710,4 +719,55 @@ export class EffectsManager {
     for (const emitter of this.followers.values()) emitter.destroy?.();
     this.followers.clear();
   }
+}
+
+/**
+ * Helper unificado de texto flutuante que delega para `scene.effects.floatingText`
+ * quando disponível e faz fallback seguro em cenas/mocks sem `EffectsManager`.
+ */
+export function spawnFloatingText(
+  scene,
+  x,
+  y,
+  text,
+  style = {},
+  { rise = 34, durationMs = 900, depth = 85, scrollFactor = null } = {}
+) {
+  if (scene?.effects?.floatingText) {
+    return scene.effects.floatingText(x, y, text, style, {
+      rise,
+      durationMs,
+      depth,
+      scrollFactor,
+    });
+  }
+  if (!scene?.add?.text) return null;
+  const label = scene.add
+    .text(x, y, text, {
+      fontFamily: TYPOGRAPHY.UI,
+      fontSize: '15px',
+      fontStyle: 'bold',
+      color: '#ffffff',
+      stroke: '#090d16',
+      strokeThickness: 4.5,
+      align: 'center',
+      ...style,
+    })
+    .setOrigin(0.5)
+    .setDepth(depth);
+  if (scrollFactor !== null) {
+    label.setScrollFactor?.(scrollFactor);
+  }
+  if (scene.tweens?.add) {
+    scene.tweens.add({
+      targets: label,
+      y: y - rise,
+      alpha: 0,
+      duration: durationMs,
+      onComplete: () => label.destroy(),
+    });
+  } else {
+    label.destroy();
+  }
+  return label;
 }

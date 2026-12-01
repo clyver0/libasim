@@ -1,34 +1,22 @@
 import Phaser from 'phaser';
-import { audioManager } from '../audio/AudioManager.js';
-import { SOUND_KEYS, registerDefaultSoundBank } from '../audio/SoundBank.js';
-import { InputController } from '../systems/InputController.js';
+import { SOUND_KEYS } from '../audio/SoundBank.js';
 import { UI_CORNER_RADIUS, UI_ICONS } from '../constants/styleguide.js';
 import { TYPOGRAPHY } from '../constants/typography.js';
 import { createCyberNightBackdrop } from '../ui/ArenaBackdrop.js';
 import { createIconImage } from '../ui/IconFactory.js';
 import { createPhaserButton } from '../ui/UiButton.js';
 import { drawRoundedSurface } from '../ui/UiSurface.js';
-import { setupCrispScene } from '../utils/display.js';
+import {
+  formatVictorySummaryLines,
+  setupEndRunScene,
+} from './hooks/EndRunSceneBase.js';
 
-export function formatVictorySummaryLines(summary = {}) {
-  const upgradesCount = Array.isArray(summary.acquiredUpgrades)
-    ? summary.acquiredUpgrades.length
-    : 0;
-  return [
-    `Personagem: ${summary.characterName ?? 'Personagem'}`,
-    `Inimigos comuns derrotados: ${summary.defeatedEnemies ?? 0}`,
-    `Boss Final derrotado: ${summary.bossDefeated ? 'Sim' : 'Não'}`,
-    `Lojas oficiais visitadas: ${summary.officialShopsVisited ?? 0}`,
-    `Lojas especiais (Coquinho Extra): ${summary.specialShopsVisited ?? 0}`,
-    `Upgrades adquiridos: ${upgradesCount}`,
-    `Bebidas coletadas: ${summary.drinksCollected ?? 0}`,
-    `Tempo de partida: ${summary.elapsedSeconds ?? 0}s`,
-  ];
-}
+export { formatVictorySummaryLines };
 
 export class VictoryScene extends Phaser.Scene {
   constructor() {
     super({ key: 'VictoryScene' });
+    this.endRunHook = null;
   }
 
   init(data = {}) {
@@ -36,16 +24,15 @@ export class VictoryScene extends Phaser.Scene {
   }
 
   create() {
-    const { width, height } = setupCrispScene(this);
-    registerDefaultSoundBank(audioManager);
-    audioManager.play(SOUND_KEYS.VICTORY);
+    this.endRunHook = setupEndRunScene(this, {
+      soundKey: SOUND_KEYS.VICTORY,
+      fadeInMs: 250,
+      onConfirm: () => this.restartRun(),
+      onEscape: () => this.goToTitle(),
+    });
+    const { width, height } = this.endRunHook;
 
     createCyberNightBackdrop(this, width, height, 'victory-city');
-    this.cameras.main.fadeIn?.(250, 9, 13, 22);
-    this.inputController = new InputController(this);
-    this.escapeKey = this.input.keyboard.addKey(
-      Phaser.Input.Keyboard.KeyCodes.ESC
-    );
 
     const panelGfx = this.add.graphics?.() ?? null;
     if (panelGfx) {
@@ -131,22 +118,14 @@ export class VictoryScene extends Phaser.Scene {
   }
 
   restartRun() {
-    this.scene.start('MainScene', {
-      characterId: this.summary.characterId,
-    });
+    this.endRunHook?.startMainRun();
   }
 
   goToTitle() {
-    this.scene.start('TitleScene');
+    this.endRunHook?.startTitleScene();
   }
 
   update() {
-    if (Phaser.Input.Keyboard.JustDown(this.escapeKey)) {
-      this.goToTitle();
-      return;
-    }
-    if (this.inputController.isActionJustPressed('CONFIRM')) {
-      this.restartRun();
-    }
+    this.endRunHook?.handleUpdateInput({ escapeFirst: true });
   }
 }

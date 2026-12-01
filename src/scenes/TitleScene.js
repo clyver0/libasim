@@ -15,16 +15,8 @@ import { InputController } from '../systems/InputController.js';
 import { StatCalculator } from '../systems/StatCalculator.js';
 import { createIconSvgString } from '../ui/IconFactory.js';
 import { createDomButton } from '../ui/UiButton.js';
-import { setupCrispScene } from '../utils/display.js';
-
-const base = (import.meta.env?.BASE_URL ?? './').replace(/\/?$/, '/');
-
-function coverImageScale(scene, textureKey, width, height, extraMargin = 1.07) {
-  const source = scene.textures?.get?.(textureKey)?.getSourceImage?.();
-  const sw = source?.naturalWidth || source?.width || width;
-  const sh = source?.naturalHeight || source?.height || height;
-  return Math.max(width / sw, height / sh) * extraMargin;
-}
+import { ASSET_BASE as base } from '../utils/assetUrl.js';
+import { coverImageScale, setupCrispScene } from '../utils/display.js';
 
 export class TitleScene extends Phaser.Scene {
   constructor() {
@@ -389,11 +381,11 @@ export class TitleScene extends Phaser.Scene {
     selectHeader.appendChild(selectTitle);
     selectHeader.appendChild(headerSpacer);
 
-    // Cards dos personagens com backdrop-filter: blur(12px) real
+    // Cards dos personagens com backdrop-filter: blur(12px) real (4 colunas responsivas)
     const cardsRow = document.createElement('div');
     cardsRow.style.display = 'grid';
     cardsRow.style.gridTemplateColumns = `repeat(${CHARACTERS.length}, 1fr)`;
-    cardsRow.style.gap = '18px';
+    cardsRow.style.gap = CHARACTERS.length >= 4 ? '12px' : '18px';
     cardsRow.style.alignItems = 'stretch';
     cardsRow.style.margin = '10px 0';
 
