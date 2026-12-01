@@ -2,6 +2,7 @@ import { DamageCalculator } from '../combat/DamageCalculator.js';
 import { Hitbox } from '../combat/Hitbox.js';
 import { getComboById } from '../data/attacks.js';
 import { PlayerProjectile } from '../entities/PlayerProjectile.js';
+import { getEntityHurtbox, getEntityOrigin } from '../utils/entityBounds.js';
 
 /**
  * Runtime desacoplado dos efeitos especiais dos combos e disparos ranged (C):
@@ -75,9 +76,7 @@ export class ComboEffectRuntime {
   }
 
   _getOrigin(owner = this.player) {
-    return owner?.getCombatOrigin
-      ? owner.getCombatOrigin()
-      : { x: owner?.x ?? 0, y: owner?.y ?? 0 };
+    return getEntityOrigin(owner);
   }
 
   _dealAttackDamage(attack, owner, target, direction = null) {
@@ -95,9 +94,7 @@ export class ComboEffectRuntime {
     });
 
     const origin = this._getOrigin(owner);
-    const tOrigin = target.getCombatOrigin
-      ? target.getCombatOrigin()
-      : { x: target.x ?? 0, y: target.y ?? 0 };
+    const tOrigin = getEntityOrigin(target);
     const dir = direction ?? (tOrigin.x >= origin.x ? 1 : -1);
 
     const hitInfo = {
@@ -269,7 +266,7 @@ export class ComboEffectRuntime {
       beam.tickTimerMs = beam.tickIntervalMs;
       for (const target of targets) {
         if (!target || target.isDead?.() || target.isInvulnerable?.()) continue;
-        const hurtbox = target.getHurtbox ? target.getHurtbox() : target.hurtbox;
+        const hurtbox = getEntityHurtbox(target);
         if (Hitbox.intersects(beamRect, hurtbox)) {
           this._dealAttackDamage(beam.attack, owner, target, facing);
         }
@@ -292,9 +289,7 @@ export class ComboEffectRuntime {
 
     for (const target of targets) {
       if (!target || target.isDead?.() || target.isInvulnerable?.()) continue;
-      const tOrigin = target.getCombatOrigin
-        ? target.getCombatOrigin()
-        : { x: target.x ?? 0, y: target.y ?? 0 };
+      const tOrigin = getEntityOrigin(target);
       const dist = Math.hypot(tOrigin.x - origin.x, tOrigin.y - origin.y);
       if (dist <= radius) {
         this._dealAttackDamage(attack, owner, target);
@@ -546,7 +541,7 @@ export class ComboEffectRuntime {
 
     for (const target of targets) {
       if (!target || target.isDead?.() || target.isInvulnerable?.()) continue;
-      const hurtbox = target.getHurtbox ? target.getHurtbox() : target.hurtbox;
+      const hurtbox = getEntityHurtbox(target);
       if (Hitbox.intersects(clawRect, hurtbox)) {
         this._dealAttackDamage(sweep.attack, sweep.owner, target, sweep.facing);
         sweep.totalHits += 1;
@@ -599,9 +594,7 @@ export class ComboEffectRuntime {
 
     for (const target of targets) {
       if (!target || target.isDead?.() || target.isInvulnerable?.()) continue;
-      const tOrigin = target.getCombatOrigin
-        ? target.getCombatOrigin()
-        : { x: target.x ?? 0, y: target.y ?? 0 };
+      const tOrigin = getEntityOrigin(target);
       const dist = Math.hypot(tOrigin.x - origin.x, tOrigin.y - origin.y);
       if (dist <= radius) {
         const applied = target.trap?.(durationMs);

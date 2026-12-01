@@ -1,4 +1,5 @@
 import { COMBAT } from '../constants/combat.js';
+import { getEntityHurtbox, getEntityOrigin } from '../utils/entityBounds.js';
 import { ComboSystem } from './ComboSystem.js';
 import { DamageCalculator } from './DamageCalculator.js';
 import { Hitbox } from './Hitbox.js';
@@ -188,9 +189,7 @@ export class CombatSystem {
         Boolean(this.activeAttack.isRanged) || Boolean(this.activeAttack.isUtility);
 
       if (!skipMeleeHitbox) {
-        const origin = attacker.getCombatOrigin
-          ? attacker.getCombatOrigin()
-          : { x: attacker.x, y: attacker.y };
+        const origin = getEntityOrigin(attacker);
 
         const rangeMult =
           attacker?.state?.gameplayModifiers?.attackRangeMultiplier ?? 1;
@@ -289,7 +288,7 @@ export class CombatSystem {
         continue;
       }
 
-      const hurtbox = target.getHurtbox ? target.getHurtbox() : target.hurtbox;
+      const hurtbox = getEntityHurtbox(target);
       if (!Hitbox.intersects(hitboxBounds, hurtbox)) continue;
 
       hitTargetIds.add(target.id);

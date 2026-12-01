@@ -14,16 +14,24 @@ export class AbilityRuntime {
     player,
     effects = null,
     antManager = null,
+    summonManager = null,
+    meter = null,
+    drunkEffect = null,
     spawnDrink = null,
     getTargets = () => [],
+    onClearAllStacks = null,
     random = Math.random,
   }) {
     this.scene = scene;
     this.player = player;
     this.effects = effects;
     this.antManager = antManager;
+    this.summonManager = summonManager;
+    this.meter = meter;
+    this.drunkEffect = drunkEffect;
     this.spawnDrink = spawnDrink;
     this.getTargets = getTargets;
+    this.onClearAllStacks = onClearAllStacks;
     this.random = random;
     this.definition = player.state.ability;
 
@@ -34,6 +42,9 @@ export class AbilityRuntime {
     this.ramRehitTimerMs = 0;
     this.ramInstance = 0;
     this.confetti = null;
+    this.revolutionBg = null;
+    this.revolutionVideo = null;
+    this.velhaState = null;
 
     this.system = this.definition
       ? new SpecialAbilitySystem(this.definition, {
@@ -56,7 +67,14 @@ export class AbilityRuntime {
   }
 
   tryActivate() {
-    if (!this.system || this.player.isDead()) return false;
+    if (!this.system || this.player.isDead() || this.system.isActive()) return false;
+    if (this.meter && this.definition?.chargeType === 'meter') {
+      const cost = this.definition.meterCostSegments ?? 6;
+      if (!this.meter.spend(cost)) return false;
+      this.system.state = 'ready';
+      this.system.cooldownRemainingMs = 0;
+      return this.system.activate();
+    }
     return this.system.activate();
   }
 
@@ -84,6 +102,12 @@ export class AbilityRuntime {
       case 'pisa_ligeiro':
         this._updateHelpers(deltaMs);
         break;
+      case 'revolucao':
+        this._updateRevolution(deltaMs);
+        break;
+      case 'velha_barreira':
+        this._updateVelhaBarreira(deltaMs);
+        break;
       default:
         break;
     }
@@ -95,6 +119,7 @@ export class AbilityRuntime {
     if (this.system.isActive()) this.system.end('reset');
     this.system.reset();
     this._removeConfetti();
+    this._removeRevolutionBackdrop();
   }
 
   // ---- Início ---------------------------------------------------------------------------
@@ -120,13 +145,18 @@ export class AbilityRuntime {
       case 'o_fit_se_calou': {
         this.ramHitIds.clear();
         this.ramRehitTimerMs = 0;
+        const boardedCount = this.summonManager?.boardAllIntoVehicle?.() ?? 0;
         this.player.setAbilityState({
           invulnerable: true,
           moveSpeed: def.moveSpeed,
           autoRun: true,
-          form: 'car',
+          form: boardedCount > 0 ? 'car_loaded' : 'car',
+          passengersCount: boardedCount,
         });
-        fx?.announce('O FIT SE CALOU!', { color: def.colorHex, size: 50, holdMs: 900 });
+        fx?.announce(
+          boardedCount > 0 ? `O FIT SE CALOU! (${boardedCount} EMBARCADOS)` : 'O FIT SE CALOU!',
+          { color: def.colorHex, size: 46, holdMs: 900 }
+        );
         fx?.flash(180, 120, 255, 160);
         fx?.shake(260, 0.008);
         if (
@@ -169,6 +199,43 @@ export class AbilityRuntime {
             tint: [0xf8fafc, 0x22c55e, 0xfacc15],
           },
         });
+        break;
+      }
+      case 'revolucao': {
+        this.player.state.setAbilityModifiers([
+          {
+            gameplay: {
+              moveSpeedMultiplier: def.moveSpeedMultiplier ?? 1.5,
+              attackSpeedMultiplier: def.attackSpeedMultiplier ?? 1.5,
+            },
+          },
+        ]);
+        this.player.setAbilityState({
+          invulnerable: true,
+          form: 'revolution',
+        });
+        this._startRevolutionBackdrop(def);
+        fx?.announce('REVOLUÇÃO!', { color: def.colorHex, size: 54, holdMs: 1100 });
+        fx?.flash(220, 220, 38, 38);
+        fx?.shake(300, 0.009);
+        fx?.ring(o.x, o.y, def.color, { radius: 130, durationMs: 520, width: 7 });
+        break;
+      }
+      case 'velha_barreira': {
+        this.velhaState = {
+          phase: 'drinking',
+          dosesTaken: 0,
+          totalDoses: def.doseCount ?? 10,
+          nextDoseDelayMs: 360,
+          doseTimerMs: 0,
+          distortionPower: 1,
+        };
+        this.player.setAbilityState({
+          invulnerable: true,
+          form: 'drinking_velho_barreiro',
+        });
+        fx?.announce('VELHA BARREIRA!', { color: def.colorHex, size: 50, holdMs: 950 });
+        fx?.flash(180, 236, 72, 153);
         break;
       }
       case 'pisa_ligeiro': {
@@ -220,15 +287,52 @@ export class AbilityRuntime {
           fx?.ring(o.x, o.y, def.color, { radius: 70, durationMs: 400, width: 3 });
         }
         break;
-      case 'o_fit_se_calou':
+      case 'o_fit_se_calou': {
         this.player.clearAbilityState();
         fx?.stopFollower('car_trail');
+        const explodedClones = this.summonManager?.explodeBoardedSummons?.() ?? 0;
         if (!quiet) {
-          fx?.announce('Motor desligado', { color: '#86efac', size: 28, holdMs: 400 });
-          fx?.sparks(o.x, o.y + 10, 0xcbd5e1, 24, { speed: [40, 220], lifespan: 600, scale: 1.2 });
-          fx?.ring(o.x, o.y, def.color, { radius: 60, durationMs: 380, width: 4 });
+          this._triggerFitExplosion(def, o, explodedClones);
+          fx?.announce(
+            explodedClones > 0
+              ? `BOOM! FIT + ${explodedClones} CLONES EXPLODIRAM!`
+              : 'BOOM! O FIT EXPLODIU!',
+            { color: '#f97316', size: 34, holdMs: 700 }
+          );
+          fx?.flash(240, 249, 115, 22);
+          fx?.shake(360, 0.014);
+          fx?.sparks(o.x, o.y, 0xf97316, 48, { speed: [120, 460], lifespan: 680, scale: 1.8 });
+          fx?.ring(o.x, o.y, 0xef4444, { radius: def.explosion?.radius ?? 260, durationMs: 460, width: 8 });
         }
         break;
+      }
+      case 'revolucao': {
+        this.player.state.setAbilityModifiers([]);
+        this.player.clearAbilityState();
+        this._removeRevolutionBackdrop();
+        if (!quiet) {
+          fx?.announce('Fim da Revolução', { color: '#fca5a5', size: 30, holdMs: 450 });
+          fx?.ring(o.x, o.y, def.color, { radius: 80, durationMs: 360, width: 4 });
+        }
+        break;
+      }
+      case 'velha_barreira': {
+        this.velhaState = null;
+        this.player.state.setAbilityModifiers([]);
+        this.player.clearAbilityState();
+        this.drunkEffect?.setIntensity?.(0);
+        // Ao terminar os 30s da Velha Barreira, Melissa perde todos os efeitos acumulados (stackados)
+        if (!quiet) {
+          this.onClearAllStacks?.();
+          fx?.announce('Velha Barreira encerrada (stacks limpos)', {
+            color: '#f9a8d4',
+            size: 28,
+            holdMs: 650,
+          });
+          fx?.ring(o.x, o.y, def.color, { radius: 85, durationMs: 400, width: 4 });
+        }
+        break;
+      }
       case 'pisa_ligeiro':
         this.player.state.setAbilityModifiers([]);
         this.player.syncBodyScale();
@@ -368,5 +472,160 @@ export class AbilityRuntime {
       variant: cfg.variant ?? 'mini_tonegi',
     });
     if (ant) this.effects?.sparks(o.x, o.y, 0xfbbf24, 5, { speed: [40, 140], lifespan: 260, scale: 0.6 });
+  }
+
+  // ---- Explosão final do Fit se Calou (Piri) -----------------------------------------------
+
+  _triggerFitExplosion(def, origin, explodedClones = 0) {
+    const exp = def.explosion ?? { radius: 260, baseDamage: 85, knockback: 96 };
+    const bonusMult = 1 + explodedClones * 0.25;
+    const attack = {
+      id: 'fit_explosion',
+      type: 'SPECIAL',
+      isCombo: true,
+      name: 'Explosão do Fit',
+      baseDamage: Math.round(exp.baseDamage * bonusMult),
+      knockback: exp.knockback,
+      knockbackY: -420,
+      hitstunMs: 360,
+      color: 0xf97316,
+    };
+    const targets = this.getTargets();
+    const bounds = {
+      x: origin.x - exp.radius,
+      y: origin.y - exp.radius,
+      width: exp.radius * 2,
+      height: exp.radius * 2,
+    };
+    CombatSystem.resolveHits({
+      attacker: this.player,
+      attack,
+      hitboxBounds: bounds,
+      targets,
+      hitTargetIds: new Set(),
+      attackInstanceId: ++this.ramInstance,
+      onHit: (target, hitInfo) => {
+        const tp = target.getCombatOrigin?.() ?? origin;
+        this.effects?.hit(tp, hitInfo, { color: 0xf97316 });
+      },
+    });
+  }
+
+  // ---- Revolução (Tonegi — vídeo/bandeira de fundo + 10s 1.5x move/atk + invulnerável) ----
+
+  _startRevolutionBackdrop(def) {
+    this._removeRevolutionBackdrop();
+    const w = this.scene?.logicalWidth ?? 960;
+    const h = this.scene?.logicalHeight ?? 540;
+
+    // Se o vídeo da bandeira estiver carregado no cache do Phaser, reproduz no fundo (depth -2)
+    if (
+      def.videoKey &&
+      typeof this.scene?.add?.video === 'function' &&
+      this.scene?.cache?.video?.exists?.(def.videoKey)
+    ) {
+      const vid = this.scene.add.video(w / 2, h / 2, def.videoKey);
+      vid.setDepth?.(-2)?.setScrollFactor?.(0)?.setAlpha?.(0.55);
+      vid.setDisplaySize?.(w, h);
+      vid.play?.(true);
+      this.revolutionVideo = vid;
+      return;
+    }
+
+    // Fallback procedural limpo: bandeira vermelha ondulante + estrela dourada atrás das entidades
+    if (typeof this.scene?.add?.graphics === 'function') {
+      const g = this.scene.add.graphics().setDepth(-2);
+      g.setScrollFactor?.(0);
+      this.revolutionBg = g;
+      this._drawRevolutionFallback(0);
+    }
+  }
+
+  _drawRevolutionFallback(timeMs) {
+    const g = this.revolutionBg;
+    if (!g?.clear) return;
+    const w = this.scene?.logicalWidth ?? 960;
+    const h = this.scene?.logicalHeight ?? 540;
+    g.clear();
+    const wave = Math.sin(timeMs * 0.008) * 14;
+    g.fillStyle(0x991b1b, 0.42);
+    g.fillRect?.(0, 0, w, h);
+    g.fillStyle(0xdc2626, 0.28);
+    g.fillRect?.(0, h * 0.15 + wave, w, h * 0.35);
+    g.fillStyle(0xfacc15, 0.35);
+    g.fillCircle?.(w * 0.2, h * 0.28 + wave * 0.4, 42);
+  }
+
+  _updateRevolution(deltaMs) {
+    this._revTimeMs = (this._revTimeMs ?? 0) + deltaMs;
+    if (this.revolutionBg) {
+      this._drawRevolutionFallback(this._revTimeMs);
+    }
+  }
+
+  _removeRevolutionBackdrop() {
+    if (this.revolutionVideo) {
+      this.revolutionVideo.stop?.();
+      this.revolutionVideo.destroy?.();
+      this.revolutionVideo = null;
+    }
+    if (this.revolutionBg) {
+      this.revolutionBg.destroy?.();
+      this.revolutionBg = null;
+    }
+  }
+
+  // ---- Velha Barreira (Melissa — 10 doses rápidas -> forma velha 30s, 100% cura, 3x força) -
+
+  _updateVelhaBarreira(deltaMs) {
+    const st = this.velhaState;
+    const def = this.definition;
+    if (!st || st.phase !== 'drinking') return;
+
+    st.doseTimerMs += deltaMs;
+    if (st.doseTimerMs >= st.nextDoseDelayMs) {
+      st.doseTimerMs = 0;
+      st.dosesTaken += 1;
+      // Cada dose fica mais rápida e dobra o efeito visual na tela até ficar insustentável
+      st.nextDoseDelayMs = Math.max(75, Math.round(st.nextDoseDelayMs * 0.78));
+      st.distortionPower = Math.min(1024, st.distortionPower * 2);
+      const visualIntensity = Math.min(3.0, Math.log2(st.distortionPower) * 0.3);
+      this.drunkEffect?.setIntensity?.(visualIntensity);
+      this.effects?.flash?.(90, 236, 72, 153);
+      this.effects?.shake?.(110, Math.min(0.025, 0.002 * st.dosesTaken));
+
+      if (st.dosesTaken >= st.totalDoses) {
+        st.phase = 'old_form';
+        // Cura 100% do HP, fica mais lenta e 3x mais forte durante os 30 segundos!
+        const maxHp = this.player.state.effectiveStats.maxHp;
+        this.player.state.heal(maxHp);
+        this.player.state.setAbilityModifiers([
+          {
+            multiplier: {
+              strength: def.oldStrengthMultiplier ?? 3.0,
+            },
+            gameplay: {
+              moveSpeedMultiplier: def.oldMoveSpeedMultiplier ?? 0.68,
+            },
+          },
+        ]);
+        this.player.setAbilityState({
+          invulnerable: false,
+          form: 'old_melissa',
+        });
+        this.drunkEffect?.setIntensity?.(0.35);
+        this.effects?.announce?.('MELISSA VELHA! (100% HP · 3X FORÇA)', {
+          color: '#f472b6',
+          size: 38,
+          holdMs: 1100,
+        });
+        this.effects?.ring?.(
+          this._origin().x,
+          this._origin().y,
+          0xf472b6,
+          { radius: 150, durationMs: 520, width: 7 }
+        );
+      }
+    }
   }
 }

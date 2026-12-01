@@ -18,6 +18,9 @@ export class GoldenEventScheduler {
     this.slotEvents = [];
     this.spawnedCount = 0;
     this.probabilityBonus = 0;
+    this.phaseDealerChanceBonus = 0;
+    this.unlimitedDealers = false;
+    this._checkedExtraDefeated = new Set();
 
     this._buildSchedule();
   }
@@ -73,15 +76,42 @@ export class GoldenEventScheduler {
 
   setProbabilityBonus(bonus = 0) {
     this.probabilityBonus = Math.max(0, Number(bonus) || 0);
+    const totalBonus = this.probabilityBonus + this.phaseDealerChanceBonus;
     for (const event of this.slotEvents) {
       event.probability = event.isGuaranteedFirst
         ? 1
-        : Math.min(1, event.baseProbability + this.probabilityBonus);
+        : Math.min(1, event.baseProbability + totalBonus);
       event.approved =
         event.isGuaranteedFirst || event.roll <= event.probability;
     }
     this.scheduledEvents = this.slotEvents.filter((event) => event.approved);
     return this.getScheduledEvents();
+  }
+
+  /**
+   * Bônus de fase da Melissa (PAULISSA): soma +5% na chance de revendedor até o fim da fase
+   * e remove o limite de revendedores por fase quando `removeCap` é verdadeiro.
+   */
+  addPhaseDealerBonus(bonus = 0.05, { removeCap = true } = {}) {
+    this.phaseDealerChanceBonus = Math.min(
+      1,
+      this.phaseDealerChanceBonus + Math.max(0, Number(bonus) || 0)
+    );
+    if (removeCap) {
+      this.unlimitedDealers = true;
+    }
+    this.setProbabilityBonus(this.probabilityBonus);
+    return {
+      phaseDealerChanceBonus: this.phaseDealerChanceBonus,
+      unlimitedDealers: this.unlimitedDealers,
+    };
+  }
+
+  resetPhaseModifiers() {
+    this.phaseDealerChanceBonus = 0;
+    this.unlimitedDealers = false;
+    this._checkedExtraDefeated.clear();
+    this.setProbabilityBonus(this.probabilityBonus);
   }
 
   getScheduledEvents() {
@@ -118,6 +148,26 @@ export class GoldenEventScheduler {
       }
     }
 
+    // Revendedores adicionais sem limite de quantidade quando PAULISSA está ativo na fase
+    if (
+      this.unlimitedDealers &&
+      this.phaseDealerChanceBonus > 0 &&
+      defeatedCount > 0 &&
+      !this._checkedExtraDefeated.has(defeatedCount)
+    ) {
+      this._checkedExtraDefeated.add(defeatedCount);
+      if (this.rng.next() < this.phaseDealerChanceBonus) {
+        this.spawnedCount += 1;
+        return {
+          id: `coquinho_extra_${this.spawnedCount}`,
+          slotIndex: this.spawnedCount,
+          triggerAtDefeated: defeatedCount,
+          direction: this.rng.next() < 0.5 ? 1 : -1,
+          fromUnlimitedBonus: true,
+        };
+      }
+    }
+
     return null;
   }
 
@@ -125,6 +175,9 @@ export class GoldenEventScheduler {
     this.rng = new SeededRandom(seed);
     this.spawnedCount = 0;
     this.probabilityBonus = 0;
+    this.phaseDealerChanceBonus = 0;
+    this.unlimitedDealers = false;
+    this._checkedExtraDefeated.clear();
     this._buildSchedule();
   }
 }

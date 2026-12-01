@@ -74,7 +74,7 @@ export class StatCalculator {
 
     let moveSpeedMultiplier = Number(characterMultipliers?.moveSpeed ?? 1);
     let jumpMultiplier = 1;
-    let attackSpeedMultiplier = 1;
+    let attackSpeedMultiplier = Number(characterMultipliers?.attackSpeed ?? 1);
     let recoveryMultiplier = 1;
     let damageMultiplier = 1;
     let lightDamageMultiplier = 1;

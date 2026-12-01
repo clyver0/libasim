@@ -69,12 +69,33 @@ export class DrinkSystem {
     return weighted[weighted.length - 1].drink;
   }
 
+  /**
+   * Sorteia um dos 3 itens/bebidas mais raros do catálogo com pesos exatos:
+   * 50% o 3º mais raro, 35% o 2º mais raro e 15% o mais raro (PRIVILÉGIO WOKE).
+   */
+  pickTopThreeRareDrink(rollOverride = null) {
+    if (!this.catalog || this.catalog.length === 0) return null;
+    const sorted = [...this.catalog].sort(
+      (a, b) => (b.rarityRank ?? 0) - (a.rarityRank ?? 0)
+    );
+    const rarest = sorted[0];
+    const secondRarest = sorted[1] ?? rarest;
+    const thirdRarest = sorted[2] ?? secondRarest;
+
+    const roll =
+      typeof rollOverride === 'number' ? rollOverride : this.random.next();
+    if (roll < 0.15) return rarest;
+    if (roll < 0.5) return secondRarest;
+    return thirdRarest;
+  }
+
   update(
     deltaMs,
     {
       activeDrinks = [],
       playerDead = false,
       rarityBonus = 0,
+      frequencyMultiplier = 1,
       viewportLeft = 0,
       viewportWidth = this.screenWidth,
       holes = null,
@@ -93,7 +114,8 @@ export class DrinkSystem {
       return null;
     }
 
-    this.spawnTimerMs = this.config.SPAWN_INTERVAL_MS;
+    const freq = Math.max(0.25, Number(frequencyMultiplier) || 1);
+    this.spawnTimerMs = Math.max(800, Math.round(this.config.SPAWN_INTERVAL_MS / freq));
 
     const drinkData = this.pickDrink({ rarityBonus });
     if (!drinkData) {

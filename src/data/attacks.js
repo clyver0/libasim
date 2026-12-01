@@ -564,6 +564,10 @@ export const COMBOS = [
   },
 ];
 
+export const SIMPLE_COMBOS = Object.freeze(
+  COMBOS.filter((combo) => combo.tier === COMBO_TIERS.SIMPLE)
+);
+
 export function getBasicAttack(type) {
   return BASIC_ATTACKS[type] ?? null;
 }

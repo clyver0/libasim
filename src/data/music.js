@@ -3,7 +3,7 @@
  * Para adicionar uma nova música ou novo boss, basta registrar uma entrada aqui;
  * o `MusicDirector` gerencia pré-carregamento, volume configurável, fades e transições.
  */
-const base = (import.meta.env?.BASE_URL ?? './').replace(/\/?$/, '/');
+import { ASSET_BASE as base } from '../utils/assetUrl.js';
 
 export const MUSIC_TRACKS = Object.freeze({
   menu: Object.freeze({

@@ -4,6 +4,7 @@ import {
   pickEnemyTypeForPhase,
   resolvePhaseIdFromDefeated,
 } from '../data/enemies.js';
+import { getEntityOrigin } from '../utils/entityBounds.js';
 import { SeededRandom } from '../utils/SeededRandom.js';
 
 /**
@@ -83,8 +84,10 @@ export class SpawnSystem {
 
     const topEnemiesX = [];
     for (const enemy of activeEnemies) {
-      const ex = enemy.getCombatOrigin ? enemy.getCombatOrigin().x : enemy.x;
-      const ey = enemy.getCombatOrigin ? enemy.getCombatOrigin().y : enemy.y;
+      const { x: ex, y: ey } = getEntityOrigin(enemy, {
+        x: undefined,
+        y: undefined,
+      });
       if (
         typeof ex === 'number' &&
         (typeof ey !== 'number' || ey < this.spawnConfig.TOP_CHECK_Y)
