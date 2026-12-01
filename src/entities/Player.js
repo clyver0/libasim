@@ -1,6 +1,11 @@
 import { ENEMY_CONFIG } from '../constants/enemies.js';
 import { PHYSICS } from '../constants/physics.js';
 import { CharacterAppearanceSystem } from '../systems/CharacterAppearanceSystem.js';
+import {
+  canUseSpritesheet,
+  getSpritesheetAnimKey,
+  resolveFighterAnimName,
+} from '../systems/SpriteAnimationSystem.js';
 import { drawAntForm, drawCar } from '../ui/AbilityVisuals.js';
 import { PlayerState } from './PlayerState.js';
 
@@ -71,6 +76,9 @@ export class Player {
     this.invulnerabilityTimerMs = 0;
     this.hurtKnockbackTimerMs = 0;
     this.hurtKnockbackVx = 0;
+    this.knockdownTimerMs = 0;
+    this.grabbed = false;
+    this.grabHoldPosition = null;
     this.flashTimerMs = 0;
 
     // Corrida horizontal contínua, abertura de fase, dash/slide e proteção de buraco
@@ -89,7 +97,6 @@ export class Player {
     this.jumpBufferTimerMs = 0;
     this.dropThroughTimerMs = 0;
     this.airAttackStallTimerMs = 0;
-    this.doubleJumpSpinTimerMs = 0;
     this.jumpCutEligible = false;
     this._prevJumpHeld = false;
     this.currentGravityMultiplier = 1;
@@ -141,12 +148,33 @@ export class Player {
     );
 
     // Representação visual pura (sem física acoplada), sincronizada pós-física
-    this.visual = scene.add.graphics({ x, y });
+    this.spritesheetConfig = characterData?.spritesheet ?? null;
+    this.useSpritesheet = canUseSpritesheet(scene, this.spritesheetConfig);
+    this._activeSpriteAnim = null;
+    this.spriteUnderlay = null;
+    this.abilityGraphics = null;
+
+    if (this.useSpritesheet) {
+      this.spriteUnderlay =
+        typeof scene?.add?.graphics === 'function'
+          ? scene.add.graphics({ x, y })
+          : null;
+      this.spriteUnderlay?.setDepth?.(8);
+      this.visual = scene.add.sprite(x, y, this.spritesheetConfig.key, 0);
+      this.visual.setOrigin?.(
+        this.spritesheetConfig.originX ?? 0.5,
+        this.spritesheetConfig.originY ?? 1
+      );
+      this.visual.setDepth?.(10);
+      this.face = null;
+    } else {
+      this.visual = scene.add.graphics({ x, y });
+      this.face =
+        characterData.portraitKey && typeof scene?.add?.image === 'function'
+          ? scene.add.image(x, y, characterData.portraitKey).setDepth(11)
+          : null;
+    }
     this._redrawVisual();
-    this.face =
-      characterData.portraitKey && typeof scene?.add?.image === 'function'
-        ? scene.add.image(x, y, characterData.portraitKey).setDepth(11)
-        : null;
     this.syncBodyScale();
     this._applyVisualScale();
 
@@ -191,10 +219,19 @@ export class Player {
       charScale *
       this.abilityVisualScale *
       pulse;
+    const spriteBaseScale = this.useSpritesheet
+      ? (this.spritesheetConfig?.baseScale ?? 1)
+      : 1;
     this.visual.setScale(
-      scale * (this.squashScaleX ?? 1),
-      scale * (this.squashScaleY ?? 1)
+      scale * spriteBaseScale * (this.squashScaleX ?? 1),
+      scale * spriteBaseScale * (this.squashScaleY ?? 1)
     );
+    if (this.abilityGraphics?.setScale) {
+      this.abilityGraphics.setScale(
+        scale * (this.squashScaleX ?? 1),
+        scale * (this.squashScaleY ?? 1)
+      );
+    }
     if (this.face) {
       this.face.setScale(scale * 0.105);
       this.face.setFlipX(this.facing < 0);
@@ -316,6 +353,46 @@ export class Player {
 
   isDashing() {
     return this.dashTimerMs > 0;
+  }
+
+  isKnockedDown() {
+    return this.knockdownTimerMs > 0;
+  }
+
+  isGrabbed() {
+    return Boolean(this.grabbed);
+  }
+
+  applyKnockdown(durationMs = 1200) {
+    if (this.isDead() || !(durationMs > 0)) return false;
+    this.knockdownTimerMs = Math.max(this.knockdownTimerMs, durationMs);
+    this.dashTimerMs = 0;
+    this.body?.setVelocityX?.(0);
+    return true;
+  }
+
+  setGrabbed(grabbed, holdPosition = null, { invulnerabilityMs = 0 } = {}) {
+    this.grabbed = Boolean(grabbed);
+    this.grabHoldPosition = this.grabbed && holdPosition ? { ...holdPosition } : null;
+    if (this.grabbed) {
+      this.dashTimerMs = 0;
+      this.hurtKnockbackTimerMs = 0;
+      this.knockdownTimerMs = 0;
+      this.body?.setVelocity?.(0, 0);
+      if (this.grabHoldPosition && this.body) {
+        const halfW = this.body.halfWidth ?? this.physicsConfig.PLAYER_BODY_WIDTH / 2;
+        const halfH = this.body.halfHeight ?? this.physicsConfig.PLAYER_BODY_HEIGHT / 2;
+        this.body.x = this.grabHoldPosition.x - halfW;
+        this.body.y = this.grabHoldPosition.y - halfH;
+        this.collider?.setPosition?.(this.grabHoldPosition.x, this.grabHoldPosition.y);
+      }
+    } else if (invulnerabilityMs > 0) {
+      this.invulnerabilityTimerMs = Math.max(
+        this.invulnerabilityTimerMs,
+        invulnerabilityMs
+      );
+    }
+    this.syncVisualToBody?.();
   }
 
   applyAttackLunge(attack) {
@@ -518,10 +595,24 @@ export class Player {
 
   playDeathAnimation(onComplete = null) {
     this.visual?.setVisible?.(true);
-    const targets = [this.visual, this.face].filter(Boolean);
+    if (this.useSpritesheet) {
+      this._redrawVisual();
+    }
+    const targets = [this.visual, this.face, this.spriteUnderlay].filter(Boolean);
     if (!targets.length || typeof this.scene?.tweens?.add !== 'function') {
       onComplete?.();
       return null;
+    }
+
+    if (this.useSpritesheet) {
+      return this.scene.tweens.add({
+        targets,
+        alpha: 0,
+        delay: 260,
+        duration: 520,
+        ease: 'Cubic.In',
+        onComplete: () => onComplete?.(),
+      });
     }
 
     return this.scene.tweens.add({
@@ -544,7 +635,123 @@ export class Player {
     );
   }
 
+  _redrawSpriteUnderlay() {
+    if (!this.spriteUnderlay) return;
+    const g = this.spriteUnderlay;
+    g.clear();
+
+    const grounded = this.isGrounded();
+    const charScale = this.state?.multipliers?.bodyScale ?? 1;
+    const scale =
+      (this.upgradeAppearance?.scale ?? 1) * charScale * this.abilityVisualScale;
+
+    // Sombra no chão proporcional ao estado no ar/solo e escala do personagem
+    const shadowW = (grounded ? 34 : 22) * scale;
+    const shadowH = 8 * Math.max(0.8, scale * 0.85);
+    const shadowAlpha = grounded ? 0.44 : 0.22;
+    g.fillStyle(0x020617, shadowAlpha);
+    if (typeof g.fillEllipse === 'function') {
+      g.fillEllipse(0, 1, shadowW, shadowH);
+    } else {
+      g.fillCircle?.(0, 1, shadowW / 2);
+    }
+
+    // Aura pulsante de bebida ativa
+    if (!this.isDead() && this.activeAuraColor !== null && this.activeAuraColor !== undefined) {
+      const pulse = 1 + Math.sin(this.animTimeMs * 0.01) * 0.08;
+      const bodyH = this.body?.height ?? this.physicsConfig.PLAYER_BODY_HEIGHT;
+      const auraW = bodyH * 0.82 * pulse;
+      const auraH = bodyH * 1.12 * pulse;
+      const auraY = -bodyH * 0.5;
+      g.fillStyle(this.activeAuraColor, 0.16);
+      if (typeof g.fillEllipse === 'function') {
+        g.fillEllipse(0, auraY, auraW, auraH);
+      } else {
+        g.fillCircle?.(0, auraY, auraW / 2);
+      }
+      g.lineStyle(2.2, this.activeAuraColor, 0.85);
+      if (typeof g.strokeEllipse === 'function') {
+        g.strokeEllipse(0, auraY, auraW, auraH);
+      } else {
+        g.strokeCircle?.(0, auraY, auraW / 2);
+      }
+    }
+  }
+
+  _updateSpriteVisual() {
+    if (this.abilityForm === 'car' || this.abilityForm === 'ant') {
+      this.visual?.setVisible?.(false);
+      this.spriteUnderlay?.setVisible?.(false);
+      if (!this.abilityGraphics && typeof this.scene?.add?.graphics === 'function') {
+        this.abilityGraphics = this.scene.add.graphics({
+          x: this.body?.x ?? 0,
+          y: this.body?.y ?? 0,
+        });
+        this.abilityGraphics.setDepth?.(10);
+        this._applyVisualScale();
+      }
+      if (this.abilityGraphics) {
+        this.abilityGraphics.setVisible?.(true);
+        const drawFn = this.abilityForm === 'car' ? drawCar : drawAntForm;
+        drawFn(this.abilityGraphics, {
+          color: this.state.color,
+          facing: this.facing,
+          timeMs: this.animTimeMs,
+          footOffset: this._getVisualFootOffset(),
+        });
+      }
+      return;
+    }
+
+    if (this.abilityGraphics) {
+      this.abilityGraphics.setVisible?.(false);
+    }
+    this.visual?.setVisible?.(true);
+    this.spriteUnderlay?.setVisible?.(true);
+    this.visual?.setFlipX?.(this.facing < 0);
+
+    // Flash de dano sobre o Sprite
+    if (this.flashTimerMs > 0) {
+      if (typeof this.visual?.setTintFill === 'function') {
+        this.visual.setTintFill(0xffffff);
+      } else {
+        this.visual?.setTint?.(0xffffff);
+      }
+    } else {
+      this.visual?.clearTint?.();
+    }
+
+    const animName = resolveFighterAnimName({
+      isDead: this.isDead(),
+      hurtActive: this.hurtKnockbackTimerMs > 0 || this.flashTimerMs > 0,
+      combatPose: this.combatPose,
+      isDashing: this.dashTimerMs > 0,
+      isGrounded: this.isGrounded(),
+      velocityX: this.body?.velocity?.x ?? 0,
+    });
+    const animKey = getSpritesheetAnimKey(this.spritesheetConfig.key, animName);
+    const animExists =
+      !this.scene?.anims?.exists || this.scene.anims.exists(animKey);
+    if (animExists && typeof this.visual?.anims?.play === 'function') {
+      const isOneShotAttack =
+        animName === 'light' ||
+        animName === 'heavy' ||
+        animName === 'special' ||
+        animName === 'hurt';
+      const ignoreIfPlaying = !(isOneShotAttack && this._activeSpriteAnim !== animKey);
+      this.visual.anims.play(animKey, ignoreIfPlaying);
+      this._activeSpriteAnim = animKey;
+    }
+
+    this._redrawSpriteUnderlay();
+  }
+
   _redrawVisual() {
+    if (this.useSpritesheet) {
+      this._updateSpriteVisual();
+      return;
+    }
+
     this.visual?.setVisible?.(true);
     const color = this.isDead()
       ? 0x64748b
@@ -614,12 +821,18 @@ export class Player {
   }
 
   onHit(hitInfo) {
-    if (this.isDead() || this.isInvulnerable() || !hitInfo) {
+    if (
+      this.isDead() ||
+      !hitInfo ||
+      (!hitInfo.bypassInvulnerability && this.isInvulnerable())
+    ) {
       return false;
     }
 
     this.state.applyDamage(hitInfo.damage);
-    this.invulnerabilityTimerMs = ENEMY_CONFIG.PLAYER_INVULNERABILITY_MS;
+    if (!hitInfo.bypassInvulnerability) {
+      this.invulnerabilityTimerMs = ENEMY_CONFIG.PLAYER_INVULNERABILITY_MS;
+    }
     this.flashTimerMs = 150;
 
     const dir = hitInfo.direction ?? 1;
@@ -798,7 +1011,6 @@ export class Player {
 
     if (!canGroundJump) {
       this.airJumpsRemaining = Math.max(0, this.airJumpsRemaining - 1);
-      this.doubleJumpSpinTimerMs = 260;
       this.scene?.events?.emit?.('player:double-jump', {
         x: this.collider?.x ?? 0,
         y: (this.collider?.y ?? 0) + (this.collider?.height ?? 48) * 0.4,
@@ -951,6 +1163,13 @@ export class Player {
   syncVisualToBody() {
     const centerX = this.body.x + this.body.halfWidth;
     const centerY = this.body.y + this.body.halfHeight;
+    if (this.useSpritesheet) {
+      const footY = this.body.y + this.body.height;
+      this.visual.setPosition(centerX, footY);
+      this.spriteUnderlay?.setPosition?.(centerX, footY);
+      this.abilityGraphics?.setPosition?.(centerX, centerY);
+      return;
+    }
     this.visual.setPosition(centerX, centerY);
     if (this.face) {
       const charScale = this.state?.multipliers?.bodyScale ?? 1;
@@ -1056,12 +1275,6 @@ export class Player {
     if (this.dropThroughTimerMs > 0) {
       this.dropThroughTimerMs = Math.max(0, this.dropThroughTimerMs - deltaMs);
     }
-    if (this.doubleJumpSpinTimerMs > 0) {
-      this.doubleJumpSpinTimerMs = Math.max(0, this.doubleJumpSpinTimerMs - deltaMs);
-      const progress = 1 - this.doubleJumpSpinTimerMs / 260;
-      const dir = this.facing >= 0 ? 1 : -1;
-      this.visual?.setAngle?.(this.doubleJumpSpinTimerMs > 0 ? dir * progress * 360 : 0);
-    }
     if (this.airAttackStallTimerMs > 0) {
       this.airAttackStallTimerMs = Math.max(0, this.airAttackStallTimerMs - deltaMs);
       if (!this.isGrounded() && this.body) {
@@ -1074,6 +1287,27 @@ export class Player {
     }
 
     if (this.isDead()) {
+      this.body.setVelocityX(0);
+      this._updateAsymmetricGravity(false);
+      this.syncVisualToBody();
+      return;
+    }
+
+    if (this.grabbed) {
+      this.body?.setVelocity?.(0, 0);
+      if (this.grabHoldPosition && this.body) {
+        const halfW = this.body.halfWidth ?? this.physicsConfig.PLAYER_BODY_WIDTH / 2;
+        const halfH = this.body.halfHeight ?? this.physicsConfig.PLAYER_BODY_HEIGHT / 2;
+        this.body.x = this.grabHoldPosition.x - halfW;
+        this.body.y = this.grabHoldPosition.y - halfH;
+        this.collider?.setPosition?.(this.grabHoldPosition.x, this.grabHoldPosition.y);
+      }
+      this.syncVisualToBody();
+      return;
+    }
+
+    if (this.knockdownTimerMs > 0) {
+      this.knockdownTimerMs = Math.max(0, this.knockdownTimerMs - deltaMs);
       this.body.setVelocityX(0);
       this._updateAsymmetricGravity(false);
       this.syncVisualToBody();
@@ -1122,10 +1356,15 @@ export class Player {
   destroy() {
     this.powerFx?.destroy();
     this.powerFx = null;
+    this.spriteUnderlay?.destroy();
+    this.spriteUnderlay = null;
+    this.abilityGraphics?.destroy();
+    this.abilityGraphics = null;
     if (this.scene?.events?.off && this._onPostUpdate) {
       this.scene.events.off('postupdate', this._onPostUpdate);
     }
     this.visual?.destroy();
+    this.face?.destroy?.();
     this.collider?.destroy();
   }
 }
