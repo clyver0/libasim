@@ -3,6 +3,7 @@ import { GAMEPLAY } from '../constants/gameplay.js';
 import { PHYSICS } from '../constants/physics.js';
 import { PLATFORM_CONFIG } from '../constants/platforms.js';
 import { canJumpBetween } from './PlatformGenerator.js';
+import { getEntityOrigin } from '../utils/entityBounds.js';
 
 function getSurfaceBounds(surface) {
   return {
@@ -200,9 +201,7 @@ export function resolveAttackTokens(
   }
 
   const distScore = (item) => {
-    const origin = item.getCombatOrigin
-      ? item.getCombatOrigin()
-      : { x: item.x ?? 0, y: item.y ?? 0 };
+    const origin = getEntityOrigin(item);
     const dx = origin.x - playerOrigin.x;
     const dy = (origin.y - playerOrigin.y) * 1.5;
     return Math.hypot(dx, dy);
@@ -228,17 +227,15 @@ export function resolveAttackTokens(
  * equilibrando o cerco pelos dois lados.
  */
 export function assignFlankSide(enemy, flankers, playerOrigin) {
-  const enemyOrigin = enemy.getCombatOrigin
-    ? enemy.getCombatOrigin()
-    : { x: enemy.x ?? 0, y: enemy.y ?? 0 };
+  const enemyOrigin = getEntityOrigin(enemy);
 
   if (!Array.isArray(flankers) || flankers.length <= 1) {
     return enemyOrigin.x <= playerOrigin.x ? -1 : 1;
   }
 
   const sorted = [...flankers].sort((a, b) => {
-    const ax = a.getCombatOrigin ? a.getCombatOrigin().x : a.x ?? 0;
-    const bx = b.getCombatOrigin ? b.getCombatOrigin().x : b.x ?? 0;
+    const ax = getEntityOrigin(a).x;
+    const bx = getEntityOrigin(b).x;
     if (Math.abs(ax - bx) > 0.001) return ax - bx;
     return String(a.id).localeCompare(String(b.id));
   });

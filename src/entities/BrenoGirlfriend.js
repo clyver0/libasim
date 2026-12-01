@@ -1,5 +1,6 @@
 import { BRENO_CONFIG } from '../constants/boss.js';
 import { TYPOGRAPHY } from '../constants/typography.js';
+import { spawnFloatingText } from '../ui/EffectsManager.js';
 
 /**
  * NPC "Namorada do Breno" — fica dentro da arena torcendo pelo Breno.
@@ -224,30 +225,19 @@ export class BrenoGirlfriend {
   }
 
   _spawnFloatingText(x, y, message, color = '#4ade80') {
-    if (!this.scene?.add?.text) return;
-    const txt = this.scene.add
-      .text(x, y, message, {
+    spawnFloatingText(
+      this.scene,
+      x,
+      y,
+      message,
+      {
         fontFamily: TYPOGRAPHY.DISPLAY,
         fontSize: '20px',
-        fontStyle: 'bold',
         color,
-        stroke: '#090d16',
         strokeThickness: 5,
-      })
-      .setOrigin(0.5)
-      .setDepth(64);
-
-    if (this.scene.tweens?.add) {
-      this.scene.tweens.add({
-        targets: txt,
-        y: txt.y - 48,
-        alpha: 0,
-        duration: 1150,
-        onComplete: () => txt.destroy(),
-      });
-    } else {
-      txt.destroy();
-    }
+      },
+      { rise: 48, durationMs: 1150, depth: 64 }
+    );
   }
 
   _syncPositions() {

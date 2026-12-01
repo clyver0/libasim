@@ -1,0 +1,352 @@
+import { CharacterAppearanceSystem } from '../../systems/CharacterAppearanceSystem.js';
+import { resolveFighterAnimName } from '../../systems/SpriteAnimationSystem.js';
+import { drawAntForm, drawCar, drawFiatMobi } from '../../ui/AbilityVisuals.js';
+import {
+  applySpriteFlashOrTint,
+  drawGroundShadow,
+  playFighterSpriteAnim,
+} from './HumanoidSpriteHelper.js';
+
+const PLAYER_ONE_SHOT_ANIMS = [
+  'light',
+  'heavy',
+  'special',
+  'revolution_attack',
+  'hurt',
+];
+
+/**
+ * Desenha um stick figure minimalista em um objeto Graphics do Phaser.
+ * Reutiliza o CharacterAppearanceSystem para manter todas as poses, articulações
+ * e upgrades visuais em um único ponto centralizado.
+ */
+export function drawStickFigure(
+  graphics,
+  color,
+  facing = 1,
+  pose = 'idle',
+  auraColor = null,
+  appearanceState = null,
+  motion = null
+) {
+  CharacterAppearanceSystem.renderCharacter(graphics, {
+    color,
+    facing,
+    pose,
+    auraColor,
+    appearanceState,
+    motion,
+  });
+}
+
+/**
+ * Renderizador desacoplado da entidade Player:
+ * - Escala visual (upgrades × personagem × habilidade × pulso de força × squash/stretch)
+ * - Efeitos de modo de força (`powerFx`)
+ * - Sombra/aura de bebida (`spriteUnderlay`)
+ * - Sincronização de spritesheet + formas especiais (carro, formiga, Fiat Mobi, CSS) + fallback stick figure
+ */
+export class PlayerRenderer {
+  constructor(player) {
+    this.player = player;
+  }
+
+  applyVisualScale() {
+    const p = this.player;
+    if (!p.visual?.setScale) return;
+    const charScale = p.state?.multipliers?.bodyScale ?? 1;
+    const pulse = p.powerMode
+      ? 1.1 + Math.sin(p.animTimeMs * 0.012) * 0.04
+      : 1;
+    const scale =
+      (p.upgradeAppearance?.scale ?? 1) *
+      charScale *
+      p.abilityVisualScale *
+      pulse;
+    const spriteBaseScale = p.useSpritesheet
+      ? (p.spritesheetConfig?.baseScale ?? 1)
+      : 1;
+    p.visual.setScale(
+      scale * spriteBaseScale * (p.squashScaleX ?? 1),
+      scale * spriteBaseScale * (p.squashScaleY ?? 1)
+    );
+    if (p.abilityGraphics?.setScale) {
+      p.abilityGraphics.setScale(
+        scale * (p.squashScaleX ?? 1),
+        scale * (p.squashScaleY ?? 1)
+      );
+    }
+    if (p.face) {
+      p.face.setScale?.(scale * 0.105);
+      p.face.setFlipX?.(p.facing < 0);
+    }
+  }
+
+  drawPowerFx() {
+    const p = this.player;
+    if (!p.powerFx) return;
+    p.powerFx.setVisible?.(true);
+    const cx = p.body.x + p.body.halfWidth;
+    const cy = p.body.y + p.body.halfHeight;
+    const t = p.animTimeMs * 0.012;
+    const h = p.body.height;
+    const g = p.powerFx;
+    const intensity = 0.35 + (p.powerStacks / 10) * 0.65;
+    g.clear();
+    g.setPosition(cx, cy);
+    for (let i = 0; i < 3; i += 1) {
+      const r = 1 + i * 0.22 + Math.sin(t + i) * 0.07;
+      g.fillStyle(
+        i === 0 ? 0xfacc15 : i === 1 ? 0xf97316 : 0xef4444,
+        (0.2 - i * 0.04) * intensity
+      );
+      g.fillEllipse(0, 0, h * 0.95 * r, h * 1.3 * r);
+    }
+    g.lineStyle(3, 0xfacc15, 0.45 + intensity * 0.45);
+    g.strokeEllipse(
+      0,
+      0,
+      h * 0.95 + Math.sin(t * 1.3) * 4,
+      h * 1.3 + Math.sin(t * 1.3) * 5
+    );
+    // Chamas subindo
+    const flameCount = 5 + p.powerStacks;
+    for (let i = 0; i < flameCount; i += 1) {
+      const ph = (t * 0.7 + i / flameCount) % 1;
+      const fx = (i - (flameCount - 1) / 2) * h * 0.13;
+      g.fillStyle(0xfb923c, (1 - ph) * intensity);
+      g.fillTriangle(
+        fx - 4,
+        h * 0.45 - ph * h,
+        fx + 4,
+        h * 0.45 - ph * h,
+        fx,
+        h * 0.45 - ph * h - 12 - ph * 6
+      );
+    }
+  }
+
+  getVisualFootOffset() {
+    const p = this.player;
+    const visualScale = Math.abs(p.visual?.scaleY ?? p.visual?.scale ?? 1);
+    return (
+      (p.body?.halfHeight ?? p.physicsConfig.PLAYER_BODY_HEIGHT / 2) /
+      Math.max(0.001, visualScale)
+    );
+  }
+
+  redrawSpriteUnderlay() {
+    const p = this.player;
+    if (!p.spriteUnderlay) return;
+    const g = p.spriteUnderlay;
+    g.clear();
+
+    const grounded = p.isGrounded();
+    const charScale = p.state?.multipliers?.bodyScale ?? 1;
+    const scale =
+      (p.upgradeAppearance?.scale ?? 1) * charScale * p.abilityVisualScale;
+
+    drawGroundShadow(g, {
+      grounded,
+      scale,
+      baseWidthGrounded: 34,
+      baseWidthAir: 22,
+      baseHeight: 8,
+    });
+
+    // Aura pulsante de bebida ativa
+    if (
+      !p.isDead() &&
+      p.activeAuraColor !== null &&
+      p.activeAuraColor !== undefined
+    ) {
+      const pulse = 1 + Math.sin(p.animTimeMs * 0.01) * 0.08;
+      const bodyH = p.body?.height ?? p.physicsConfig.PLAYER_BODY_HEIGHT;
+      const auraW = bodyH * 0.82 * pulse;
+      const auraH = bodyH * 1.12 * pulse;
+      const auraY = -bodyH * 0.5;
+      g.fillStyle(p.activeAuraColor, 0.16);
+      if (typeof g.fillEllipse === 'function') {
+        g.fillEllipse(0, auraY, auraW, auraH);
+      } else {
+        g.fillCircle?.(0, auraY, auraW / 2);
+      }
+      g.lineStyle(2.2, p.activeAuraColor, 0.85);
+      if (typeof g.strokeEllipse === 'function') {
+        g.strokeEllipse(0, auraY, auraW, auraH);
+      } else {
+        g.strokeCircle?.(0, auraY, auraW / 2);
+      }
+    }
+  }
+
+  updateSpriteVisual() {
+    const p = this.player;
+
+    // Formas CSS (Queijo com Pelos / Formiga Pisa Ligeiro): oculta sprite Phaser, mantém sombra
+    if (p.abilityForm === 'cheese_css' || p.abilityForm === 'ant_css') {
+      p.visual?.setVisible?.(false);
+      p.abilityGraphics?.setVisible?.(false);
+      p.spriteUnderlay?.setVisible?.(true);
+      this.redrawSpriteUnderlay();
+      return;
+    }
+
+    if (
+      p.abilityForm === 'car' ||
+      p.abilityForm === 'car_loaded' ||
+      p.abilityForm === 'ant' ||
+      p.abilityForm === 'mobi_dash'
+    ) {
+      p.visual?.setVisible?.(false);
+      p.spriteUnderlay?.setVisible?.(false);
+      if (!p.abilityGraphics && typeof p.scene?.add?.graphics === 'function') {
+        p.abilityGraphics = p.scene.add.graphics({
+          x: p.body?.x ?? 0,
+          y: p.body?.y ?? 0,
+        });
+        p.abilityGraphics.setDepth?.(10);
+        this.applyVisualScale();
+      }
+      if (p.abilityGraphics) {
+        p.abilityGraphics.setVisible?.(true);
+        if (p.abilityForm === 'mobi_dash') {
+          drawFiatMobi(p.abilityGraphics, {
+            facing: p.facing,
+            timeMs: p.animTimeMs,
+            footOffset: this.getVisualFootOffset(),
+          });
+        } else if (p.abilityForm === 'ant') {
+          drawAntForm(p.abilityGraphics, {
+            color: p.state.color,
+            facing: p.facing,
+            timeMs: p.animTimeMs,
+            footOffset: this.getVisualFootOffset(),
+          });
+        } else {
+          drawCar(p.abilityGraphics, {
+            color: p.state.color,
+            facing: p.facing,
+            timeMs: p.animTimeMs,
+            footOffset: this.getVisualFootOffset(),
+            passengersCount: p.abilityPassengersCount ?? 0,
+          });
+        }
+      }
+      return;
+    }
+
+    if (p.abilityGraphics) {
+      p.abilityGraphics.setVisible?.(false);
+    }
+    p.visual?.setVisible?.(true);
+    p.spriteUnderlay?.setVisible?.(true);
+    p.visual?.setFlipX?.(p.facing < 0);
+
+    const tintColor =
+      p.abilityForm === 'old_melissa'
+        ? 0xe2e8f0
+        : p.abilityForm === 'drinking_velho_barreiro'
+          ? 0xf9a8d4
+          : null;
+    applySpriteFlashOrTint(p.visual, {
+      flashActive: p.flashTimerMs > 0,
+      tintColor,
+    });
+
+    let animName = resolveFighterAnimName({
+      isDead: p.isDead(),
+      hurtActive: p.hurtKnockbackTimerMs > 0 || p.flashTimerMs > 0,
+      combatPose: p.combatPose,
+      isDashing: p.dashTimerMs > 0,
+      isGrounded: p.isGrounded(),
+      velocityX: p.body?.velocity?.x ?? 0,
+    });
+
+    // Tonegi Super Revolução: utiliza os sprites de martelo e foice da linha 7
+    if (p.abilityForm === 'revolution' && !p.isDead()) {
+      if (animName === 'light' || animName === 'heavy' || animName === 'special') {
+        animName = 'revolution_attack';
+      } else if (animName === 'walk' || animName === 'dash') {
+        animName = 'revolution_walk';
+      } else {
+        animName = 'revolution_idle';
+      }
+    }
+
+    p._activeSpriteAnim = playFighterSpriteAnim(
+      p.scene,
+      p.visual,
+      p.spritesheetConfig?.key,
+      animName,
+      {
+        activeAnimKey: p._activeSpriteAnim,
+        oneShotAnims: PLAYER_ONE_SHOT_ANIMS,
+      }
+    );
+
+    this.redrawSpriteUnderlay();
+  }
+
+  redrawVisual() {
+    const p = this.player;
+    if (p.useSpritesheet) {
+      this.updateSpriteVisual();
+      return;
+    }
+
+    p.visual?.setVisible?.(true);
+    const color = p.isDead()
+      ? 0x64748b
+      : p.flashTimerMs > 0
+        ? 0xffffff
+        : p.state.color;
+    const auraColor = p.isDead() ? null : p.activeAuraColor;
+    const effectivePose =
+      p.combatPose !== 'idle'
+        ? p.combatPose
+        : p.dashTimerMs > 0
+          ? 'dash'
+          : p.locomotionPose;
+
+    const motion = {
+      animTimeMs: p.animTimeMs,
+      vx: p.body?.velocity?.x ?? 0,
+      vy: p.body?.velocity?.y ?? 0,
+      grounded: p.isGrounded(),
+      attackProgress: p.attackProgress,
+    };
+
+    if (p.abilityForm === 'car') {
+      drawCar(p.visual, {
+        color: p.state.color,
+        facing: p.facing,
+        timeMs: p.animTimeMs,
+        footOffset: this.getVisualFootOffset(),
+      });
+      p.face?.setVisible?.(false);
+      return;
+    }
+    if (p.abilityForm === 'ant') {
+      drawAntForm(p.visual, {
+        color: p.state.color,
+        facing: p.facing,
+        timeMs: p.animTimeMs,
+        footOffset: this.getVisualFootOffset(),
+      });
+      p.face?.setVisible?.(false);
+      return;
+    }
+
+    p.face?.setVisible?.(true);
+    drawStickFigure(
+      p.visual,
+      color,
+      p.facing,
+      effectivePose,
+      auraColor,
+      p.appearanceState,
+      motion
+    );
+  }
+}

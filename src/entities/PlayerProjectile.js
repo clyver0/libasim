@@ -1,6 +1,7 @@
 import { DamageCalculator } from '../combat/DamageCalculator.js';
 import { COMBAT } from '../constants/combat.js';
 import { TYPOGRAPHY } from '../constants/typography.js';
+import { getEntityHurtbox, getEntityOrigin } from '../utils/entityBounds.js';
 
 let playerProjectileSeq = 0;
 
@@ -185,9 +186,7 @@ export class PlayerProjectile {
     const hitTargets = [];
     for (const target of targets) {
       if (!target || target.isDead?.() || target.isInvulnerable?.()) continue;
-      const origin = target.getCombatOrigin
-        ? target.getCombatOrigin()
-        : { x: target.x ?? 0, y: target.y ?? 0 };
+      const origin = getEntityOrigin(target);
       const dist = Math.hypot(origin.x - this.x, origin.y - this.y);
       if (dist <= this.explosionRadius) {
         const dir = origin.x >= this.x ? 1 : -1;
@@ -219,7 +218,7 @@ export class PlayerProjectile {
     // Colisão com alvos
     for (const target of targets) {
       if (!target || target.isDead?.() || target.isInvulnerable?.()) continue;
-      const hurtbox = target.getHurtbox ? target.getHurtbox() : target.hurtbox;
+      const hurtbox = getEntityHurtbox(target);
       if (this._intersectsBox(hurtbox)) {
         if (this.explosive) {
           this._triggerExplosion(targets);

@@ -1,13 +1,9 @@
 import { CombatSystem } from '../combat/CombatSystem.js';
 import { Hitbox } from '../combat/Hitbox.js';
 import { ENEMY_CONFIG } from '../constants/enemies.js';
-import {
-  canUseSpritesheet,
-  getSpritesheetAnimKey,
-  resolveFighterAnimName,
-} from '../systems/SpriteAnimationSystem.js';
+import { canUseSpritesheet } from '../systems/SpriteAnimationSystem.js';
 import { EnemyState } from './EnemyState.js';
-import { drawStickFigure } from './Player.js';
+import { EnemyRenderer } from './renderers/EnemyRenderer.js';
 
 /**
  * Entidade de inimigo comum.
@@ -174,202 +170,27 @@ export class Enemy {
     };
   }
 
+  _getRenderer() {
+    if (!this.renderer) {
+      this.renderer = new EnemyRenderer(this);
+    }
+    return this.renderer;
+  }
+
   _getPoseAndColor() {
-    const behavior = this.state.behaviorState;
-    if (this.flashTimerMs > 0) {
-      return { pose: 'idle', color: 0xffffff };
-    }
-    if (behavior === ENEMY_CONFIG.STATES.WINDUP) {
-      return { pose: 'special', color: 0xfbbf24 };
-    }
-    if (behavior === ENEMY_CONFIG.STATES.ATTACKING) {
-      return { pose: 'light', color: this.state.color };
-    }
-    return { pose: 'idle', color: this.state.color };
+    return this._getRenderer().getPoseAndColor();
   }
 
   _updateSpriteVisual() {
-    this.visual?.setFlipX?.(this.facing < 0);
-
-    if (this.flashTimerMs > 0) {
-      if (typeof this.visual?.setTintFill === 'function') {
-        this.visual.setTintFill(0xffffff);
-      } else {
-        this.visual?.setTint?.(0xffffff);
-      }
-    } else {
-      this.visual?.clearTint?.();
-    }
-
-    const behavior = this.state.behaviorState;
-    const combatPose =
-      behavior === ENEMY_CONFIG.STATES.WINDUP
-        ? 'special'
-        : behavior === ENEMY_CONFIG.STATES.ATTACKING ||
-            behavior === ENEMY_CONFIG.STATES.RECOVERING
-          ? 'light'
-          : 'idle';
-
-    const animName = resolveFighterAnimName({
-      isDead: this.isDead(),
-      hurtActive: this.hurtTimerMs > 0 || this.flashTimerMs > 0,
-      combatPose,
-      isDashing: false,
-      isGrounded: this.isGrounded(),
-      velocityX: this.body?.velocity?.x ?? 0,
-    });
-    const animKey = getSpritesheetAnimKey(this.spritesheetConfig.key, animName);
-    const animExists =
-      !this.scene?.anims?.exists || this.scene.anims.exists(animKey);
-    if (animExists && typeof this.visual?.anims?.play === 'function') {
-      this.visual.anims.play(animKey, true);
-      this._activeSpriteAnim = animKey;
-    }
-
-    if (this.spriteUnderlay) {
-      const g = this.spriteUnderlay;
-      g.clear();
-      const grounded = this.isGrounded();
-      const scale = this.state.visualPreset?.scale ?? 1;
-      g.fillStyle(0x020617, grounded ? 0.44 : 0.22);
-      if (typeof g.fillEllipse === 'function') {
-        g.fillEllipse(0, 1, (grounded ? 30 : 20) * scale, 7 * scale);
-      } else {
-        g.fillCircle?.(0, 1, 14 * scale);
-      }
-      if (!this.isDead() && this.hasActiveSuperArmor()) {
-        g.lineStyle(2.5, 0xfbbf24, 0.85);
-        g.strokeEllipse?.(0, -this.state.bodyHeight * 0.5, this.state.bodyWidth * 1.4, this.state.bodyHeight * 1.15);
-      }
-    }
+    this._getRenderer().updateSpriteVisual();
   }
 
   _redrawVisual() {
-    if (!this.visual || this.destroyed) return;
-    if (this.useSpritesheet) {
-      this._updateSpriteVisual();
-      return;
-    }
-    const base = this._getPoseAndColor();
-    const behavior = this.state.behaviorState;
-    let attackProgress = 0.5;
-    if (behavior === ENEMY_CONFIG.STATES.ATTACKING && this.state.attack.activeMs > 0) {
-      const elapsed = Math.max(0, this.state.attack.activeMs - this.attackTimerMs);
-      attackProgress = Math.min(0.68, (elapsed / this.state.attack.activeMs) * 0.68);
-    } else if (behavior === ENEMY_CONFIG.STATES.RECOVERING && this.state.attack.recoveryMs > 0) {
-      const elapsed = Math.max(0, this.state.attack.recoveryMs - this.attackTimerMs);
-      attackProgress = Math.min(1, 0.68 + (elapsed / this.state.attack.recoveryMs) * 0.32);
-    }
-
-    const pose =
-      behavior === ENEMY_CONFIG.STATES.RECOVERING ? 'light' : base.pose;
-    const preset = this.state.visualPreset;
-    const appearanceOpts = {
-      scale: preset?.scale ?? 1,
-      armStrokeWidth: preset?.armStrokeWidth ?? 3.4,
-      torsoStrokeWidth: preset?.torsoStrokeWidth ?? 3.4,
-      extraFat: Boolean(preset?.extraFat),
-      activeTypes: preset?.activeTypes ?? ['ninja_headband'],
-      hasHardHat: false,
-      hasLuckyHat: false,
-      hasChaosCrown: false,
-      headStack: { hardHatOffsetY: 0, luckyHatOffsetY: 0, crownOffsetY: 0 },
-    };
-    const motionOpts = {
-      animTimeMs: this.animTimeMs,
-      vx: this.body?.velocity?.x ?? 0,
-      vy: this.body?.velocity?.y ?? 0,
-      grounded: this.isGrounded(),
-      attackProgress,
-    };
-
-    const superArmorActive = this.hasActiveSuperArmor();
-    const auraColor = superArmorActive ? 0xfbbf24 : null;
-
-    drawStickFigure(
-      this.visual,
-      base.color,
-      this.facing,
-      pose,
-      auraColor,
-      appearanceOpts,
-      motionOpts
-    );
-
-    if (this.isDuo && this.visualPartner) {
-      drawStickFigure(
-        this.visualPartner,
-        base.color,
-        this.facing,
-        pose,
-        auraColor,
-        appearanceOpts,
-        motionOpts
-      );
-      // Desenha as mãos dadas conectando os dois bonecos do Duplo (permanecem juntos até morrer)
-      if (this.visual?.lineBetween) {
-        const handY = 1;
-        this.visual.lineStyle?.(6, 0x020617, 0.92);
-        this.visual.lineBetween(4, handY, 20, handY);
-        this.visual.lineStyle?.(3.4, base.color, 1);
-        this.visual.lineBetween(4, handY, 20, handY);
-        this.visual.fillStyle?.(0xfef08a, 0.95);
-        this.visual.fillCircle?.(12, handY, 3.5);
-      }
-    }
-
-    // Cordas da Prisão do Malbec envolvendo o corpo enquanto preso
-    if (this.isTrapped() && this.visual?.lineStyle) {
-      const halfW = Math.max(12, this.state.bodyWidth * 0.42);
-      const halfH = Math.max(18, this.state.bodyHeight * 0.36);
-      this.visual.lineStyle(3.5, 0x78350f, 0.95);
-      for (let i = -2; i <= 2; i += 1) {
-        const ry = i * (halfH * 0.38);
-        this.visual.lineBetween(-halfW, ry - 3, halfW, ry + 3);
-      }
-      this.visual.lineStyle(2.2, 0xd97706, 0.95);
-      for (let i = -2; i <= 2; i += 1) {
-        const ry = i * (halfH * 0.38);
-        this.visual.lineBetween(-halfW, ry + 2, halfW, ry - 2);
-      }
-      this.visual.fillStyle?.(0x9f1239, 0.95);
-      this.visual.fillCircle?.(0, 0, 5);
-    }
-
-    // Telegraph claro acima da cabeça durante WINDUP (reforçado para Super Armor / Tank)
-    if (behavior === ENEMY_CONFIG.STATES.WINDUP && this.visual?.fillStyle) {
-      const headY = -(this.state.bodyHeight / 2) - 22;
-      const pulse = 1 + Math.sin(this.animTimeMs * 0.04) * 0.25;
-      if (superArmorActive) {
-        this.visual.lineStyle?.(3, 0xfbbf24, 0.95);
-        this.visual.strokeCircle?.(0, headY - 2, 16 * pulse);
-      }
-      this.visual.fillStyle(0xfef08a, 0.95);
-      this.visual.fillRect(-2 * pulse, headY - 10 * pulse, 4 * pulse, 10 * pulse);
-      this.visual.fillCircle(0, headY + 4 * pulse, 2.5 * pulse);
-      this.visual.lineStyle?.(2, 0xef4444, 0.9);
-      this.visual.strokeCircle?.(0, headY - 2, 11 * pulse);
-    }
+    this._getRenderer().redrawVisual();
   }
 
   _redrawHpBar() {
-    if (!this.hpBar || this.destroyed) return;
-    const key = `${this.state.currentHp}/${this.state.maxHp}`;
-    if (key === this._lastHpKey) return;
-
-    this._lastHpKey = key;
-    this.hpBar.clear();
-    const barWidth = 34;
-    const barHeight = 5;
-    const ratio = Math.max(0, this.state.currentHp / this.state.maxHp);
-    const offsetY = -this.state.bodyHeight / 2 - 12;
-
-    this.hpBar.fillStyle(0x020617, 0.92);
-    this.hpBar.fillRect(-barWidth / 2 - 1, offsetY - 1, barWidth + 2, barHeight + 2);
-    this.hpBar.fillStyle(0x1e293b, 0.95);
-    this.hpBar.fillRect(-barWidth / 2, offsetY, barWidth, barHeight);
-    this.hpBar.fillStyle(this.state.color ?? 0xf43f5e, 1);
-    this.hpBar.fillRect(-barWidth / 2, offsetY, barWidth * ratio, barHeight);
+    this._getRenderer().redrawHpBar();
   }
 
   isTrapped() {
