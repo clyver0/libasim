@@ -202,16 +202,12 @@ export class DevToolsController {
 
     if (simulateLoadout) {
       const targetUpgradeCount = officialVisits;
-      const targetDrinkCount = officialVisits * this.drinksPerPhaseStep;
 
       // Em recuo de fase (ou retorno à Fase 1), reconstrói a partir do estado limpo para manter proporcionalidade
       const currentUpgradesCount =
         this.upgradeSystem?.getAcquiredUpgrades().length ?? 0;
       if (clampedPhaseId === 1 || currentUpgradesCount > targetUpgradeCount) {
         this.upgradeSystem?.reset(playerState);
-        this.drinkEffectManager?.clear(playerState);
-      } else {
-        // Renova bebidas temporárias proporcionalmente à nova fase
         this.drinkEffectManager?.clear(playerState);
       }
 
@@ -228,28 +224,6 @@ export class DevToolsController {
         );
         if (acquired) {
           simulatedUpgrades.push(acquired);
-          if (acquired.temporaryDrinkEffect && this.drinkEffectManager && playerState) {
-            this.drinkEffectManager.applyDrink(
-              {
-                ...acquired.temporaryDrinkEffect,
-                id: `${acquired.id}_effect`,
-                name: acquired.name,
-              },
-              playerState
-            );
-          }
-        }
-      }
-
-      for (let i = 0; i < targetDrinkCount; i += 1) {
-        if (!this.drinkSystem || !this.drinkEffectManager || !playerState) break;
-        const rarityBonus = playerState.gameplayModifiers?.drinkRarityBonus ?? 0;
-        const pickedDrink = this.drinkSystem.pickDrink({ rarityBonus });
-        if (!pickedDrink) break;
-        const applied = this.drinkEffectManager.applyDrink(pickedDrink, playerState);
-        if (applied) {
-          simulatedDrinks.push(pickedDrink);
-          this.runManager?.registerDrinkCollected?.();
         }
       }
     }
@@ -284,6 +258,40 @@ export class DevToolsController {
       autoProgressionEnabled: this.autoProgressionEnabled,
       simulatedEnemiesInStep: this.simulatedEnemiesInStep,
       enemiesPerPhase: this.enemiesPerPhase,
+    };
+  }
+
+  /**
+   * Prepara o estado da run para ir direto ao Boss 1 — Breno (fim da Fase 2, 50 abates)
+   * ou ao Boss Final (fim da Fase 4, 100 abates).
+   */
+  prepareBossEncounter(bossType = 'final') {
+    const isMini = bossType === 'mini';
+    const targetPhaseId = isMini ? 2 : this.maxPhaseId;
+    const result = this.selectPhase(targetPhaseId, {
+      simulateLoadout: true,
+      source: isMini ? 'dev_mini_boss' : 'dev_final_boss',
+    });
+
+    const targetKills = isMini
+      ? 2 * this.enemiesPerPhase
+      : this.spawnSystem?.totalTarget ?? 100;
+
+    if (this.spawnSystem) {
+      this.spawnSystem.defeatedIds.clear();
+      this.spawnSystem.removedIds.clear();
+      for (let i = 1; i <= targetKills; i += 1) {
+        this.spawnSystem.defeatedIds.add(`dev_sim_${i}`);
+      }
+      this.spawnSystem.defeatedCount = targetKills;
+      this.spawnSystem.allDefeatedNotified =
+        targetKills >= this.spawnSystem.totalTarget;
+    }
+
+    return {
+      ...result,
+      bossType: isMini ? 'mini' : 'final',
+      defeatedCount: targetKills,
     };
   }
 }

@@ -21,6 +21,8 @@ export class RunManager {
     this.specialShopsVisited = 0;
     this.drinksCollected = 0;
     this.acquiredUpgrades = [];
+    this.boss1Spawned = false;
+    this.boss1Defeated = false;
     this.miniBossSpawned = false;
     this.miniBossDefeated = false;
     this.bossSpawned = false;
@@ -59,6 +61,14 @@ export class RunManager {
 
   registerDrinkCollected() {
     this.drinksCollected += 1;
+  }
+
+  markBoss1Spawned() {
+    this.boss1Spawned = true;
+  }
+
+  markBoss1Defeated() {
+    this.boss1Defeated = true;
   }
 
   markMiniBossSpawned() {
@@ -109,6 +119,8 @@ export class RunManager {
       specialShopsVisited: this.specialShopsVisited,
       drinksCollected: this.drinksCollected,
       acquiredUpgrades: [...this.acquiredUpgrades],
+      boss1Spawned: this.boss1Spawned,
+      boss1Defeated: this.boss1Defeated,
       miniBossSpawned: this.miniBossSpawned,
       miniBossDefeated: this.miniBossDefeated,
       bossSpawned: this.bossSpawned,

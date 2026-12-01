@@ -396,12 +396,48 @@ describe('Etapa 7 — Combos em Camadas, Ranged (C), Novos Combos & Super por Te
     expect(nearEnemy.isTrapped()).toBe(false);
   });
 
-  it('migra os 3 Supers para recarga de 60s, amplia duração do Piri e faz Tonegi invocar mini-tonegis', () => {
+  it('migra os 3 Supers para recarga de 60s, amplia duração do Piri e faz Tonegi invocar clones iguais ao Tonegi (40% HP, mesma hitbox e golpes padrão)', () => {
     for (const ability of Object.values(ABILITIES)) {
       expect(ability.chargeType).toBe('cooldown');
       expect(ability.cooldownMs).toBe(SUPER_COOLDOWN_MS);
       expect(ability.cooldownMs).toBe(60000);
     }
     expect(ABILITIES.o_fit_se_calou.durationMs).toBeGreaterThanOrEqual(9000);
+
+    const scene = createMockScene();
+    const tonegi = new Player(scene, 200, 440, getCharacterById('tonegi'));
+    const antManager = new AntManager({ scene, random: () => 0.5 });
+    const enemy = new Enemy(scene, 224, 440, ENEMY_TYPES[0], { id: 'e_clone_target' });
+    const enemyStartHp = enemy.state.currentHp;
+
+    const runtime = new AbilityRuntime({
+      scene,
+      player: tonegi,
+      antManager,
+      random: () => 0.5,
+    });
+    runtime.update(SUPER_COOLDOWN_MS);
+    expect(runtime.tryActivate()).toBe(true);
+    runtime.update(400);
+
+    expect(antManager.allies.length).toBeGreaterThan(0);
+    const clone = antManager.allies[0];
+    // 40% do HP máximo do Tonegi e mesma hitbox do Tonegi
+    expect(clone.maxHp).toBe(Math.round(tonegi.state.effectiveStats.maxHp * 0.4));
+    expect(clone.body.width).toBe(tonegi.body.width);
+    expect(clone.body.height).toBe(tonegi.body.height);
+
+    // Bate nos inimigos usando golpes padrão (sem combos)
+    antManager.update(50, {
+      player: tonegi,
+      allyTargets: [enemy],
+      ownerStrength: tonegi.state.effectiveStats.strength,
+    });
+    expect(enemy.state.currentHp).toBeLessThan(enemyStartHp);
+    expect(clone.attackAnimTimerMs).toBeGreaterThan(0);
+
+    // Morre normalmente ao zerar o HP
+    clone.onHit({ damage: clone.hp + 10, direction: -1 });
+    expect(clone.isDead()).toBe(true);
   });
 });

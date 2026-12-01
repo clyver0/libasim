@@ -5,7 +5,7 @@ import { SOUND_KEYS, registerDefaultSoundBank } from '../audio/SoundBank.js';
 import { CombatSystem } from '../combat/CombatSystem.js';
 import { ComboSystem } from '../combat/ComboSystem.js';
 import { ATTACK_TYPES, COMBOS } from '../data/attacks.js';
-import { BOSS_CONFIG } from '../constants/boss.js';
+import { BOSS_CONFIG, BRENO_CONFIG } from '../constants/boss.js';
 import {
   AUDIO_CONFIG,
   CINEMATIC_CONFIG,
@@ -25,6 +25,7 @@ import {
 } from '../constants/styleguide.js';
 import { TYPOGRAPHY } from '../constants/typography.js';
 import {
+  BRENO_BOSS_DATA,
   DEFAULT_BOSS_DATA,
   DEFAULT_MINI_BOSS_DATA,
   scaleBossData,
@@ -35,8 +36,10 @@ import {
   describeDrinkModifiers,
   getDrinkById,
 } from '../data/drinks.js';
-import { pickEnemyTypeForProgress } from '../data/enemies.js';
+import { ENEMY_TYPES, pickEnemyTypeForProgress } from '../data/enemies.js';
 import { Boss } from '../entities/Boss.js';
+import { BrenoBoss } from '../entities/BrenoBoss.js';
+import { BrenoGirlfriend } from '../entities/BrenoGirlfriend.js';
 import { Drink } from '../entities/Drink.js';
 import { Enemy } from '../entities/Enemy.js';
 import { EnemyProjectile } from '../entities/EnemyProjectile.js';
@@ -45,6 +48,7 @@ import { Player } from '../entities/Player.js';
 import { AbilityRuntime } from '../systems/AbilityRuntime.js';
 import { AntManager } from '../systems/AntManager.js';
 import { BossAI } from '../systems/BossAI.js';
+import { BrenoAI } from '../systems/BrenoAI.js';
 import { CharacterAppearanceSystem } from '../systems/CharacterAppearanceSystem.js';
 import { ComboEffectRuntime } from '../systems/ComboEffectRuntime.js';
 import {
@@ -70,6 +74,10 @@ import { PlatformGenerator } from '../systems/PlatformGenerator.js';
 import { RunManager } from '../systems/RunManager.js';
 import { ShopSystem } from '../systems/ShopSystem.js';
 import { SpawnSystem } from '../systems/SpawnSystem.js';
+import {
+  preloadSpritesheets,
+  registerSpritesheetAnimations,
+} from '../systems/SpriteAnimationSystem.js';
 import { UpgradeSystem } from '../systems/UpgradeSystem.js';
 import { AbilityHud } from '../ui/AbilityHud.js';
 import {
@@ -215,6 +223,7 @@ export class MainScene extends Phaser.Scene {
         this.load.image(character.portraitKey, character.portraitSrc);
       }
     }
+    preloadSpritesheets(this, [...CHARACTERS, ...ENEMY_TYPES]);
     for (const drink of DRINKS) {
       if (drink.spriteKey && drink.spriteFile) {
         this.load.image(
@@ -273,6 +282,14 @@ export class MainScene extends Phaser.Scene {
     this.enemyProjectiles = [];
     this.drinks = [];
     this.goldenCharacter = null;
+    this.brenoBoss = null;
+    this.brenoGirlfriend = null;
+    this.brenoArenaLeft = null;
+    this.fallingPlatformDebris = [];
+    this.brenoAI = new BrenoAI();
+    this.brenoCheirarPoOverlay = null;
+    this.brenoCheirarPoActive = false;
+    this._brenoTremorTimerMs = 0;
     this.miniBoss = null;
     this.boss = null;
     this.activeBurstsCount = 0;
@@ -354,6 +371,9 @@ export class MainScene extends Phaser.Scene {
     this._syncTrackColliders();
     this.currentLayout = this.trackSystem.getActiveLayout();
     renderArenaPlatforms(this.platformVisualGraphics, this.currentLayout, 0);
+
+    // Registra animações de spritesheets (personagens e inimigos configurados)
+    registerSpritesheetAnimations(this, [...CHARACTERS, ...ENEMY_TYPES]);
 
     // Instancia o personagem selecionado com corrida contínua para a direita
     const characterData = getCharacterById(this.selectedCharacterId);
@@ -598,7 +618,7 @@ export class MainScene extends Phaser.Scene {
     this._onPauseKeyDown = () => {
       if (this.secretModeModalOpen) return;
       if (!this.pauseMenuOpen && this.comboGuide?.visible) {
-        this.comboGuide.toggle();
+        this._toggleComboGuide();
         return;
       }
       this._togglePauseMenu();
@@ -607,19 +627,37 @@ export class MainScene extends Phaser.Scene {
     for (const eventName of this.pauseKeyEvents) {
       this.input.keyboard.on(eventName, this._onPauseKeyDown);
     }
+    this._onComboGuideKeyDown = (event) => {
+      event?.preventDefault?.();
+      if (this.runEnded || this.pauseMenuOpen || this.secretModeModalOpen || this.shopSystem?.isOpen()) {
+        return;
+      }
+      if (this.phaseOpeningSystem?.isActive?.()) return;
+      this._toggleComboGuide();
+    };
+    this.input.keyboard.on('keydown-TAB', this._onComboGuideKeyDown);
     this.isDevToolsAvailable = isDevEnvironment();
     if (this.isDevToolsAvailable) {
       this.secretSequence = new KeySequenceDetector(['1', '2', '3', '4', '5']);
       this._onSecretKeyDown = (event) => this._handleSecretKeyDown(event);
       this.input.keyboard.on('keydown', this._onSecretKeyDown);
       this._onSecretModalKeyDown = (event) => {
-        if (
-          this.secretModeModalOpen &&
-          (event?.key === 'Enter' ||
-            event?.key === ' ' ||
-            event?.key === 'Escape')
-        ) {
+        if (!this.secretModeModalOpen) return;
+        const key = String(event?.key ?? '');
+        if (key === 'Escape' || key === ' ') {
           this._closeSecretModeModal();
+          return;
+        }
+        if (key === 'Enter') {
+          this._activateDevToolsModalFocus?.();
+          return;
+        }
+        if (key === 'ArrowLeft' || key === 'ArrowUp') {
+          this._moveDevToolsModalFocus?.(-1);
+          return;
+        }
+        if (key === 'ArrowRight' || key === 'ArrowDown') {
+          this._moveDevToolsModalFocus?.(1);
         }
       };
       this.input.keyboard.on('keydown', this._onSecretModalKeyDown);
@@ -821,16 +859,14 @@ export class MainScene extends Phaser.Scene {
       ? event.timeStamp
       : this.game?.loop?.now;
     if (this.secretSequence?.push(key, timestamp)) {
-      this._toggleCheatMode();
+      this._openDevToolsModal();
     }
   }
 
-  _toggleCheatMode() {
+  _openDevToolsModal() {
     if (!this.isDevToolsAvailable || !this.player || this.runEnded) return;
-    const enabled = !this.player.cheatMode;
-    this.player.setCheatMode(enabled);
     this.audio?.play(SOUND_KEYS.ABILITY_ACTIVATE);
-    this._showSecretModeModal(enabled);
+    this._showSecretModeModal(Boolean(this.player.cheatMode));
   }
 
   _applyDevToolsPhaseChange(result) {
@@ -852,6 +888,19 @@ export class MainScene extends Phaser.Scene {
     this._clearAllDrinks();
     this._clearGoldenCharacter();
 
+    if (this.brenoBoss) {
+      this.brenoBoss.destroy();
+      this.brenoBoss = null;
+      this.musicDirector?.endBossMusic('boss_1_breno');
+    }
+    if (this.brenoGirlfriend) {
+      this.brenoGirlfriend.destroy();
+      this.brenoGirlfriend = null;
+    }
+    this.brenoArenaLeft = null;
+    this.trackSystem?.setPlatformsSuppressed?.(false);
+    this._clearFallingPlatformDebris();
+    this._setBrenoCheirarPoVisual(false);
     if (this.miniBoss) {
       this.bossGroup?.remove?.(this.miniBoss.collider, false, false);
       this.miniBoss.destroy();
@@ -865,6 +914,8 @@ export class MainScene extends Phaser.Scene {
       this.musicDirector?.endBossMusic('boss_final');
     }
     if (this.runManager) {
+      this.runManager.boss1Spawned = defeatedCount > BRENO_CONFIG.SPAWN_MILESTONE;
+      this.runManager.boss1Defeated = defeatedCount > BRENO_CONFIG.SPAWN_MILESTONE;
       this.runManager.miniBossSpawned = defeatedCount > BOSS_CONFIG.MINI_BOSS_MILESTONE;
       this.runManager.miniBossDefeated = defeatedCount > BOSS_CONFIG.MINI_BOSS_MILESTONE;
       this.runManager.bossSpawned = false;
@@ -879,12 +930,8 @@ export class MainScene extends Phaser.Scene {
     this.generatePlatforms(nextSeed);
     this._repositionPlayerSafelyAfterRegen();
 
-    // Ajusta sistemas de chuva de formigas, música, spawns e feedback de bebidas/HUD
-    if (phase?.antRain) {
-      this.antManager?.startRain();
-    } else {
-      this.antManager?.stopRain({ clearAnts: true });
-    }
+    // Garante que não haja chuva de formigas hostis na fase
+    this.antManager?.stopRain({ clearAnts: true });
     this.musicDirector?.startDefault({ fadeInMs: 250 });
     this.drinkSystem?.resume();
     this.spawnSystem?.resume();
@@ -947,7 +994,7 @@ export class MainScene extends Phaser.Scene {
       )
       .setInteractive();
     const panelW = 580;
-    const panelH = 384;
+    const panelH = 426;
     const cx = width / 2;
     const cy = height / 2;
 
@@ -956,7 +1003,7 @@ export class MainScene extends Phaser.Scene {
       .setStrokeStyle(3, enabled ? 0xfacc15 : 0x38bdf8);
 
     const headerTag = this.add
-      .text(cx, cy - 166, 'DEV TOOLS · AMBIENTE DE DESENVOLVIMENTO', {
+      .text(cx, cy - 186, 'DEV TOOLS · AMBIENTE DE DESENVOLVIMENTO', {
         fontFamily: TYPOGRAPHY.UI,
         fontSize: '11px',
         fontStyle: 'bold',
@@ -966,7 +1013,7 @@ export class MainScene extends Phaser.Scene {
       .setOrigin(0.5);
 
     const title = this.add
-      .text(cx, cy - 140, '', {
+      .text(cx, cy - 160, '', {
         fontFamily: TYPOGRAPHY.DISPLAY,
         fontSize: '24px',
         fontStyle: 'bold',
@@ -976,11 +1023,11 @@ export class MainScene extends Phaser.Scene {
       .setOrigin(0.5);
 
     const cheatBtn = this.add
-      .rectangle(cx, cy - 103, 270, 28, 0x1e293b, 1)
+      .rectangle(cx, cy - 123, 270, 28, 0x1e293b, 1)
       .setStrokeStyle(1.5, 0xfacc15)
       .setInteractive({ useHandCursor: true });
     const cheatBtnText = this.add
-      .text(cx, cy - 103, '', {
+      .text(cx, cy - 123, '', {
         fontFamily: TYPOGRAPHY.UI,
         fontSize: '12px',
         fontStyle: 'bold',
@@ -989,7 +1036,7 @@ export class MainScene extends Phaser.Scene {
       .setOrigin(0.5);
 
     const sectionTitle = this.add
-      .text(cx, cy - 66, 'PROGRESSÃO DE FASES (CENÁRIO · PERSPECTIVA · BUILD SIMULADA)', {
+      .text(cx, cy - 86, 'PROGRESSÃO DE FASES (CENÁRIO · PERSPECTIVA · BUILD SIMULADA)', {
         fontFamily: TYPOGRAPHY.UI,
         fontSize: '11.5px',
         fontStyle: 'bold',
@@ -1003,7 +1050,7 @@ export class MainScene extends Phaser.Scene {
     const btnW = 122;
     const btnGap = 12;
     const rowStartX = cx - ((phases.length - 1) * (btnW + btnGap)) / 2;
-    const phaseRowY = cy - 30;
+    const phaseRowY = cy - 50;
 
     phases.forEach((p, idx) => {
       const bx = rowStartX + idx * (btnW + btnGap);
@@ -1030,7 +1077,7 @@ export class MainScene extends Phaser.Scene {
       phaseButtons.push({ phase: p, rect, label });
     });
 
-    const actionRowY = cy + 24;
+    const actionRowY = cy + 4;
     const nextBtn = this.add
       .rectangle(cx - 134, actionRowY, 244, 34, 0x0369a1, 1)
       .setStrokeStyle(1.5, 0x38bdf8)
@@ -1057,8 +1104,35 @@ export class MainScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
 
+    const bossRowY = cy + 46;
+    const miniBossBtn = this.add
+      .rectangle(cx - 134, bossRowY, 244, 32, 0x431407, 1)
+      .setStrokeStyle(1.5, 0xfb923c)
+      .setInteractive({ useHandCursor: true });
+    const miniBossBtnText = this.add
+      .text(cx - 134, bossRowY, 'IR PARA MINI-BOSS (50)', {
+        fontFamily: TYPOGRAPHY.UI,
+        fontSize: '11.5px',
+        fontStyle: 'bold',
+        color: '#fdba74',
+      })
+      .setOrigin(0.5);
+
+    const finalBossBtn = this.add
+      .rectangle(cx + 134, bossRowY, 244, 32, 0x450a0a, 1)
+      .setStrokeStyle(1.5, 0xf87171)
+      .setInteractive({ useHandCursor: true });
+    const finalBossBtnText = this.add
+      .text(cx + 134, bossRowY, 'IR PARA BOSS FINAL (100)', {
+        fontFamily: TYPOGRAPHY.UI,
+        fontSize: '11.5px',
+        fontStyle: 'bold',
+        color: '#fca5a5',
+      })
+      .setOrigin(0.5);
+
     const statusSummary = this.add
-      .text(cx, cy + 76, '', {
+      .text(cx, cy + 94, '', {
         fontFamily: TYPOGRAPHY.UI,
         fontSize: '12px',
         color: '#e2e8f0',
@@ -1070,8 +1144,8 @@ export class MainScene extends Phaser.Scene {
     const hint = this.add
       .text(
         cx,
-        cy + 118,
-        'Atalho 1-2-3-4-5 reabre a Dev Tools • Enter / Espaço / Esc fecha.',
+        cy + 134,
+        'Setas: Navegar • Enter: Selecionar • Esc / Espaço: Fechar',
         {
           fontFamily: TYPOGRAPHY.UI,
           fontSize: '11px',
@@ -1082,11 +1156,11 @@ export class MainScene extends Phaser.Scene {
       .setOrigin(0.5);
 
     const button = this.add
-      .rectangle(cx, cy + 156, 190, 34, 0x0284c7, 1)
+      .rectangle(cx, cy + 174, 190, 34, 0x0284c7, 1)
       .setStrokeStyle(1.5, 0x7dd3fc)
       .setInteractive({ useHandCursor: true });
     const buttonText = this.add
-      .text(cx, cy + 156, 'CONTINUAR PARTIDA', {
+      .text(cx, cy + 174, 'CONTINUAR PARTIDA', {
         fontFamily: TYPOGRAPHY.UI,
         fontSize: '12.5px',
         fontStyle: 'bold',
@@ -1094,30 +1168,77 @@ export class MainScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
 
-    cheatBtn.on('pointerup', () => {
+    const triggerCheatToggle = () => {
       if (!this.player) return;
       const nextCheat = !this.player.cheatMode;
       this.player.setCheatMode(nextCheat);
       this.audio?.play(SOUND_KEYS.ABILITY_ACTIVATE);
       this._refreshSecretModeModalUI?.();
-    });
-
-    nextBtn.on('pointerup', () => {
+    };
+    const triggerNextPhase = () => {
       if (!this.devToolsController?.getSnapshot().canAdvance) return;
       this.audio?.play(SOUND_KEYS.UPGRADE_PICK);
       this.devToolsController.advanceToNextPhase({
         simulateLoadout: true,
         source: 'modal_next',
       });
-    });
-
-    autoBtn.on('pointerup', () => {
+    };
+    const triggerAutoToggle = () => {
       this.audio?.play(SOUND_KEYS.ABILITY_ACTIVATE);
       this.devToolsController?.toggleAutoProgression();
       this._refreshSecretModeModalUI?.();
-    });
+    };
+    const triggerGoToBoss = (bossType) => {
+      this.audio?.play(SOUND_KEYS.BOSS_SPAWN);
+      this.devToolsController?.prepareBossEncounter(bossType);
+      this._closeSecretModeModal();
+      for (const enemy of [...this.enemies]) {
+        this.removeEnemyWithoutDefeat(enemy);
+      }
+      if (bossType === 'mini') {
+        this._spawnBoss1Breno?.();
+      } else {
+        this._spawnBoss?.();
+      }
+    };
 
+    cheatBtn.on('pointerup', triggerCheatToggle);
+    nextBtn.on('pointerup', triggerNextPhase);
+    autoBtn.on('pointerup', triggerAutoToggle);
+    miniBossBtn.on('pointerup', () => triggerGoToBoss('mini'));
+    finalBossBtn.on('pointerup', () => triggerGoToBoss('final'));
     button.on('pointerup', () => this._closeSecretModeModal());
+
+    const focusActions = [
+      ...phaseButtons.map((b) => () => {
+        this.audio?.play(SOUND_KEYS.UPGRADE_PICK);
+        this.devToolsController?.selectPhase(b.phase.id, {
+          simulateLoadout: true,
+          source: 'modal_select',
+        });
+      }),
+      triggerNextPhase,
+      triggerAutoToggle,
+      () => triggerGoToBoss('mini'),
+      () => triggerGoToBoss('final'),
+      triggerCheatToggle,
+      () => this._closeSecretModeModal(),
+    ];
+    this._devToolsModalFocusIndex = Math.min(
+      Math.max(0, (this.phaseSystem?.currentPhaseId ?? 1) - 1),
+      Math.max(0, phaseButtons.length - 1)
+    );
+    this._moveDevToolsModalFocus = (delta) => {
+      const total = focusActions.length;
+      if (total <= 0) return;
+      this._devToolsModalFocusIndex =
+        (this._devToolsModalFocusIndex + delta + total) % total;
+      this._refreshSecretModeModalUI?.();
+    };
+    this._activateDevToolsModalFocus = () => {
+      const action = focusActions[this._devToolsModalFocusIndex];
+      action?.();
+    };
 
     this._refreshSecretModeModalUI = () => {
       const cheatActive = Boolean(this.player?.cheatMode);
@@ -1132,41 +1253,75 @@ export class MainScene extends Phaser.Scene {
       const upgradesCount = this.upgradeSystem?.getAcquiredUpgrades().length ?? 0;
       const drinksCount = this.drinkEffectManager?.getActiveEffects().length ?? 0;
 
+      const focusIdx = this._devToolsModalFocusIndex ?? 0;
+      const focusColor = 0xf8fafc;
+
       panel.setStrokeStyle?.(3, cheatActive ? 0xfacc15 : 0x38bdf8);
       title.setText?.(
         cheatActive ? 'MODO IMORTAL ATIVADO' : 'MODO IMORTAL DESATIVADO'
       );
       title.setColor?.(cheatActive ? '#facc15' : '#38bdf8');
       cheatBtn.setFillStyle?.(cheatActive ? 0x422006 : 0x1e293b, 1);
-      cheatBtn.setStrokeStyle?.(1.5, cheatActive ? 0xfacc15 : 0x64748b);
+      const cheatFocused = focusIdx === phaseButtons.length + 4;
+      cheatBtn.setStrokeStyle?.(
+        cheatFocused ? 2.5 : 1.5,
+        cheatFocused ? focusColor : cheatActive ? 0xfacc15 : 0x64748b
+      );
       cheatBtnText.setText?.(
         cheatActive ? 'Alternar Modo Imortal: ON' : 'Alternar Modo Imortal: OFF'
       );
 
-      for (const item of phaseButtons) {
+      phaseButtons.forEach((item, idx) => {
         const isCurrent = item.phase.id === devSnap.currentPhaseId;
+        const isFocused = focusIdx === idx;
         const accent = Number.parseInt(item.phase.color.replace('#', ''), 16);
         item.rect.setFillStyle?.(isCurrent ? 0x0c4a6e : 0x1e293b, 1);
-        item.rect.setStrokeStyle?.(isCurrent ? 2.5 : 1.5, isCurrent ? accent : 0x475569);
+        item.rect.setStrokeStyle?.(
+          isFocused || isCurrent ? 2.5 : 1.5,
+          isFocused ? focusColor : isCurrent ? accent : 0x475569
+        );
         item.label.setColor?.(isCurrent ? item.phase.color : '#cbd5e1');
-      }
+      });
 
+      const nextFocused = focusIdx === phaseButtons.length;
       nextBtn.setFillStyle?.(devSnap.canAdvance ? 0x0369a1 : 0x1e293b, 1);
       nextBtn.setStrokeStyle?.(
-        1.5,
-        devSnap.canAdvance ? 0x38bdf8 : 0x334155
+        nextFocused ? 2.5 : 1.5,
+        nextFocused ? focusColor : devSnap.canAdvance ? 0x38bdf8 : 0x334155
       );
       nextBtnText.setColor?.(devSnap.canAdvance ? '#f8fafc' : '#64748b');
 
       const autoOn = devSnap.autoProgressionEnabled;
+      const autoFocused = focusIdx === phaseButtons.length + 1;
       autoBtn.setFillStyle?.(autoOn ? 0x14532d : 0x1e293b, 1);
-      autoBtn.setStrokeStyle?.(1.5, autoOn ? 0x4ade80 : 0x64748b);
+      autoBtn.setStrokeStyle?.(
+        autoFocused ? 2.5 : 1.5,
+        autoFocused ? focusColor : autoOn ? 0x4ade80 : 0x64748b
+      );
       autoBtnText.setText?.(
         autoOn
           ? `AUTO (25 INIMIGOS): ON [${devSnap.simulatedEnemiesInStep}/${devSnap.enemiesPerPhase}]`
           : 'AUTO (A CADA 25 INIMIGOS): OFF'
       );
       autoBtnText.setColor?.(autoOn ? '#86efac' : '#cbd5e1');
+
+      const miniBossFocused = focusIdx === phaseButtons.length + 2;
+      miniBossBtn.setStrokeStyle?.(
+        miniBossFocused ? 2.5 : 1.5,
+        miniBossFocused ? focusColor : 0xfb923c
+      );
+
+      const finalBossFocused = focusIdx === phaseButtons.length + 3;
+      finalBossBtn.setStrokeStyle?.(
+        finalBossFocused ? 2.5 : 1.5,
+        finalBossFocused ? focusColor : 0xf87171
+      );
+
+      const closeFocused = focusIdx === phaseButtons.length + 5;
+      button.setStrokeStyle?.(
+        closeFocused ? 2.5 : 1.5,
+        closeFocused ? focusColor : 0x7dd3fc
+      );
 
       statusSummary.setText?.(
         `${curPhase?.name ?? 'FASE 1'} (${curPhase?.subtitle ?? ''}) · Visitas Loja: ${this.difficultySystem?.officialShopVisits ?? 0}\n` +
@@ -1187,6 +1342,10 @@ export class MainScene extends Phaser.Scene {
       nextBtnText,
       autoBtn,
       autoBtnText,
+      miniBossBtn,
+      miniBossBtnText,
+      finalBossBtn,
+      finalBossBtnText,
       statusSummary,
       hint,
       button,
@@ -1201,6 +1360,8 @@ export class MainScene extends Phaser.Scene {
     if (!this.secretModeModalOpen) return;
     this.secretModeModalOpen = false;
     this._refreshSecretModeModalUI = null;
+    this._moveDevToolsModalFocus = null;
+    this._activateDevToolsModalFocus = null;
     this.secretModeModal?.destroy(true);
     this.secretModeModal = null;
     if (this.time) this.time.paused = false;
@@ -1271,7 +1432,7 @@ export class MainScene extends Phaser.Scene {
       () => {
         this._togglePauseMenu();
         if (this.comboGuide && !this.comboGuide.visible) {
-          this.comboGuide.toggle();
+          this._toggleComboGuide();
         }
       },
       'secondary'
@@ -1306,6 +1467,20 @@ export class MainScene extends Phaser.Scene {
     if (this.pauseMenuOpen) {
       this.physics?.world?.pause?.();
     } else {
+      this.physics?.world?.resume?.();
+    }
+  }
+
+  _toggleComboGuide() {
+    if (!this.comboGuide) return;
+    const isOpen = this.comboGuide.toggle();
+    this.hud?.setDrinkTimersVisible(!isOpen);
+    if (this.time) {
+      this.time.paused = isOpen;
+    }
+    if (isOpen) {
+      this.physics?.world?.pause?.();
+    } else if (!this.runEnded && !this.pauseMenuOpen && !this.secretModeModalOpen && !this.shopSystem?.isOpen()) {
       this.physics?.world?.resume?.();
     }
   }
@@ -1578,11 +1753,13 @@ export class MainScene extends Phaser.Scene {
       fadeInMs: PHASE_OPENING_CONFIG.MUSIC_FADE_IN_MS,
     });
     this.drinkSystem?.resume();
-    if (!this.spawnSystem?.isCompleted() && !this.miniBoss && !this.boss) {
+    if (
+      !this.spawnSystem?.isCompleted() &&
+      !this.brenoBoss &&
+      !this.miniBoss &&
+      !this.boss
+    ) {
       this.spawnSystem?.resume();
-    }
-    if (phase?.antRain && !this.spawnSystem?.isCompleted() && !this.boss) {
-      this.antManager?.startRain();
     }
   }
 
@@ -1660,11 +1837,11 @@ export class MainScene extends Phaser.Scene {
 
   _getPlayerCombatTargets() {
     const targets = [...this.enemies];
-    if (this.antManager) {
-      targets.push(...this.antManager.getHostileTargets());
-    }
     if (this.goldenCharacter && !this.goldenCharacter.isDead()) {
       targets.push(this.goldenCharacter);
+    }
+    if (this.brenoBoss && !this.brenoBoss.isDead()) {
+      targets.push(this.brenoBoss);
     }
     if (this.miniBoss && !this.miniBoss.isDead()) {
       targets.push(this.miniBoss);
@@ -1677,6 +1854,9 @@ export class MainScene extends Phaser.Scene {
 
   _getAllyAntTargets() {
     const targets = [...this.enemies];
+    if (this.brenoBoss && !this.brenoBoss.isDead()) {
+      targets.push(this.brenoBoss);
+    }
     if (this.miniBoss && !this.miniBoss.isDead()) {
       targets.push(this.miniBoss);
     }
@@ -1730,7 +1910,19 @@ export class MainScene extends Phaser.Scene {
     // Verifica marcos oficiais da loja do Chiquinho (25, 50, 75)
     this.shopSystem?.checkOfficialMilestones(defeatedCount);
 
-    if (this.pendingPhaseOpening && !this.shopSystem?.isOpen()) {
+    // Ao atingir o marco do Breno (fim da Fase 2), pausa novos spawns e segura a abertura da Fase 3 até derrotá-lo
+    const waitingForBreno =
+      defeatedCount >= BRENO_CONFIG.SPAWN_MILESTONE &&
+      !this.runManager?.boss1Defeated;
+    if (waitingForBreno) {
+      this.spawnSystem?.stop();
+    }
+
+    if (
+      this.pendingPhaseOpening &&
+      !this.shopSystem?.isOpen() &&
+      !(waitingForBreno && this.pendingPhaseOpening.id >= 3)
+    ) {
       const nextPhase = this.pendingPhaseOpening;
       this.pendingPhaseOpening = null;
       this.effects?.playPhaseCurtain({
@@ -2177,7 +2369,243 @@ export class MainScene extends Phaser.Scene {
     if (this.miniBoss && !this.miniBoss.isDead()) {
       return this.miniBoss.state.getSnapshot();
     }
+    if (this.brenoBoss && !this.brenoBoss.isDead()) {
+      return this.brenoBoss.state.getSnapshot();
+    }
     return null;
+  }
+
+  _setBrenoCheirarPoVisual(active) {
+    this.brenoCheirarPoActive = Boolean(active);
+    if (!this.brenoCheirarPoOverlay && this.add?.rectangle) {
+      const cfg = BRENO_CONFIG.ATTACKS.cheirar_po;
+      this.brenoCheirarPoOverlay = this.add
+        .rectangle(
+          this.logicalWidth / 2,
+          this.logicalHeight / 2,
+          this.logicalWidth + 80,
+          this.logicalHeight + 80,
+          cfg.overlayColor,
+          cfg.overlayAlpha
+        )
+        .setScrollFactor(0)
+        .setDepth(58)
+        .setVisible(false);
+    }
+    this.brenoCheirarPoOverlay?.setVisible?.(this.brenoCheirarPoActive);
+  }
+
+  _clearFallingPlatformDebris() {
+    if (!this.fallingPlatformDebris?.length) return;
+    for (const d of this.fallingPlatformDebris) {
+      d.node?.destroy?.();
+    }
+    this.fallingPlatformDebris = [];
+  }
+
+  _triggerBrenoPlatformCollapse(platforms = []) {
+    // Tremor intenso na chegada do Breno enquanto todas as plataformas desabam
+    this.cameras?.main?.shake?.(1100, 0.022);
+    this.audio?.play?.(SOUND_KEYS.ATTACK_HEAVY);
+
+    if (!this.add?.rectangle || !platforms.length) return;
+    const camLeft = this.brenoArenaLeft ?? this.cameras?.main?.scrollX ?? 0;
+    const minVisX = camLeft - 140;
+    const maxVisX = camLeft + this.logicalWidth + 140;
+
+    for (const plat of platforms) {
+      if (plat.x + plat.width / 2 < minVisX || plat.x - plat.width / 2 > maxVisX) {
+        continue;
+      }
+      const rect = this.add
+        .rectangle(plat.x, plat.y, plat.width, plat.height, 0x475569, 0.95)
+        .setStrokeStyle?.(2, 0x94a3b8, 0.9)
+        ?.setDepth?.(12);
+      if (!rect) continue;
+      this.fallingPlatformDebris.push({
+        node: rect,
+        x: plat.x,
+        y: plat.y,
+        vx: (Math.random() - 0.5) * 90,
+        vy: 60 + Math.random() * 110,
+        rot: 0,
+        rotSpeed: (Math.random() - 0.5) * 3.2,
+      });
+    }
+  }
+
+  _updateFallingPlatformDebris(deltaMs, groundTopY) {
+    if (!this.fallingPlatformDebris?.length) return;
+    const dt = Math.max(0, deltaMs) / 1000;
+    const gravity = 1280;
+
+    for (let i = this.fallingPlatformDebris.length - 1; i >= 0; i -= 1) {
+      const d = this.fallingPlatformDebris[i];
+      d.vy += gravity * dt;
+      d.x += d.vx * dt;
+      d.y += d.vy * dt;
+      d.rot += d.rotSpeed * dt;
+
+      d.node.x = d.x;
+      d.node.y = d.y;
+      d.node.rotation = d.rot;
+
+      if (d.y >= groundTopY - 4) {
+        this.effects?.sparks?.(d.x, groundTopY - 8, 0x94a3b8, 12, {
+          speed: [120, 320],
+          scale: 1.0,
+        });
+        this.effects?.ring?.(d.x, groundTopY - 6, 0x64748b, {
+          radius: 42,
+          width: 3,
+          durationMs: 220,
+        });
+        d.node.destroy?.();
+        this.fallingPlatformDebris.splice(i, 1);
+      }
+    }
+  }
+
+  _spawnBoss1Breno() {
+    if (this.brenoBoss || this.runManager?.boss1Spawned) {
+      return this.brenoBoss;
+    }
+
+    const camLeft = Math.max(0, Math.round(this.cameras?.main?.scrollX ?? 0));
+    this.brenoArenaLeft = camLeft;
+    this.trackSystem?.ensureSafeGroundRange(
+      camLeft - 120,
+      this.logicalWidth + 240
+    );
+
+    // Remove todas as plataformas elevadas e faz as visíveis caírem e se destruírem com o tremor
+    const removedPlatforms =
+      this.trackSystem?.setPlatformsSuppressed?.(true) ?? [];
+    this._syncTrackColliders();
+    this.currentLayout = this.trackSystem.getActiveLayout();
+    renderArenaPlatforms(
+      this.platformVisualGraphics,
+      this.currentLayout,
+      (this.phaseSystem?.getPhase()?.id ?? 1) - 1
+    );
+    this._triggerBrenoPlatformCollapse(removedPlatforms);
+
+    const ground = this.currentLayout?.ground;
+    const groundTopY = ground
+      ? ground.y - ground.height / 2
+      : this.logicalHeight - PLATFORM_CONFIG.GROUND_HEIGHT;
+
+    this.spawnSystem?.stop();
+    this._triggerHitstop(CINEMATIC_CONFIG.BOSS_ENTRANCE_PAUSE_MS);
+    this.brenoAI?.reset();
+
+    const margin = BRENO_CONFIG.ARENA_MARGIN_X;
+    this.brenoGirlfriend = new BrenoGirlfriend(this, {
+      x: camLeft + this.logicalWidth / 2,
+      groundTopY,
+    });
+    this.brenoGirlfriend.repositionRandomly(
+      camLeft + margin,
+      camLeft + this.logicalWidth - margin
+    );
+
+    this.brenoBoss = new BrenoBoss(this, {
+      arenaLeft: camLeft,
+      arenaWidth: this.logicalWidth,
+      groundTopY,
+      bossData: BRENO_BOSS_DATA,
+      girlfriend: this.brenoGirlfriend,
+      id: 'boss_1_breno',
+      effects: this.effects,
+      audio: this.audio,
+      onSpawnProjectile: (proj) => {
+        if (proj) {
+          this.enemyProjectiles.push(proj);
+        }
+      },
+      onPlayerGrabbed: () => {
+        this.combatSystem?.cancel();
+      },
+      onCheirarPoChanged: (active) => {
+        this._setBrenoCheirarPoVisual(active);
+      },
+      onBanner: (msg, color) => {
+        this._showBannerText(msg, color);
+      },
+      onDefeated: () => this._handleBoss1BrenoDefeated(),
+    });
+
+    this.runManager?.markBoss1Spawned();
+    this.audio?.play(SOUND_KEYS.BOSS_SPAWN);
+    this.musicDirector?.playBossMusic('boss_1_breno', 1);
+    this.hud?.updateBossStatus(this.brenoBoss.state.getSnapshot());
+    this._showBannerText('BOSS 1: BRENO!', '#f87171');
+    return this.brenoBoss;
+  }
+
+  _handleBoss1BrenoDefeated() {
+    if (!this.brenoBoss) return;
+    const origin = this.brenoBoss.getCombatOrigin();
+    this._spawnBurstEffect(origin.x, origin.y, 0xef4444, 52);
+
+    this._setBrenoCheirarPoVisual(false);
+    this.cameras?.main?.setRotation?.(0);
+    this.brenoBoss.destroy();
+    this.brenoBoss = null;
+    this.brenoArenaLeft = null;
+    this.trackSystem?.setPlatformsSuppressed?.(false);
+    if (this.brenoGirlfriend) {
+      this.brenoGirlfriend.destroy();
+      this.brenoGirlfriend = null;
+    }
+
+    this.runManager?.markBoss1Defeated();
+    this.musicDirector?.endBossMusic('boss_1_breno');
+    this.hud?.updateBossStatus(null);
+
+    const rewardDrink = getDrinkById('mansao_maromba') ?? getDrinkById('gin_de_10');
+    if (rewardDrink) {
+      this._spawnDrink({
+        id: `boss1_breno_reward_${Date.now()}`,
+        x: origin.x,
+        y: Math.max(40, origin.y - 24),
+        drinkData: rewardDrink,
+      });
+    }
+
+    this._showBannerText('BRENO DERROTADO! AVANCE PARA A FASE 3!', '#4ade80');
+
+    // Só agora, após derrotar o Breno, inicia a Fase 3 (ou dispara a abertura pendente dela)
+    if (!this.runEnded) {
+      if (this.phaseSystem && this.phaseSystem.currentPhaseId < 3) {
+        this.phaseSystem.update(
+          Math.max(
+            this.spawnSystem?.defeatedCount ?? 0,
+            BRENO_CONFIG.SPAWN_MILESTONE
+          )
+        );
+      }
+      const nextPhase =
+        this.pendingPhaseOpening ?? this.phaseSystem?.getPhase?.(3) ?? null;
+      this.pendingPhaseOpening = null;
+      if (nextPhase && nextPhase.id >= 3 && !this.shopSystem?.isOpen()) {
+        this.parallaxBackdrop?.setStageIndex?.(nextPhase.id - 1);
+        this.musicDirector?.setStagePhase?.(nextPhase.id);
+        this.trackSystem?.setPhase?.(nextPhase.id);
+        this.abilityHud?.setPhase?.(
+          nextPhase,
+          this.spawnSystem?.defeatedCount ?? 0,
+          this.spawnSystem?.totalTarget ?? 100
+        );
+        this.effects?.playPhaseCurtain?.({
+          color: Number.parseInt(nextPhase.color.replace('#', ''), 16),
+        });
+        this.phaseOpeningSystem?.start?.(nextPhase);
+      }
+      if (!this.spawnSystem?.isCompleted()) {
+        this.spawnSystem?.resume();
+      }
+    }
   }
 
   _spawnMiniBoss() {
@@ -2391,6 +2819,8 @@ export class MainScene extends Phaser.Scene {
       enemy.stopCombat();
       enemy.body?.setVelocity?.(0, 0);
     }
+    this.brenoBoss?.stopCombat();
+    this._setBrenoCheirarPoVisual(false);
     this.miniBoss?.stopCombat();
     this.boss?.stopCombat();
 
@@ -2452,6 +2882,9 @@ export class MainScene extends Phaser.Scene {
       for (const eventName of this.pauseKeyEvents ?? []) {
         this.input?.keyboard?.off?.(eventName, this._onPauseKeyDown);
       }
+      if (this._onComboGuideKeyDown) {
+        this.input?.keyboard?.off?.('keydown-TAB', this._onComboGuideKeyDown);
+      }
       if (this._onSecretKeyDown) {
         this.input?.keyboard?.off?.('keydown', this._onSecretKeyDown);
       }
@@ -2483,6 +2916,20 @@ export class MainScene extends Phaser.Scene {
     });
     safeRun(() => this._clearGoldenCharacter());
     safeRun(() => {
+      if (this.brenoBoss) {
+        this.brenoBoss.destroy();
+        this.brenoBoss = null;
+      }
+      this.brenoArenaLeft = null;
+      this._clearFallingPlatformDebris();
+      if (this.brenoGirlfriend) {
+        this.brenoGirlfriend.destroy();
+        this.brenoGirlfriend = null;
+      }
+      if (this.brenoCheirarPoOverlay) {
+        this.brenoCheirarPoOverlay.destroy();
+        this.brenoCheirarPoOverlay = null;
+      }
       if (this.miniBoss) {
         this.miniBoss.destroy();
         this.miniBoss = null;
@@ -2528,6 +2975,10 @@ export class MainScene extends Phaser.Scene {
     }
 
     if (this.secretModeModalOpen) {
+      return;
+    }
+
+    if (this.comboGuide?.visible) {
       return;
     }
 
@@ -2665,18 +3116,26 @@ export class MainScene extends Phaser.Scene {
       this.player.body?.velocity?.x ?? 0,
       delta
     );
-    const desiredScrollX = Math.max(
-      0,
-      playerOrigin.x - (this.logicalWidth / 2 - this.cameraLookaheadX)
+    const brenoArenaLocked = Boolean(
+      this.brenoBoss &&
+        !this.brenoBoss.isDead() &&
+        typeof this.brenoArenaLeft === 'number'
     );
+    const desiredScrollX = brenoArenaLocked
+      ? this.brenoArenaLeft
+      : Math.max(
+          0,
+          playerOrigin.x - (this.logicalWidth / 2 - this.cameraLookaheadX)
+        );
     const lerpFactor =
       1 -
       Math.pow(
         1 - HORIZONTAL_TRACK_CONFIG.CAMERA_LERP_X,
         Math.min(3, delta / 16.67)
       );
-    const nextScrollX =
-      camScrollXBefore + (desiredScrollX - camScrollXBefore) * lerpFactor;
+    const nextScrollX = brenoArenaLocked
+      ? this.brenoArenaLeft
+      : camScrollXBefore + (desiredScrollX - camScrollXBefore) * lerpFactor;
     this._cameraImpact = stepCameraImpactState(this._cameraImpact, delta);
     const impactZoom = this._cameraImpact.currentZoom ?? 1;
     const maxImpactZoom =
@@ -2697,21 +3156,25 @@ export class MainScene extends Phaser.Scene {
       this.parallaxBackdrop?.update(nextScrollX, delta);
     
 
-    const minPlayableX = Math.max(
-      0,
-      Math.floor(nextScrollX - HORIZONTAL_TRACK_CONFIG.LEFT_BACKTRACK_MARGIN_PX)
-    );
-    const dynamicWorldWidth = Math.max(
-      this.logicalWidth * 4,
-      Math.ceil(playerOrigin.x - minPlayableX + this.logicalWidth * 3)
-    );
+    const minPlayableX = brenoArenaLocked
+      ? this.brenoArenaLeft
+      : Math.max(
+          0,
+          Math.floor(nextScrollX - HORIZONTAL_TRACK_CONFIG.LEFT_BACKTRACK_MARGIN_PX)
+        );
+    const dynamicWorldWidth = brenoArenaLocked
+      ? this.logicalWidth
+      : Math.max(
+          this.logicalWidth * 4,
+          Math.ceil(playerOrigin.x - minPlayableX + this.logicalWidth * 3)
+        );
     this.physics.world.setBounds(
       minPlayableX,
       0,
       dynamicWorldWidth,
       this.logicalHeight,
       true,
-      false,
+      brenoArenaLocked,
       true,
       false
     );
@@ -2722,9 +3185,6 @@ export class MainScene extends Phaser.Scene {
     const combatIntent = bufferedAttackType && !rawCombatIntent.attackType
       ? { ...rawCombatIntent, attackType: bufferedAttackType }
       : rawCombatIntent;
-    if (combatIntent.toggleComboGuide) {
-      this.comboGuide.toggle();
-    }
     if (combatIntent.specialAbility && this.abilityRuntime?.tryActivate()) {
       this.audio?.play(SOUND_KEYS.ABILITY_ACTIVATE);
       if (this.selectedCharacterId === 'piri') {
@@ -2741,7 +3201,16 @@ export class MainScene extends Phaser.Scene {
         durationMs: 420,
       });
     }
-    if (combatIntent.attackType && this.player.abilityForm !== 'car') {
+    if (this.brenoBoss?.state?.isGrabbingPlayer()) {
+      if (combatIntent.attackType) {
+        this.brenoBoss.registerGrabInput(combatIntent.attackType, time);
+      }
+    } else if (
+      combatIntent.attackType &&
+      this.player.abilityForm !== 'car' &&
+      !this.player.isKnockedDown?.() &&
+      !this.player.isGrabbed?.()
+    ) {
       const isAirborne = !this.player.isGrounded();
       const effectiveAttackType =
         isAirborne && intent.down
@@ -2842,9 +3311,19 @@ export class MainScene extends Phaser.Scene {
     );
     const drunkActiveIntensity = this.drunkEffect?.update(delta, drunkTarget) ?? 0;
     const impactRot = this._cameraImpact?.currentRotation ?? 0;
+    const brenoDesperation = Boolean(
+      this.brenoBoss &&
+        !this.brenoBoss.isDead() &&
+        this.brenoBoss.state?.isDesperationPhase?.()
+    );
+    const brenoSwayRot = brenoDesperation
+      ? Math.sin(
+          time * (BRENO_CONFIG.ATTACKS.cheirar_po.desperationRotationSpeed ?? 0.0042)
+        ) * (BRENO_CONFIG.ATTACKS.cheirar_po.desperationRotationRad ?? 0.048)
+      : 0;
     if (this.cameras?.main?.setRotation) {
       const baseRot = drunkActiveIntensity > 0 ? (this.cameras.main.rotation ?? 0) : 0;
-      this.cameras.main.setRotation(baseRot + impactRot);
+      this.cameras.main.setRotation(baseRot + impactRot + brenoSwayRot);
     }
     this.musicDirector?.setDrunkIntensity(
       computeDrunkIntensity(effectsForDrunkVisual, {
@@ -2922,10 +3401,28 @@ export class MainScene extends Phaser.Scene {
       return;
     }
 
-    // Spawna o Mini-Chefão ao atingir 50 inimigos derrotados (após loja e abertura da Fase 3)
+    const hasLivingCommonEnemies = this.enemies.some(
+      (e) => e && !e.isDead() && !e.destroyed
+    );
+
+    // Spawna o Boss 1 — Breno ao atingir 50 inimigos derrotados (fim da Fase 2, após limpar os inimigos vivos)
     if (
       !this.phaseOpeningSystem?.isActive() &&
+      this.spawnSystem.defeatedCount >= BRENO_CONFIG.SPAWN_MILESTONE &&
+      !hasLivingCommonEnemies &&
+      !this.brenoBoss &&
+      !this.runManager?.boss1Spawned &&
+      !this.spawnSystem.isCompleted()
+    ) {
+      this._spawnBoss1Breno();
+    }
+
+    // Spawna o Mini-Chefão apenas se o marco diferir do Boss 1 (Breno ocupa o fim da Fase 2)
+    if (
+      !this.phaseOpeningSystem?.isActive() &&
+      BOSS_CONFIG.MINI_BOSS_MILESTONE !== BRENO_CONFIG.SPAWN_MILESTONE &&
       this.spawnSystem.defeatedCount >= BOSS_CONFIG.MINI_BOSS_MILESTONE &&
+      !this.brenoBoss &&
       !this.miniBoss &&
       !this.runManager?.miniBossSpawned &&
       !this.spawnSystem.isCompleted()
@@ -2934,9 +3431,6 @@ export class MainScene extends Phaser.Scene {
     }
 
     // Spawna o Boss Final após os 100 inimigos comuns serem derrotados e sem Mini-Chefão pendente
-    const hasLivingCommonEnemies = this.enemies.some(
-      (e) => e && !e.isDead() && !e.destroyed
-    );
     if (
       !this.phaseOpeningSystem?.isActive() &&
       this.spawnSystem.isCompleted() &&
@@ -3040,6 +3534,44 @@ export class MainScene extends Phaser.Scene {
             groundTopY - activeBossEntity.body.height - 8;
           activeBossEntity.body.setVelocityY?.(-540);
           activeBossEntity.syncVisualToBody?.();
+        }
+      }
+    }
+
+    // Atualização do Boss 1 — Breno e da NPC Namorada do Breno
+    this._updateFallingPlatformDebris(delta, groundTopY);
+    if (this.brenoGirlfriend && !this.brenoGirlfriend.destroyed) {
+      this.brenoGirlfriend.update(delta);
+    }
+    if (this.brenoBoss && !this.brenoBoss.isDead() && !this.player.isDead()) {
+      this.brenoBoss.setArenaBounds(
+        this.brenoArenaLeft ?? nextScrollX,
+        this.logicalWidth,
+        groundTopY
+      );
+      const brenoAttackKey = this.brenoAI?.chooseNextAttack(
+        this.brenoBoss.state
+      );
+      this.brenoBoss.update(delta, brenoAttackKey, this.player);
+      this.hud.updateBossStatus(this.brenoBoss.state.getSnapshot());
+
+      if (this.brenoCheirarPoActive || this.brenoBoss.state.isDesperationPhase()) {
+        const isDesp = this.brenoBoss.state.isDesperationPhase();
+        this._brenoTremorTimerMs -= delta;
+        if (this._brenoTremorTimerMs <= 0) {
+          this._brenoTremorTimerMs = isDesp ? 110 : 150;
+          this.cameras?.main?.shake?.(
+            isDesp ? 190 : 160,
+            isDesp
+              ? (BRENO_CONFIG.ATTACKS.cheirar_po.desperationTremorIntensity ?? 0.013)
+              : BRENO_CONFIG.ATTACKS.cheirar_po.tremorIntensity
+          );
+        }
+        if (isDesp && this.brenoCheirarPoOverlay?.setAlpha) {
+          const baseAlpha = BRENO_CONFIG.ATTACKS.cheirar_po.overlayAlpha ?? 0.26;
+          this.brenoCheirarPoOverlay.setAlpha(
+            baseAlpha + Math.sin(time * 0.01) * 0.08
+          );
         }
       }
     }

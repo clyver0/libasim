@@ -133,6 +133,8 @@ export class Ant {
       label = null,
       flankSide = 0,
       attackPose = 'light',
+      bodyScale = null,
+      visualTypes = null,
       stats,
       onDeath = null,
     } = {}
@@ -145,8 +147,12 @@ export class Ant {
     this.flankSide = flankSide;
     this.attackPose = attackPose;
     this.attackAnimTimerMs = 0;
+    this.attackAnimTotalMs = 220;
+    this.hurtCooldownMs = 0;
+    this._attackToggle = 0;
     this.stats = { damageReduction: 0 };
     this.hp = stats.hp;
+    this.maxHp = stats.hp;
     this.damage = stats.damage;
     this.moveSpeed = stats.moveSpeed;
     this.jumpVelocity = stats.jumpVelocity;
@@ -164,13 +170,21 @@ export class Ant {
     this.knockbackTimerMs = 0;
     this.animTimeMs = Math.random() * 400;
     this._redrawTimerMs = 0;
-    this._isPlayerStyleAlly = variant === 'perna' || variant === 'bruno';
-    this.visualScale = this._isPlayerStyleAlly
-      ? 1.05
-      : variant === 'communist'
-        ? 1.15
-        : variant === 'mini_tonegi'
-          ? 1.05
+    this._isTonegiClone = variant === 'mini_tonegi';
+    this._isPlayerStyleAlly =
+      variant === 'perna' || variant === 'bruno' || this._isTonegiClone;
+    this.bodyScale = bodyScale ?? (this._isTonegiClone ? 0.72 : 1);
+    this.baseVisualTypes =
+      visualTypes ??
+      (this._isTonegiClone
+        ? ['ninja_headband', 'rocket_shoes']
+        : ['boxing_gloves', 'hero_cape']);
+    this.visualScale = this._isTonegiClone
+      ? this.bodyScale
+      : this._isPlayerStyleAlly
+        ? 1.05
+        : variant === 'communist'
+          ? 1.15
           : faction === 'ally'
             ? 0.95
             : 0.85;
@@ -182,12 +196,16 @@ export class Ant {
           ? 0xfbbf24
           : 0x1f2937);
 
-    const w = this._isPlayerStyleAlly
-      ? PHYSICS.PLAYER_BODY_WIDTH
-      : ANT_CONFIG.BODY_WIDTH;
-    const h = this._isPlayerStyleAlly
-      ? PHYSICS.PLAYER_BODY_HEIGHT
-      : ANT_CONFIG.BODY_HEIGHT;
+    const w = this._isTonegiClone
+      ? Math.round(PHYSICS.PLAYER_BODY_WIDTH * this.bodyScale)
+      : this._isPlayerStyleAlly
+        ? PHYSICS.PLAYER_BODY_WIDTH
+        : ANT_CONFIG.BODY_WIDTH;
+    const h = this._isTonegiClone
+      ? Math.round(PHYSICS.PLAYER_BODY_HEIGHT * this.bodyScale)
+      : this._isPlayerStyleAlly
+        ? PHYSICS.PLAYER_BODY_HEIGHT
+        : ANT_CONFIG.BODY_HEIGHT;
     this.collider = scene.add.rectangle(x, y, w, h, 0xffffff, 0);
     scene.physics.add.existing(this.collider);
     this.body = this.collider.body;
@@ -195,6 +213,9 @@ export class Ant {
     this.body.setSize(w, h);
 
     this.visual = scene.add.graphics({ x, y }).setDepth(14);
+    if (this._isTonegiClone) {
+      this.visual.setScale?.(this.bodyScale);
+    }
     this._labelOffsetY = this._isPlayerStyleAlly ? -44 : -34;
     this.labelText =
       label && scene.add?.text
@@ -215,7 +236,9 @@ export class Ant {
     scene.events?.on?.('postupdate', this._onPostUpdate);
   }
 
-  triggerAttackAnim(durationMs = 220) {
+  triggerAttackAnim(durationMs = 220, pose = null) {
+    if (pose) this.attackPose = pose;
+    this.attackAnimTotalMs = Math.max(1, durationMs);
     this.attackAnimTimerMs = Math.max(this.attackAnimTimerMs, durationMs);
   }
 
@@ -223,18 +246,22 @@ export class Ant {
     if (!this.visual || this.destroyed) return;
     if (this._isPlayerStyleAlly) {
       const pose = this.attackAnimTimerMs > 0 ? this.attackPose : 'idle';
+      const attackProgress =
+        this.attackAnimTimerMs > 0
+          ? 1 - this.attackAnimTimerMs / Math.max(1, this.attackAnimTotalMs)
+          : 0;
       CharacterAppearanceSystem.renderCharacter(this.visual, {
         color: this.flashMs > 0 ? 0xffffff : this.color,
         facing: this.facing,
         pose,
         footY: PHYSICS.PLAYER_BODY_HEIGHT / 2,
-        baseVisualTypes: ['boxing_gloves', 'hero_cape'],
+        baseVisualTypes: this.baseVisualTypes,
         motion: {
           animTimeMs: this.animTimeMs,
           vx: this.body?.velocity?.x ?? 0,
           vy: this.body?.velocity?.y ?? 0,
           grounded: this.isGrounded(),
-          attackProgress: this.attackAnimTimerMs > 0 ? 0.5 : 0,
+          attackProgress,
         },
       });
       return;
@@ -298,6 +325,9 @@ export class Ant {
     if (this.contactCooldownMs > 0) this.contactCooldownMs = Math.max(0, this.contactCooldownMs - deltaMs);
     if (this.jumpCooldownMs > 0) this.jumpCooldownMs = Math.max(0, this.jumpCooldownMs - deltaMs);
     if (this.flashMs > 0) this.flashMs = Math.max(0, this.flashMs - deltaMs);
+    if (this.hurtCooldownMs > 0) {
+      this.hurtCooldownMs = Math.max(0, this.hurtCooldownMs - deltaMs);
+    }
     if (this.attackAnimTimerMs > 0) {
       this.attackAnimTimerMs = Math.max(0, this.attackAnimTimerMs - deltaMs);
     }

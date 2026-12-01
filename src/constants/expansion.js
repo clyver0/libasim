@@ -43,10 +43,10 @@ export const PHASE_CONFIG = {
       name: 'FASE 4',
       venueName: 'MADAME',
       theme: 'madame',
-      subtitle: 'MADAME — CHUVA DE FORMIGAS!',
+      subtitle: 'MADAME',
       color: '#f87171',
       scaling: { hp: 1.75, strength: 1.5, speed: 1.18 },
-      antRain: true,
+      antRain: false,
     },
   ],
 };

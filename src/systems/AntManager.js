@@ -1,6 +1,7 @@
 import { DamageCalculator } from '../combat/DamageCalculator.js';
 import { Hitbox } from '../combat/Hitbox.js';
 import { ANT_CONFIG } from '../constants/expansion.js';
+import { ATTACK_TYPES, BASIC_ATTACKS } from '../data/attacks.js';
 import { Ant, decideAntMove } from '../entities/Ant.js';
 
 /**
@@ -97,6 +98,8 @@ export class AntManager {
       label = null,
       flankSide = 0,
       attackPose = 'light',
+      bodyScale = null,
+      visualTypes = null,
     } = {}
   ) {
     const cfg = this.config.ALLY;
@@ -108,6 +111,8 @@ export class AntManager {
       label,
       flankSide,
       attackPose,
+      bodyScale,
+      visualTypes,
       stats: {
         hp: hp ?? cfg.HP,
         damage: baseDamage,
@@ -247,6 +252,56 @@ export class AntManager {
       }
       ant.update(deltaMs, move);
       if (ant.isDead() || !best) continue;
+
+      // Clones do Tonegi sofrem dano de ataques ativos dos inimigos e morrem normalmente
+      if (ant._isTonegiClone && ant.hurtCooldownMs <= 0) {
+        const cloneBox = ant.getHurtbox();
+        for (const enemy of valid) {
+          if (
+            enemy.currentHitboxBounds &&
+            Hitbox.intersects(enemy.currentHitboxBounds, cloneBox)
+          ) {
+            const enemyDmg = enemy.state?.attack?.baseDamage ?? 12;
+            const knockDir = Math.sign(pos.x - enemy.getCombatOrigin().x) || 1;
+            ant.hurtCooldownMs = 450;
+            ant.onHit({ damage: enemyDmg, knockback: 18, direction: knockDir });
+            break;
+          }
+        }
+        if (ant.isDead()) continue;
+      }
+
+      if (ant._isTonegiClone) {
+        // Clones do Tonegi batem usando os golpes padrão (Soco/Chute, sem combos)
+        const basicAttack =
+          ant._attackToggle % 2 === 0
+            ? BASIC_ATTACKS[ATTACK_TYPES.LIGHT]
+            : BASIC_ATTACKS[ATTACK_TYPES.HEAVY];
+        const facing = Math.sign(best.getCombatOrigin().x - pos.x) || ant.facing || 1;
+        const attackBounds = Hitbox.getWorldBounds(pos, basicAttack.hitbox, facing);
+        if (ant.contactCooldownMs <= 0 && Hitbox.intersects(attackBounds, best.getHurtbox())) {
+          ant.facing = facing;
+          ant._attackToggle += 1;
+          const animDuration = (basicAttack.activeMs ?? 120) + (basicAttack.recoveryMs ?? 140);
+          ant.contactCooldownMs = animDuration;
+          ant.triggerAttackAnim?.(animDuration, basicAttack.pose);
+          const targetStats = best.state?.getCombatStats?.() ?? best.state?.stats ?? best.stats ?? {};
+          const damage = DamageCalculator.calculateDamage({
+            attack: basicAttack,
+            attackerStats: { strength: ownerStrength },
+            targetStats,
+          });
+          const hitInfo = {
+            attack: basicAttack,
+            damage,
+            knockback: basicAttack.knockback ?? 18,
+            direction: facing,
+          };
+          best.onHit?.(hitInfo);
+          this.onAllyHit?.(best, hitInfo, ant);
+        }
+        continue;
+      }
 
       if (ant.contactCooldownMs <= 0 && Hitbox.intersects(ant.getHurtbox(), best.getHurtbox())) {
         ant.contactCooldownMs = ant.contactCooldownMaxMs;

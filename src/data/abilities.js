@@ -67,6 +67,7 @@ export const ABILITIES = {
       maxActive: 14,
       lifetimeMs: 6000,
       baseDamage: 20,
+      hpRatio: 0.4,
     },
   },
 };

@@ -50,6 +50,26 @@ export class HorizontalTrackSystem {
     this.platformSeq = 0;
     this.groundSeq = 0;
     this.holeSeq = 0;
+    this.platformsSuppressed = false;
+  }
+
+  /**
+   * Suprime (ou restaura) todas as plataformas elevadas da pista — usado na luta do Boss 1 — Breno.
+   * Retorna a lista das plataformas removidas dos chunks ativos para animação de queda/destruição.
+   */
+  setPlatformsSuppressed(suppressed) {
+    this.platformsSuppressed = Boolean(suppressed);
+    if (!this.platformsSuppressed) {
+      return [];
+    }
+    const removed = [];
+    for (const chunk of this.chunks.values()) {
+      if (chunk.platforms?.length) {
+        removed.push(...chunk.platforms);
+        chunk.platforms = [];
+      }
+    }
+    return removed;
   }
 
   get groundHeight() {
@@ -326,6 +346,18 @@ export class HorizontalTrackSystem {
       : [];
 
     const platforms = [];
+    if (this.platformsSuppressed) {
+      return {
+        index: chunkIndex,
+        startX,
+        endX,
+        holes,
+        groundSegments,
+        platforms,
+        dirty: false,
+      };
+    }
+
     const targetCount = rng.int(
       this.trackConfig.PLATFORMS_PER_CHUNK.MIN,
       this.trackConfig.PLATFORMS_PER_CHUNK.MAX

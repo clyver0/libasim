@@ -53,9 +53,8 @@ export function formatDetailedActiveEffects(activeEffects = []) {
   }
 
   return activeEffects.map((effect) => {
-    const seconds = (Math.max(0, effect.remainingMs ?? 0) / 1000).toFixed(1);
     const details = effect.effectSummary ? `\n   ${effect.effectSummary}` : '';
-    return `${effect.name} (${seconds}s)${details}`;
+    return `${effect.name}${details}`;
   });
 }
 
@@ -73,7 +72,8 @@ export function formatAcquiredUpgradesList(upgrades = []) {
 export function formatBossHudLabel(bossSnapshot) {
   if (!bossSnapshot) return '';
   const phaseTag =
-    bossSnapshot.phase >= 2 ? ' [FASE 2 — ENFURECIDO]' : ' [FASE 1]';
+    bossSnapshot.statusTag ??
+    (bossSnapshot.phase >= 2 ? ' [FASE 2 — ENFURECIDO]' : ' [FASE 1]');
   return `${bossSnapshot.name}${phaseTag} — ${bossSnapshot.hp} / ${bossSnapshot.maxHp}`;
 }
 
@@ -247,6 +247,9 @@ export class Hud {
     this.effectsPanelGfx = scene.add.graphics?.()?.setDepth?.(19) ?? null;
     this.effectsPanelGfx?.setVisible?.(false);
 
+    this.effectsBarsGfx = scene.add.graphics?.()?.setDepth?.(22) ?? null;
+    this.effectsBarsGfx?.setVisible?.(false);
+
     this.effectsPanel = scene.add
       .rectangle(
         this.rightColX,
@@ -406,6 +409,7 @@ export class Hud {
       this.abilityTitle,
       this.abilityStatus,
       this.effectsPanelGfx,
+      this.effectsBarsGfx,
       this.effectsPanel,
       this.effectsIcon,
       this.effectsText,
@@ -883,15 +887,16 @@ export class Hud {
       if (detailedLines.length === 0) {
         this.effectsPanelHeight = 0;
         this.effectsPanelGfx?.setVisible?.(false);
+        this.effectsBarsGfx?.setVisible?.(false);
         this.effectsPanel.setVisible(false);
         this.effectsIcon?.setVisible?.(false);
         this.effectsText.setVisible(false);
       } else {
         const accentColor =
           activeEffects[activeEffects.length - 1]?.color ?? 0x38bdf8;
-        this.effectsText.setText(detailedLines.join('\n')).setVisible(true);
-        const textH = this.effectsText.height || detailedLines.length * 32;
-        const boxH = Math.max(38, textH + 16);
+        this.effectsText.setText(detailedLines.join('\n\n')).setVisible(true);
+        const textH = this.effectsText.height || detailedLines.length * 36;
+        const boxH = Math.max(42, textH + 22);
         this.effectsPanelHeight = boxH;
 
         drawRoundedSurface(
@@ -913,6 +918,34 @@ export class Hud {
           .setSize(this.rightColWidth, boxH)
           .setVisible(true);
         this.effectsIcon?.setVisible?.(true);
+
+        // Barrinha de progresso para cada bebida ativa (sem texto de segundos)
+        if (this.effectsBarsGfx?.clear) {
+          const g = this.effectsBarsGfx;
+          g.clear();
+          const barX = this.rightColX + 30;
+          const barW = this.rightColWidth - 42;
+          const count = activeEffects.length;
+          const topY = this.rightColTopY + 8;
+          const stepY = count > 0 ? textH / count : 36;
+
+          activeEffects.forEach((effect, idx) => {
+            const remainingMs = Math.max(0, Number(effect?.remainingMs) || 0);
+            const durationMs = Math.max(1, Number(effect?.durationMs) || 1);
+            const progress = Math.max(0, Math.min(1, remainingMs / durationMs));
+            const barY = Math.round(topY + (idx + 1) * stepY - 6);
+            const barColor = effect?.color ?? 0x38bdf8;
+
+            g.fillStyle(0x000000, 0.5);
+            g.fillRoundedRect(barX, barY, barW, 4, 2);
+            const fillW = Math.round(barW * progress);
+            if (fillW > 0) {
+              g.fillStyle(barColor, 0.98);
+              g.fillRoundedRect(barX, barY, fillW, 4, 2);
+            }
+          });
+          g.setVisible(true);
+        }
       }
       this._layoutRightColumn();
     }
@@ -1020,6 +1053,7 @@ export class Hud {
     safeDestroy(this.abilityTitle);
     safeDestroy(this.abilityStatus);
     safeDestroy(this.effectsPanelGfx);
+    safeDestroy(this.effectsBarsGfx);
     safeDestroy(this.effectsPanel);
     safeDestroy(this.effectsIcon);
     safeDestroy(this.effectsText);

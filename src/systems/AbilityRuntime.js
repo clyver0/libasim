@@ -355,9 +355,16 @@ export class AbilityRuntime {
     this.helperTimerMs = cfg.spawnIntervalMs;
     if (this.antManager.allies.length >= cfg.maxActive) return;
     const o = this._origin();
+    const playerMaxHp = this.player?.state?.effectiveStats?.maxHp ?? 85;
+    const cloneHp = Math.max(1, Math.round(playerMaxHp * (cfg.hpRatio ?? 0.4)));
+    const cloneBodyScale = this.player?.state?.multipliers?.bodyScale ?? 0.72;
     const ant = this.antManager.spawnAlly(o.x + (this.random() * 2 - 1) * 28, o.y, {
       lifetimeMs: cfg.lifetimeMs,
       baseDamage: cfg.baseDamage,
+      hp: cloneHp,
+      bodyScale: cloneBodyScale,
+      visualTypes: this.player?.state?.visualTypes ?? ['ninja_headband', 'rocket_shoes'],
+      color: this.player?.state?.color ?? 0xfbbf24,
       variant: cfg.variant ?? 'mini_tonegi',
     });
     if (ant) this.effects?.sparks(o.x, o.y, 0xfbbf24, 5, { speed: [40, 140], lifespan: 260, scale: 0.6 });

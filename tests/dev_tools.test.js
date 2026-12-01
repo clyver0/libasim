@@ -118,7 +118,7 @@ describe('Dev Tools — Controle de Progressão de Fases (exclusivo DEV)', () =>
     scene.player = { cheatMode: false, setCheatMode: vi.fn() };
     scene.secretSequence = { push: vi.fn(() => true), reset: vi.fn() };
     scene._handleSecretKeyDown({ key: '1', timeStamp: 10 });
-    scene._toggleCheatMode();
+    scene._openDevToolsModal();
     scene._showSecretModeModal(true);
 
     expect(scene.player.setCheatMode).not.toHaveBeenCalled();
@@ -129,9 +129,8 @@ describe('Dev Tools — Controle de Progressão de Fases (exclusivo DEV)', () =>
     const h = createDevToolsHarness('select-phases');
     const baseEnemy = getDefaultEnemyType();
     const validUpgradeIds = new Set(UPGRADES.map((u) => u.id));
-    const validDrinkIds = new Set(DRINKS.map((d) => d.id));
 
-    // Seleciona Fase 2 -> 25 abates, 1 visita oficial, proporcional de bebidas/upgrades, layout side_2d
+    // Seleciona Fase 2 -> 25 abates, 1 visita oficial, proporcional de upgrades (sem bebidas), layout side_2d
     const r2 = h.controller.selectPhase(2);
     expect(r2.toPhaseId).toBe(2);
     expect(h.phaseSystem.currentPhaseId).toBe(2);
@@ -142,13 +141,13 @@ describe('Dev Tools — Controle de Progressão de Fases (exclusivo DEV)', () =>
     expect(h.shopSystem.triggeredMilestones.has(25)).toBe(true);
     expect(h.shopSystem.triggeredMilestones.has(50)).toBe(false);
     expect(h.upgradeSystem.getAcquiredUpgrades()).toHaveLength(1);
-    expect(r2.simulatedDrinks).toHaveLength(DEV_TOOLS_CONFIG.DRINKS_PER_PHASE_STEP);
+    expect(r2.simulatedDrinks).toHaveLength(0);
 
-    // Seleciona Fase 4 -> Chuva de Formigas em side_2d, 75 abates, 3 visitas oficiais, 3 upgrades e 6 bebidas sorteadas
+    // Seleciona Fase 4 -> Chuva de Formigas em side_2d, 75 abates, 3 visitas oficiais, 3 upgrades e nenhuma bebida simulada
     const r4 = h.controller.selectPhase(4);
     expect(r4.toPhaseId).toBe(4);
     expect(h.phaseSystem.currentPhaseId).toBe(4);
-    expect(h.phaseSystem.isAntRainPhase()).toBe(true);
+    expect(h.phaseSystem.isAntRainPhase()).toBe(Boolean(PHASE_CONFIG.PHASES[3]?.antRain));
     expect(h.trackSystem.currentPhaseId).toBe(4);
     expect(h.trackSystem.getActiveLayout().perspective).toBe('side_2d');
     expect(h.difficultySystem.officialShopVisits).toBe(3);
@@ -160,10 +159,8 @@ describe('Dev Tools — Controle de Progressão de Fases (exclusivo DEV)', () =>
     for (const upg of acquiredUpgrades) {
       expect(validUpgradeIds.has(upg.id)).toBe(true);
     }
-    expect(r4.simulatedDrinks).toHaveLength(3 * DEV_TOOLS_CONFIG.DRINKS_PER_PHASE_STEP);
-    for (const drink of r4.simulatedDrinks) {
-      expect(validDrinkIds.has(drink.id)).toBe(true);
-    }
+    expect(r4.simulatedDrinks).toHaveLength(0);
+    expect(h.drinkEffectManager.getActiveEffects()).toHaveLength(0);
 
     // Dificuldade combinada (DifficultySystem × PhaseSystem) reflete Fase 4 + 3 visitas oficiais
     const scaledP4 = h.phaseSystem.scaleEnemyData(
@@ -191,7 +188,7 @@ describe('Dev Tools — Controle de Progressão de Fases (exclusivo DEV)', () =>
     expect(h.phaseSystem.isAntRainPhase()).toBe(false);
 
     expect(h.controller.advanceToNextPhase().toPhaseId).toBe(4);
-    expect(h.phaseSystem.isAntRainPhase()).toBe(true);
+    expect(h.phaseSystem.isAntRainPhase()).toBe(Boolean(PHASE_CONFIG.PHASES[3]?.antRain));
 
     // Na Fase 4 não há próxima fase
     expect(h.controller.getSnapshot().canAdvance).toBe(false);
@@ -291,7 +288,7 @@ describe('Dev Tools — Controle de Progressão de Fases (exclusivo DEV)', () =>
     };
     scene.abilityHud = { setPhase: vi.fn() };
     scene.drunkEffect = { setSuppressed: vi.fn() };
-    scene.musicDirector = { startDefault: vi.fn(), endBossMusic: vi.fn() };
+    scene.musicDirector = { startDefault: vi.fn(), endBossMusic: vi.fn(), setStagePhase: vi.fn() };
     scene.audio = { play: vi.fn() };
     scene.groundCollidersById = new Map();
     scene.platformCollidersById = new Map();
@@ -332,6 +329,9 @@ describe('Dev Tools — Controle de Progressão de Fases (exclusivo DEV)', () =>
         setScrollFactor() {
           return this;
         },
+        setVisible() {
+          return this;
+        },
         setStrokeStyle: vi.fn(function () {
           return this;
         }),
@@ -370,6 +370,9 @@ describe('Dev Tools — Controle de Progressão de Fases (exclusivo DEV)', () =>
         setScrollFactor() {
           return this;
         },
+        setVisible() {
+          return this;
+        },
         add(items) {
           this.children.push(...items);
           return this;
@@ -395,10 +398,10 @@ describe('Dev Tools — Controle de Progressão de Fases (exclusivo DEV)', () =>
       onPhaseApplied: (res) => scene._applyDevToolsPhaseChange(res),
     });
 
-    // Abre pela ação da sequência 12345
-    scene._toggleCheatMode();
+    // Abre pela ação da sequência 12345 sem ativar modo imortal automaticamente
+    scene._openDevToolsModal();
     expect(scene.secretModeModalOpen).toBe(true);
-    expect(scene.player.cheatMode).toBe(true);
+    expect(scene.player.cheatMode).toBe(false);
 
     // Dispara clique em "FASE 3" diretamente na modal
     const phase3LabelIndex = createdObjects.findIndex(
@@ -420,12 +423,34 @@ describe('Dev Tools — Controle de Progressão de Fases (exclusivo DEV)', () =>
     nextRect.handlers.pointerup();
 
     expect(scene.phaseSystem.currentPhaseId).toBe(4);
-    expect(scene.antManager.startRain).toHaveBeenCalled();
     expect(scene.upgradeSystem.getAcquiredUpgrades()).toHaveLength(3);
+
+    // Navega com setas (Fase 1 -> Fase 2 -> Fase 3) e seleciona com Enter
+    scene._moveDevToolsModalFocus(1);
+    scene._activateDevToolsModalFocus();
+    expect(scene.phaseSystem.currentPhaseId).toBe(2);
+    expect(scene.upgradeSystem.getAcquiredUpgrades()).toHaveLength(1);
 
     // Fecha modal e retoma mundo físico
     scene._closeSecretModeModal();
     expect(scene.secretModeModalOpen).toBe(false);
     expect(scene.physics.world.resume).toHaveBeenCalled();
+  });
+
+  it('prepara encontro direto com Mini-Boss (50) e Boss Final (100)', () => {
+    const h = createDevToolsHarness('boss-shortcuts');
+
+    const mini = h.controller.prepareBossEncounter('mini');
+    expect(mini.bossType).toBe('mini');
+    expect(mini.toPhaseId).toBe(3);
+    expect(h.spawnSystem.defeatedCount).toBe(50);
+    expect(h.upgradeSystem.getAcquiredUpgrades()).toHaveLength(2);
+
+    const final = h.controller.prepareBossEncounter('final');
+    expect(final.bossType).toBe('final');
+    expect(final.toPhaseId).toBe(4);
+    expect(h.spawnSystem.defeatedCount).toBe(100);
+    expect(h.spawnSystem.isCompleted()).toBe(true);
+    expect(h.upgradeSystem.getAcquiredUpgrades()).toHaveLength(3);
   });
 });

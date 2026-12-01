@@ -504,14 +504,19 @@ export class TitleScene extends Phaser.Scene {
 
       card.addEventListener('mouseenter', () => {
         if (this.selectedIndex !== idx) {
+          card.style.borderColor = 'rgba(255, 255, 255, 0.45)';
+          card.style.background = 'rgba(0, 0, 0, 0.34)';
+        }
+      });
+      card.addEventListener('mouseleave', () => {
+        this._refreshSelectCardsDom();
+      });
+      card.addEventListener('click', () => {
+        if (this.selectedIndex !== idx) {
           this.selectedIndex = idx;
           audioManager.play(SOUND_KEYS.UI_MOVE);
           this._refreshSelectCardsDom();
         }
-      });
-      card.addEventListener('click', () => {
-        this.selectedIndex = idx;
-        this._refreshSelectCardsDom();
       });
       card.addEventListener('dblclick', () => {
         this.selectedIndex = idx;
