@@ -1,4 +1,6 @@
-import { BOSS_CONFIG } from '../constants/boss.js';
+import { DamageCalculator } from '../combat/DamageCalculator.js';
+import { BOSS_CONFIG, BRENO_CONFIG } from '../constants/boss.js';
+import { ATTACK_TYPES, BASIC_ATTACKS, COMBOS } from './attacks.js';
 
 /**
  * Dados configuráveis do Mini-Chefão que surge após 50 inimigos derrotados.
@@ -192,3 +194,63 @@ export function scaleBossData(
     },
   };
 }
+
+/**
+ * Calcula o HP máximo do Boss 1 — Breno dinamicamente a partir do combo normal mais simples
+ * (`soco_espanca_noia`: Z -> Z -> Z) usando `DamageCalculator`, sem duplicar regras de dano.
+ * Se o jogador usar apenas combos simples durante toda a janela de 5s, leva ~10 quedas.
+ */
+export function calculateBrenoMaxHp({
+  simpleCombo = COMBOS.find((c) => c.id === 'soco_espanca_noia') ?? COMBOS[0],
+  lightAttack = BASIC_ATTACKS[ATTACK_TYPES.LIGHT],
+  damageWindowMs = BRENO_CONFIG.VULNERABLE_DURATION_MS,
+  targetKnockdowns = BRENO_CONFIG.TARGET_SIMPLE_COMBO_KNOCKDOWNS,
+  referenceStrength = BRENO_CONFIG.REFERENCE_STRENGTH,
+} = {}) {
+  const attackerStats = { strength: referenceStrength };
+  const targetStats = { damageReduction: 0 };
+
+  const lightDamage = DamageCalculator.calculateDamage({
+    attack: lightAttack,
+    attackerStats,
+    targetStats,
+  });
+  const finisherDamage = DamageCalculator.calculateDamage({
+    attack: simpleCombo,
+    attackerStats,
+    targetStats,
+  });
+
+  const leadHits = Math.max(1, (simpleCombo?.sequence?.length ?? 3) - 1);
+  const comboDamage = lightDamage * leadHits + finisherDamage;
+  const lightCycleMs = (lightAttack?.activeMs ?? 110) + (lightAttack?.recoveryMs ?? 130);
+  const finisherCycleMs = (simpleCombo?.activeMs ?? 140) + (simpleCombo?.recoveryMs ?? 200);
+  const fullComboCycleMs = Math.max(100, leadHits * lightCycleMs + finisherCycleMs);
+
+  const combosPerWindow = damageWindowMs / fullComboCycleMs;
+  const damagePerKnockdown = comboDamage * combosPerWindow;
+  const rawMaxHp = damagePerKnockdown * targetKnockdowns;
+
+  return Math.max(100, Math.round(rawMaxHp / 50) * 50);
+}
+
+/**
+ * Catálogo configurável do Boss 1 — Breno.
+ * Sem trava de dano por queda (`maxDamagePerKnockdown: null`).
+ */
+export const BRENO_BOSS_DATA = {
+  id: 'boss_1_breno',
+  name: 'Breno',
+  isBackgroundBoss: true,
+  countsAsCommonEnemy: false,
+  maxDamagePerKnockdown: null,
+  bodyWidth: BRENO_CONFIG.VULNERABLE_BODY_WIDTH,
+  bodyHeight: BRENO_CONFIG.VULNERABLE_BODY_HEIGHT,
+  baseStats: {
+    maxHp: calculateBrenoMaxHp(),
+    strength: 14,
+    moveSpeed: 0,
+    attackSpeed: 1,
+    damageReduction: 0,
+  },
+};

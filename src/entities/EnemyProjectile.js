@@ -16,6 +16,8 @@ export class EnemyProjectile {
       x = 0,
       y = 0,
       direction = 1,
+      vx = null,
+      vy = null,
       speed = ENEMY_CONFIG.PROJECTILE.DEFAULT_SPEED,
       radius = ENEMY_CONFIG.PROJECTILE.DEFAULT_RADIUS,
       damage = 11,
@@ -24,6 +26,9 @@ export class EnemyProjectile {
       lifetimeMs = ENEMY_CONFIG.PROJECTILE.DEFAULT_LIFETIME_MS,
       color = ENEMY_CONFIG.PROJECTILE.DEFAULT_COLOR,
       attack = null,
+      explosive = false,
+      explosionRadius = 64,
+      onExplode = null,
     } = {}
   ) {
     projectileSeq += 1;
@@ -32,16 +37,26 @@ export class EnemyProjectile {
     this.ownerId = ownerId;
     this.x = x;
     this.y = y;
-    this.direction = direction >= 0 ? 1 : -1;
     this.speed = Math.max(40, speed);
-    this.vx = this.direction * this.speed;
-    this.vy = 0;
+    if (typeof vx === 'number' && typeof vy === 'number') {
+      this.vx = vx;
+      this.vy = vy;
+      this.direction = vx < 0 ? -1 : 1;
+    } else {
+      this.direction = direction >= 0 ? 1 : -1;
+      this.vx = this.direction * this.speed;
+      this.vy = 0;
+    }
     this.radius = Math.max(4, radius);
     this.damage = damage;
     this.knockback = knockback;
     this.maxRange = Math.max(60, maxRange);
     this.lifetimeMs = Math.max(100, lifetimeMs);
     this.color = color;
+    this.explosive = Boolean(explosive);
+    this.explosionRadius = Math.max(16, explosionRadius);
+    this.onExplode = onExplode;
+    this.exploded = false;
     this.attack = attack ?? {
       id: 'ranged_shot',
       name: 'Disparo Telegrafado',
@@ -136,6 +151,10 @@ export class EnemyProjectile {
     // Colisão com o chão sólido se descer abaixo do nível do solo
     const ground = layout?.ground;
     if (ground && this.y + this.radius >= ground.y - ground.height / 2) {
+      this.y = ground.y - ground.height / 2;
+      if (this.explosive) {
+        this._explode(player);
+      }
       this.destroy();
       return false;
     }
@@ -144,14 +163,18 @@ export class EnemyProjectile {
     if (player && !player.isDead?.()) {
       const playerBox = player.getHurtbox?.();
       if (this._intersectsBox(playerBox)) {
-        this.hitPlayer = true;
-        player.onHit?.({
-          damage: this.damage,
-          knockback: this.knockback,
-          direction: this.direction,
-          attack: this.attack,
-          projectileId: this.id,
-        });
+        if (this.explosive) {
+          this._explode(player, { directHit: true });
+        } else {
+          this.hitPlayer = true;
+          player.onHit?.({
+            damage: this.damage,
+            knockback: this.knockback,
+            direction: this.direction,
+            attack: this.attack,
+            projectileId: this.id,
+          });
+        }
         this.destroy();
         return false;
       }
@@ -159,6 +182,68 @@ export class EnemyProjectile {
 
     this._redrawVisual();
     return true;
+  }
+
+  _explode(player = null, { directHit = false } = {}) {
+    if (this.exploded) return;
+    this.exploded = true;
+
+    const r = this.explosionRadius;
+    if (player && !player.isDead?.() && !this.hitPlayer) {
+      const playerBox = player.getHurtbox?.();
+      const explosionBox = {
+        x: this.x - r,
+        y: this.y - r,
+        width: r * 2,
+        height: r * 2,
+      };
+      const inRange =
+        directHit ||
+        (playerBox &&
+          explosionBox.x < playerBox.x + playerBox.width &&
+          explosionBox.x + explosionBox.width > playerBox.x &&
+          explosionBox.y < playerBox.y + playerBox.height &&
+          explosionBox.y + explosionBox.height > playerBox.y);
+
+      if (inRange) {
+        this.hitPlayer = true;
+        const pOrigin = player.getCombatOrigin?.() ?? { x: this.x };
+        const dir = pOrigin.x >= this.x ? 1 : -1;
+        player.onHit?.({
+          damage: this.damage,
+          knockback: this.knockback,
+          direction: dir,
+          attack: this.attack,
+          projectileId: this.id,
+        });
+      }
+    }
+
+    // Explosão visual fallback caso não haja EffectsManager externo
+    if (this.scene?.add?.circle && this.scene?.tweens?.add) {
+      const blast = this.scene.add
+        .circle(this.x, this.y, Math.max(10, r * 0.25), this.color, 0.55)
+        .setStrokeStyle?.(4, 0xfef08a, 0.95)
+        ?.setDepth?.(53);
+      if (blast) {
+        this.scene.tweens.add({
+          targets: blast,
+          scale: r / Math.max(10, r * 0.25),
+          alpha: 0,
+          duration: 280,
+          ease: 'Cubic.Out',
+          onComplete: () => blast.destroy(),
+        });
+      }
+    }
+
+    this.onExplode?.({
+      x: this.x,
+      y: this.y,
+      radius: r,
+      color: this.color,
+      projectile: this,
+    });
   }
 
   destroy() {

@@ -1,6 +1,11 @@
 import { CombatSystem } from '../combat/CombatSystem.js';
 import { Hitbox } from '../combat/Hitbox.js';
 import { ENEMY_CONFIG } from '../constants/enemies.js';
+import {
+  canUseSpritesheet,
+  getSpritesheetAnimKey,
+  resolveFighterAnimName,
+} from '../systems/SpriteAnimationSystem.js';
 import { EnemyState } from './EnemyState.js';
 import { drawStickFigure } from './Player.js';
 
@@ -84,13 +89,35 @@ export class Enemy {
     this.body.setSize(this.state.bodyWidth, this.state.bodyHeight);
 
     // Visual desacoplado da física (com escala própria por arquétipo de inimigo)
-    this.visual = scene.add.graphics({ x, y });
-    this.isDuo = Boolean(this.state.visualPreset?.isDuo || this.state.aiProfile?.isDuo);
-    this.visualPartner = this.isDuo ? scene.add.graphics({ x, y }) : null;
+    this.spritesheetConfig = enemyData?.spritesheet ?? null;
+    this.useSpritesheet = canUseSpritesheet(scene, this.spritesheetConfig);
+    this._activeSpriteAnim = null;
+    this.spriteUnderlay = null;
+
     const presetScale = this.state.visualPreset?.scale ?? 1;
-    if (presetScale !== 1) {
-      this.visual.setScale?.(presetScale);
-      this.visualPartner?.setScale?.(presetScale);
+    if (this.useSpritesheet) {
+      this.spriteUnderlay =
+        typeof scene?.add?.graphics === 'function'
+          ? scene.add.graphics({ x, y })
+          : null;
+      this.spriteUnderlay?.setDepth?.(8);
+      this.visual = scene.add.sprite(x, y, this.spritesheetConfig.key, 0);
+      this.visual.setOrigin?.(
+        this.spritesheetConfig.originX ?? 0.5,
+        this.spritesheetConfig.originY ?? 1
+      );
+      const spriteScale = presetScale * (this.spritesheetConfig.baseScale ?? 1);
+      this.visual.setScale?.(spriteScale);
+      this.isDuo = false;
+      this.visualPartner = null;
+    } else {
+      this.visual = scene.add.graphics({ x, y });
+      this.isDuo = Boolean(this.state.visualPreset?.isDuo || this.state.aiProfile?.isDuo);
+      this.visualPartner = this.isDuo ? scene.add.graphics({ x, y }) : null;
+      if (presetScale !== 1) {
+        this.visual.setScale?.(presetScale);
+        this.visualPartner?.setScale?.(presetScale);
+      }
     }
     this.hpBar = scene.add.graphics({ x, y });
     this.nameLabel = scene?.add?.text
@@ -161,8 +188,68 @@ export class Enemy {
     return { pose: 'idle', color: this.state.color };
   }
 
+  _updateSpriteVisual() {
+    this.visual?.setFlipX?.(this.facing < 0);
+
+    if (this.flashTimerMs > 0) {
+      if (typeof this.visual?.setTintFill === 'function') {
+        this.visual.setTintFill(0xffffff);
+      } else {
+        this.visual?.setTint?.(0xffffff);
+      }
+    } else {
+      this.visual?.clearTint?.();
+    }
+
+    const behavior = this.state.behaviorState;
+    const combatPose =
+      behavior === ENEMY_CONFIG.STATES.WINDUP
+        ? 'special'
+        : behavior === ENEMY_CONFIG.STATES.ATTACKING ||
+            behavior === ENEMY_CONFIG.STATES.RECOVERING
+          ? 'light'
+          : 'idle';
+
+    const animName = resolveFighterAnimName({
+      isDead: this.isDead(),
+      hurtActive: this.hurtTimerMs > 0 || this.flashTimerMs > 0,
+      combatPose,
+      isDashing: false,
+      isGrounded: this.isGrounded(),
+      velocityX: this.body?.velocity?.x ?? 0,
+    });
+    const animKey = getSpritesheetAnimKey(this.spritesheetConfig.key, animName);
+    const animExists =
+      !this.scene?.anims?.exists || this.scene.anims.exists(animKey);
+    if (animExists && typeof this.visual?.anims?.play === 'function') {
+      this.visual.anims.play(animKey, true);
+      this._activeSpriteAnim = animKey;
+    }
+
+    if (this.spriteUnderlay) {
+      const g = this.spriteUnderlay;
+      g.clear();
+      const grounded = this.isGrounded();
+      const scale = this.state.visualPreset?.scale ?? 1;
+      g.fillStyle(0x020617, grounded ? 0.44 : 0.22);
+      if (typeof g.fillEllipse === 'function') {
+        g.fillEllipse(0, 1, (grounded ? 30 : 20) * scale, 7 * scale);
+      } else {
+        g.fillCircle?.(0, 1, 14 * scale);
+      }
+      if (!this.isDead() && this.hasActiveSuperArmor()) {
+        g.lineStyle(2.5, 0xfbbf24, 0.85);
+        g.strokeEllipse?.(0, -this.state.bodyHeight * 0.5, this.state.bodyWidth * 1.4, this.state.bodyHeight * 1.15);
+      }
+    }
+  }
+
   _redrawVisual() {
     if (!this.visual || this.destroyed) return;
+    if (this.useSpritesheet) {
+      this._updateSpriteVisual();
+      return;
+    }
     const base = this._getPoseAndColor();
     const behavior = this.state.behaviorState;
     let attackProgress = 0.5;
@@ -749,7 +836,11 @@ export class Enemy {
       const lieProgress = Math.min(1, Math.abs(this.koRotation) / (Math.PI / 2));
       koOffsetY = Math.max(0, this.body.halfHeight - 6) * lieProgress;
     }
-    if (this.isDuo && this.visualPartner) {
+    if (this.useSpritesheet) {
+      const footY = this.body.y + this.body.height;
+      this.visual?.setPosition(centerX, footY + koOffsetY);
+      this.spriteUnderlay?.setPosition?.(centerX, footY);
+    } else if (this.isDuo && this.visualPartner) {
       this.visual?.setPosition(centerX - 11, centerY + koOffsetY);
       this.visualPartner?.setPosition(centerX + 11, centerY + koOffsetY);
     } else {
@@ -768,6 +859,8 @@ export class Enemy {
     if (this.scene?.events?.off && this._onPostUpdate) {
       this.scene.events.off('postupdate', this._onPostUpdate);
     }
+    this.spriteUnderlay?.destroy();
+    this.spriteUnderlay = null;
     this.visual?.destroy();
     this.visualPartner?.destroy?.();
     this.hpBar?.destroy();
