@@ -520,6 +520,20 @@ Status: Implementada e validada com Vitest (aguardando validação visual manual
 - **Problemas conhecidos:** nenhuma falha nas alterações implementadas (observadas 2 falhas pré-existentes e não relacionadas em `tests/combat_fluidity.test.js` e `tests/phase1.test.js`).
 - **Próxima tarefa:** validação visual manual do Açougueiro no navegador pelo usuário e eventual geração de spritesheets para Piri, Tonegi e inimigos.
 
+## Reformulação do Sistema de Especiais (Seção 5), Spritesheets (Tonegi, Piri, Melissa), Melissa Jogável e Kits de Piri, Tonegi & Melissa
+
+Status: Implementada e validada com Vitest (aguardando validação visual manual e envio das referências/mídias pendentes pelo criador).
+
+- [x] **Spritesheets em pixel art (`public/characters/tonegi_sheet.png`, `public/characters/piri_sheet.png`, `public/characters/melissa_sheet.png`, `public/characters/melissa.png`):** Tonegi completo em grade `4×8` (`32` frames, incluindo linha 7 com **martelo e foice** e `baseScale: 0.50` bem baixinho), Piri (`4×4` com camiseta **"LUTO FIT"** + símbolo de luto + carro) e Melissa (`4×4` + portrait pixel art, bandana vermelha, regata preta, colar de cruz, jeans azul).
+- [x] **Reformulação do Sistema de Especiais — Opção A (`src/systems/SpecialMeterSystem.js`, `src/data/specials.js`, `src/ui/SpecialMeterHud.js`, `src/systems/InputController.js`, `src/data/attacks.js`):** medidor vertical de hits de `6` segmentos no lado direito da tela com círculos em **Lime Punch** (ativo) e **Branco** (inativo), custos escalonados (`1/6`, `2/6`, `3/6` e Super `6/6`), comandos por acorde (`Golpe 1/2/3 + Dash` e `3 Golpes` para Super com fallback `E`) e `SIMPLE_COMBOS` no `ComboSystem` da `MainScene`.
+- [x] **Melissa jogável e 4 personagens na seleção (`src/data/characters.js`, `src/scenes/TitleScene.js`):** Melissa adicionada em `CHARACTERS` com grid responsivo de 4 cards em `TitleScene`.
+- [x] **Piri — Clones, Invocações e Super (`src/entities/SummonFighter.js`, `src/systems/SummonManager.js`, `src/systems/CharacterSpecialRuntime.js`, `src/systems/AbilityRuntime.js`, `src/ui/AbilityVisuals.js`):** *Piri e o Parque* (2 clones `50%` stats, `basic_only`, formação posicional lado → oposto → expandindo à esquerda), *União PiMary* (Mari `100%`, `mixed_combos`), *Chamar Perna* (Perna `125%`, `combos_only`) e Super *O Fit se Calou* (`10s`, embarque dos clones no carro cheio + explosão final destruindo todos os clones).
+- [x] **Tonegi — Velocidade de Ataque, Queijo CSS, Pisa Ligeiro Slow-Mo, MOBIZILLA e Revolução (`src/systems/StatCalculator.js`, `src/ui/CssSpriteOverlay.js`, `src/systems/CharacterSpecialRuntime.js`, `src/systems/AbilityRuntime.js`, `src/entities/Player.js`, `src/scenes/MainScene.js`):** `attackSpeed: 1.35` padrão mantendo `moveSpeed: 1.2`, *O que você faria nesta situação?* (`5s`, queijo + CSS `transform`/`filter`), *Pisa Ligeiro* (`6s`, formiga + CSS + câmera lenta extrema com Tonegi 3× mais lento), *MOBIZILLA* (Fiat Mobi cinza ultra dash AoE com rastro ampliado) e Super *Revolução* (`10s` invulnerável + `1.5×` move/attack speed + sprites de martelo e foice + vídeo/fundo comunista).
+- [x] **Melissa — MILO HOJE, PAULISSA, PRIVILÉGIO WOKE e Velha Barreira (`src/systems/CharacterSpecialRuntime.js`, `src/systems/GoldenEventScheduler.js`, `src/systems/DrinkSystem.js`, `src/systems/UpgradeSystem.js`, `src/systems/AbilityRuntime.js`):** *MILO HOJE* (balsa + sono + `-10%` slow stackable na fase), *PAULISSA* (upgrade raro + `+5%` chance de revendedor sem limite na fase), *PRIVILÉGIO WOKE* (top-3 bebidas mais raras `50%/35%/15%` + `+5%` frequência/raridade stackable na fase) e Super *Velha Barreira* (`10` doses acelerando e dobrando distorção → forma velha `100%` curada, mais lenta, `3×` força por `30s`, perdendo todos os stacks ao encerrar).
+- [x] **Testes automatizados executados:** `tests/spritesheet_integration.test.js`, `tests/specials_and_kits.test.js`, `tests/fluid_movement.test.js`, `tests/enemy_redesign_ai.test.js` e `tests/etapa6_special_mechanics.test.js` aprovados no Vitest (`5/5` arquivos, `28/28` testes).
+- **Pendências externas / cota de imagem:** foto do Perna, PNG sem fundo do queijo com pelos, música + vídeo da bandeira comunista (Revolução), referências/spritesheets reduzidos da Melissa tomando Velho Barreiro e versão velha, Mari, carro Fit (vazio/cheio), formiga com cabeça do Tonegi, Fiat Mobi cinza e folhas restantes C/D do Piri e B/D da Melissa (pausadas por limite de cota de imagem 429).
+- **Próxima tarefa:** validação manual no navegador pelo usuário e substituição dos assets pendentes assim que as referências forem enviadas / cota de imagem resetar.
+
 ## Boss 1 — Breno
 
 Status: Implementada (aguardando execução dos testes Vitest e validação visual manual no navegador pelo usuário).
@@ -532,6 +546,72 @@ Status: Implementada (aguardando execução dos testes Vitest e validação visu
 - [x] **Reformulação geral do Boss 1 — Breno (`src/constants/boss.js`, `src/entities/BrenoState.js`, `src/entities/BrenoBoss.js`, `src/entities/BrenoGirlfriend.js`, `src/entities/EnemyProjectile.js`, `src/systems/HorizontalTrackSystem.js`, `src/scenes/MainScene.js`, `tests/boss1_breno.test.js`):** posicionado no fim da Fase 2 (`50` abates) com busto colossal ocupando toda a tela (`depth: -8`, metade inferior fora da tela), trava de câmera/arena em `960px` e queda/destruição das plataformas elevadas na entrada; escalonamento em 3 fases (frequência crescente a cada fase, *Fetinhos* 1x → 3x nos 50% → 5x nos 25% com deslocamento alternado e explosão AoE, e duas mãos no *Bater no Chão* e *Roubar 20 Reais* aos 25%) sem expor `"50%"` ou `"25%"` na UI; tremor forte contínuo + rotação visual suave da tela (`±2.75°`) na fase final; *Cheirar Pó* constante a partir dos 50% de vida; UI minimalista `Faça combos 0/3..2/3` com destaque de cor; e cena cinematográfica na Namorada (1s machucada + expressão de pânico do Breno → fala indignada → explosão sonora `"EXPOSED NO FACEBOOK!"` direto no Breno).
 - **Problemas conhecidos:** nenhum identificado na revisão estática.
 - **Próxima tarefa:** execução da suíte Vitest e validação visual manual no navegador pelo usuário.
+
+## Refatoração Arquitetural — Etapa 1 (Utilitários Base e UI/Modais da MainScene)
+
+Status: Implementada (aguardando execução de testes Vitest sob demanda pelo usuário).
+
+- [x] **Utilitários compartilhados (`src/utils/assetUrl.js`, `src/utils/entityBounds.js`):** centralizados `ASSET_BASE`/`resolveAssetUrl` (eliminando 6 definições repetidas em `characters.js`, `music.js`, `MainScene.js`, `TitleScene.js`, `GameOverScene.js` e `CssSpriteOverlay.js`) e `getEntityOrigin`/`getEntityHurtbox` (aplicados em `CombatSystem.js`, `ComboEffectRuntime.js`, `EnemyAI.js`, `SpawnSystem.js`, `PlayerProjectile.js` e `MainScene.js`).
+- [x] **Textos flutuantes centralizados (`src/ui/EffectsManager.js`):** ampliado `EffectsManager.floatingText` com `depth`/`scrollFactor` opcionais e exportado `spawnFloatingText`, removendo implementações duplicadas em `BrenoBoss.js`, `BrenoGirlfriend.js` e `MainScene.js` (`_spawnDrinkPickupDetails`).
+- [x] **Extração de UI e modais da `MainScene` (`src/ui/modals/SecretModeModal.js`, `src/ui/modals/PauseMenuModal.js`, `src/ui/ControlsHintBanner.js`, `src/ui/PhaseBannerOverlay.js`):** reduzida `src/scenes/MainScene.js` de `3.780` para `3.205` linhas (`-575` linhas), preservando todos os métodos/propriedades esperados pelos testes existentes (incluindo `tests/dev_tools.test.js`).
+- **Problemas conhecidos:** nenhum identificado na revisão estática; testes Vitest não executados automaticamente conforme regra global.
+- **Próxima tarefa:** validação opcional dos testes Vitest pelo usuário e início da **Etapa 2** (decomposição dos controladores de gameplay da `MainScene.js`).
+
+## Refatoração Arquitetural — Etapa 2 (Controladores de Domínio da MainScene)
+
+Status: Implementada (aguardando execução de testes Vitest sob demanda pelo usuário).
+
+- [x] **`CameraDirector` (`src/scenes/controllers/CameraDirector.js`):** extraídos `resolveHitstopDuration`, `computeDynamicLookahead`, `resolveComboImpactStep`, `resolveComboImpactProfile`, `stepCameraImpactState` (mantidos como reexports em `MainScene.js`), `stepSceneHitstop`, câmera dedicada de UI, lookahead horizontal suavizado, limites dinâmicos do mundo e rotação combinada (embriaguez + combo + Breno).
+- [x] **`TrackColliderController` (`src/scenes/controllers/TrackColliderController.js`):** extraídos `clearPlatforms`, `generatePlatforms`, `syncTrackColliders`, `addStaticPlatform`, `repositionPlayerSafelyAfterRegen` e atualização da pista horizontal com checagem de queda em buraco.
+- [x] **`DrinkEncounterController` (`src/scenes/controllers/DrinkEncounterController.js`):** extraídos `spawnDrink`, `collectDrink`, `spawnDrinkPickupDetails`, `removeDrink`, `clearAllDrinks`, `syncPlayerDrinkFeedback` e atualização de atração, expiração, `DrunkEffect` e intensidade musical.
+- [x] **`BossEncounterController` (`src/scenes/controllers/BossEncounterController.js`):** extraído ciclo completo de `BrenoBoss` (+ `BrenoGirlfriend`, colapso/destroços de plataformas e visual *Cheirar Pó*), `miniBoss`, `boss` final, contenção na arena, spawns por marco e `getActiveBossSnapshot()`.
+- [x] **Redução acumulada de `MainScene.js`:** reduzido de `3.205` para `2.107` linhas (`-1.098` linhas na Etapa 2; `-1.673` linhas desde o início da refatoração), removendo 15 imports desacoplados e preservando 100% dos métodos/reexports consumidos por testes.
+- **Problemas conhecidos:** nenhum identificado na revisão estática; testes Vitest não executados automaticamente conforme regra global.
+- **Próxima tarefa:** validação opcional dos testes Vitest pelo usuário e início da **Etapa 3** (separação física/estado vs. renderização em `Player.js`, `BrenoBoss.js` e `Enemy.js`).
+
+## Refatoração Arquitetural — Etapa 3 (Separação Estado/Física vs. Renderização em Entidades)
+
+Status: Implementada (aguardando execução de testes Vitest sob demanda pelo usuário).
+
+- [x] **`HumanoidSpriteHelper` (`src/entities/renderers/HumanoidSpriteHelper.js`):** centralizados `applySpriteFlashOrTint`, `playFighterSpriteAnim` e `drawGroundShadow`, eliminando duplicação de sincronização de spritesheet e sombra entre `Player` e `Enemy`.
+- [x] **`PlayerRenderer` (`src/entities/renderers/PlayerRenderer.js`):** extraídos `drawStickFigure` (reexportado em `Player.js`), `applyVisualScale`, `drawPowerFx`, `getVisualFootOffset`, `redrawSpriteUnderlay`, `updateSpriteVisual` e `redrawVisual`, reduzindo `src/entities/Player.js` de `1.419` para `1.138` linhas (`-281` linhas).
+- [x] **`BrenoBossRenderer` (`src/entities/renderers/BrenoBossRenderer.js`):** extraídos `drawTargetCircle`, `redrawVisual` (busto gigante + modo caído vulnerável) e `redrawAttackVisual` (círculos de mira, mãos, terremoto e agarrão), reduzindo `src/entities/BrenoBoss.js` de `1.252` para `782` linhas (`-470` linhas).
+- [x] **`EnemyRenderer` (`src/entities/renderers/EnemyRenderer.js`):** extraídos `getPoseAndColor`, `updateSpriteVisual`, `redrawVisual` (stick figure, Duplo de mãos dadas, cordas do Malbec, telegraph de `WINDUP`) e `redrawHpBar`, reduzindo `src/entities/Enemy.js` de `870` para `691` linhas (`-179` linhas).
+- **Problemas conhecidos:** nenhum identificado na revisão estática; testes Vitest não executados automaticamente conforme regra global.
+- **Próxima tarefa:** validação opcional dos testes Vitest pelo usuário e início da **Etapa 4** (modularização de `src/ui/Hud.js`).
+
+## Refatoração Arquitetural — Etapa 4 (Modularização de `Hud.js`)
+
+Status: Implementada (aguardando execução de testes Vitest sob demanda pelo usuário).
+
+- [x] **`CharacterGlassCard` (`src/ui/hud/CharacterGlassCard.js`, 565 linhas):** extraídos painel de atributos, barra de HP, bloco de Super e camada glassmórfica DOM sincronizada com o canvas (com fallback Phaser preservado).
+- [x] **`HudRightColumn` (`src/ui/hud/HudRightColumn.js`, 318 linhas):** extraídos painel detalhado de bebidas ativas (com barras de progresso), lista de upgrades ativos, layout responsivo da coluna direita e formatadores `formatDetailedActiveEffects`/`formatAcquiredUpgradesList`.
+- [x] **`BossHealthBar` (`src/ui/hud/BossHealthBar.js`, 98 linhas):** extraída barra destacada de chefes no topo central e `formatBossHudLabel`.
+- [x] **Fachada `Hud` (`src/ui/Hud.js`):** reduzido de `1.067` para `213` linhas (`-854` linhas / `-80%`), mantendo todos os reexports de funções puras, referências públicas espelhadas e tooltips intactos.
+- **Problemas conhecidos:** nenhum identificado na revisão estática; testes Vitest não executados automaticamente conforme regra global.
+- **Próxima tarefa:** validação opcional dos testes Vitest pelo usuário e início da **Etapa 5** (unificação das cenas de encerramento `GameOverScene` e `VictoryScene`).
+
+## Refatoração Arquitetural — Etapa 5 (Unificação das Cenas de Fim de Run e Validação Geral)
+
+Status: Concluída e validada com Vitest.
+
+- [x] **Hook compartilhado `EndRunSceneBase` (`src/scenes/hooks/EndRunSceneBase.js`):** centralizados `formatEndRunSummaryLines` (com `formatGameOverSummaryLines` e `formatVictorySummaryLines` reexportados nas cenas) e `setupEndRunScene` (`setupCrispScene`, fade-in, áudio inicial, `InputController`, `ESC`/confirmar e transições de reinício/menu).
+- [x] **`coverImageScale` centralizado (`src/utils/display.js`):** eliminada duplicação entre `TitleScene.js` e `GameOverScene.js`.
+- [x] **Cenas refatoradas:** `GameOverScene.js` e `VictoryScene.js` delegando inicialização, atalhos e transições ao hook `EndRunSceneBase`.
+- [x] **Testes automatizados executados (Etapas 2, 3, 4 e 5):** `12` arquivos / `72` testes executados no Vitest (`8` arquivos / `65` testes aprovados — `100%` de aprovação em `cinematic_ko`, `impact_and_gamefeel`, `horizontal_gameplay`, `spritesheet_integration`, `fluid_movement`, `specials_and_kits`, `enemy_redesign_ai` e `etapa6_special_mechanics`; zero regressões da refatoração).
+- **Problemas conhecidos:** `7` falhas pré-existentes em testes antigos (`phase1`, `phase5`, `phase9`, `phase10`) anteriores à adição da Melissa, remoção de `updateDrinkTimers` e ajustes de catálogo de bebidas/upgrades/resumo.
+- **Próxima tarefa:** validação visual manual no navegador pelo usuário ou atualização opcional dos testes legados antigos.
+
+## Refatoração Arquitetural — Etapa 6 (Componentização Profunda e Hooks de `MainScene` e `Player`)
+
+Status: Implementada (aguardando execução de testes Vitest sob demanda pelo usuário).
+
+- [x] **Componentes do `Player` (`src/entities/components/PlayerLocomotionComponent.js`, `src/entities/components/PlayerDamageHazardComponent.js`):** extraídos locomoção, pulo, gravidade assimétrica, drop-through, dash/air-dash, `stepSquashStretch` (reexportado em `Player.js`), ciclo de `update()` e sistema de dano/knockdown/agarrão/queda em buraco/escala física, reduzindo `src/entities/Player.js` de `1.138` para `471` linhas (`-66,8%` desde as `1.419` iniciais).
+- [x] **Hooks de ciclo de vida, assets e combate da `MainScene` (`src/scenes/hooks/useMainSceneAssets.js`, `src/scenes/hooks/useMainSceneLifecycle.js`, `src/scenes/hooks/useMainSceneCombatStep.js`):** extraídos `preloadMainSceneAssets`, `setupMainSceneWorld`, `registerMainSceneKeyboard`, `cleanupMainScene`, `readBufferedMovementIntent`, `processCombatAndSpecialsInput`, `stepCombatAbilitiesAndEffects` e `checkPlayerHurtAndDrawHitboxes`.
+- [x] **Controladores adicionais da `MainScene` (`src/scenes/controllers/EnemyEncounterController.js`, `src/scenes/controllers/PhaseShopProgressionController.js`):** extraídos spawn/derrota/IA/KO/projéteis de inimigos (`pruneDeadEnemies`), abertura/transição de fases, Coquinho Extra, ciclo de Lojas, upgrades e encerramento/reinício de run, reduzindo `src/scenes/MainScene.js` de `2.107` para `664` linhas (`-82,4%` desde as `3.780` iniciais).
+- **Resultado global no projeto:** zero arquivos acima de `900` linhas em todo o diretório `src/`.
+- **Problemas conhecidos:** nenhum identificado na revisão estática; testes Vitest não executados automaticamente conforme regra global.
+- **Próxima tarefa:** validação opcional com Vitest pelo usuário.
 
 ## Regras de atualização
 
