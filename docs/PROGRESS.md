@@ -508,6 +508,31 @@ Status: Implementada (aguardando execução dos testes Vitest e validação visu
 - **Problemas conhecidos:** nenhum identificado na revisão estática.
 - **Próxima tarefa:** validação via Vitest e verificação visual manual no navegador pelo usuário.
 
+## Integração de Spritesheets em Pixel Art (Açougueiro)
+
+Status: Implementada e validada com Vitest (aguardando validação visual manual no navegador pelo usuário).
+
+- [x] **Spritesheet em pixel art do Açougueiro (`public/characters/acougue_sheet.png`):** gerada e montada spritesheet transparente `512×896` (`4×7` células de `128×128`) no estilo *Scott Pilgrim vs. The World*, contendo todas as 9 animações (`idle`, `walk`, `jump`, `dash`, `light`, `heavy`, `special`, `hurt`, `ko`).
+- [x] **Sistema desacoplado de carregamento e animações (`src/systems/SpriteAnimationSystem.js`, `src/data/characters.js`, `src/scenes/MainScene.js`):** adicionados `preloadSpritesheets()`, `registerSpritesheetAnimations()`, `resolveFighterAnimName()` e configuração `spritesheet` no catálogo de `acougue`, carregando no `preload()` da `MainScene` e registrando animações de forma idempotente no `create()`.
+- [x] **Renderização via `Sprite` com preservação de efeitos e física (`src/entities/Player.js`, `src/entities/Enemy.js`):** substituição do stickman por `Phaser.GameObjects.Sprite` apenas em personagens/inimigos que possuem `spritesheet` configurado (mantendo stickman intacto nos demais), preservando hitboxes/física, squash & stretch ancorado nos pés, flash de dano (`setTintFill`), aura de bebida e sombra no chão (`spriteUnderlay`) e aura/chamas do modo de força (`powerFx`).
+- [x] **Testes automatizados executados:** `tests/spritesheet_integration.test.js`, `tests/fluid_movement.test.js`, `tests/enemy_redesign_ai.test.js` e `tests/etapa6_special_mechanics.test.js` aprovados no Vitest (`4/4` arquivos relevantes sem falhas).
+- [x] **Remoção do giro no segundo pulo (`src/entities/Player.js`):** removido `doubleJumpSpinTimerMs` e a rotação `setAngle` aplicada no double jump, validado com `tests/fluid_movement.test.js` (`7/7` testes aprovados).
+- **Problemas conhecidos:** nenhuma falha nas alterações implementadas (observadas 2 falhas pré-existentes e não relacionadas em `tests/combat_fluidity.test.js` e `tests/phase1.test.js`).
+- **Próxima tarefa:** validação visual manual do Açougueiro no navegador pelo usuário e eventual geração de spritesheets para Piri, Tonegi e inimigos.
+
+## Boss 1 — Breno
+
+Status: Implementada (aguardando execução dos testes Vitest e validação visual manual no navegador pelo usuário).
+
+- [x] **Constantes, Catálogo e Cálculo de HP (`src/constants/boss.js`, `src/data/boss.js`):** adicionados `BRENO_CONFIG`, `calculateBrenoMaxHp()` (calculado dinamicamente via `DamageCalculator` sobre o combo simples `soco_espanca_noia` para ~10 quedas sem trava de dano por queda) e `BRENO_BOSS_DATA`.
+- [x] **Máquina de Estados e IA (`src/entities/BrenoState.js`, `src/systems/BrenoAI.js`):** máquina de estados pura (`IDLE_BG`, `TELEGRAPH`, `ATTACKING`, `GRABBING_PLAYER`, `EXPOSED_HIT`, `VULNERABLE` por 5s, `RISING`, `DEAD`), invulnerabilidade total no fundo, dano sem trava na queda, modo **Cheirar Pó** de 10s (entrando aleatoriamente no pool normal e spammando *Bater no Chão* e *Fetinho* sem cooldown) e seleção desacoplada na `BrenoAI`.
+- [x] **NPC Namorada do Breno e Entidade Breno (`src/entities/BrenoGirlfriend.js`, `src/entities/BrenoBoss.js`):** NPC invulnerável dentro da arena com reposicionamento aleatório por ciclo, balões de torcida (`"Vai, Breno!"`, `"Você consegue!"`, `"Vai, amor!"`), texto `"-20 reais"` e raio sonoro `"EXPOSED NO FACEBOOK!"` quando agarrada por engano; Breno gigante no fundo estilo Momodora com golpes *Bater no Chão* (dano direto + terremoto com knockdown ~1.2s evitável com pulo/dash), *Fetinho* (5 projéteis em linha reta a cada ~0.25s), *Roubar 20 Reais* (agarrão com mash Z/X/C e dano + `"-20 reais"` a cada 1s) e *Cheirar Pó* (saquinho + filtro vermelho + tremor contínuo por 10s).
+- [x] **Integração na Gameplay (`src/entities/Player.js`, `src/entities/EnemyProjectile.js`, `src/systems/RunManager.js`, `src/ui/Hud.js`, `src/scenes/MainScene.js`):** suporte a vetor `(vx, vy)` em `EnemyProjectile`, estados `knockdown` e `grabbed` + `bypassInvulnerability` no `Player`, marco de spawn do Boss 1 (25 abates), roteamento de mash Z/X/C, HUD com status do Breno e overlay vermelho/tremor na `MainScene`.
+- [x] **Testes automatizados preparados:** criada suíte `tests/boss1_breno.test.js` cobrindo cálculo de HP (~10 quedas sem trava), máquina de estados, Namorada -> Exposed -> janela de 5s, agarrão com escape por mash, *Bater no Chão*, *Fetinho* e modo *Cheirar Pó* de 10s (não executados automaticamente conforme regra global).
+- [x] **Reformulação geral do Boss 1 — Breno (`src/constants/boss.js`, `src/entities/BrenoState.js`, `src/entities/BrenoBoss.js`, `src/entities/BrenoGirlfriend.js`, `src/entities/EnemyProjectile.js`, `src/systems/HorizontalTrackSystem.js`, `src/scenes/MainScene.js`, `tests/boss1_breno.test.js`):** posicionado no fim da Fase 2 (`50` abates) com busto colossal ocupando toda a tela (`depth: -8`, metade inferior fora da tela), trava de câmera/arena em `960px` e queda/destruição das plataformas elevadas na entrada; escalonamento em 3 fases (frequência crescente a cada fase, *Fetinhos* 1x → 3x nos 50% → 5x nos 25% com deslocamento alternado e explosão AoE, e duas mãos no *Bater no Chão* e *Roubar 20 Reais* aos 25%) sem expor `"50%"` ou `"25%"` na UI; tremor forte contínuo + rotação visual suave da tela (`±2.75°`) na fase final; *Cheirar Pó* constante a partir dos 50% de vida; UI minimalista `Faça combos 0/3..2/3` com destaque de cor; e cena cinematográfica na Namorada (1s machucada + expressão de pânico do Breno → fala indignada → explosão sonora `"EXPOSED NO FACEBOOK!"` direto no Breno).
+- **Problemas conhecidos:** nenhum identificado na revisão estática.
+- **Próxima tarefa:** execução da suíte Vitest e validação visual manual no navegador pelo usuário.
+
 ## Regras de atualização
 
 Ao finalizar uma tarefa:
