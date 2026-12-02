@@ -615,11 +615,12 @@ Status: Implementada (aguardando execução de testes Vitest sob demanda pelo us
 
 ## Inventário Persistente de Spritesheets (`docs/SPRITESHEETS_TRACKER.md`)
 
-Status: Melissa v2 (`32f`), Piri (`28f`), Paulo (`4f`) e Mari (`8f`) gerados e integrados; fila restante pausada por cota (`HTTP 429`).
+Status: **100% dos spritesheets solicitados gerados e integrados** (Açougueiro, Tonegi + Formiga + Fiat Mobi, Melissa v2, Paulo, Piri + Mari v3 + Perna + Fit Car).
 
 - [x] **Rastreador versionado (`docs/SPRITESHEETS_TRACKER.md`) e regra em `GEMINI.md`:** catalogadas todas as folhas e formalizada política de até 3 tentativas para `HTTP 503` e parada imediata para `HTTP 429`.
-- [x] **Spritesheets gerados e integrados:** **Melissa v2 gótica** (`32` frames incluindo `velha_drink` e `old_melissa` + portrait), **Piri completo** (`28` frames com `heavy`, `special`, `hurt` e `ko`), **Paulo** (`4` frames no *PAULISSA*) e **Mari** (`8` frames em *União PiMary*).
-- [ ] **Pendências após reset de cota (`HTTP 429`, reset ~4h41m):** **Perna gigante** (`perna_sheet.png`), **Fit Car** (`fit_car_sheet.png`), **Tonegi Ant/Mobi** e refinamento opcional da Mari — todos registrados com instruções completas em `docs/SPRITESHEETS_TRACKER.md`.
+- [x] **Spritesheets gerados e integrados:** **Melissa v2 gótica** (`32f`), **Piri completo** (`28f`), **Paulo** (`4f`), **Mari v3** (`8f`, bem mais gorda e cabelo mais ruivo mantendo exatamente a silhueta), **Perna** (`8f`, `EXTRA_SPRITESHEETS.perna`), **Fit Car** (`4f`, `EXTRA_SPRITESHEETS.fit_car`), **Tonegi Formiga** (`tonegi_ant.png`) e **Tonegi Fiat Mobi cinza** (`4f`, `EXTRA_SPRITESHEETS.tonegi_mobi`).
+- [x] **Queijo com pelos (`tonegi_cheese`):** confirmado pelo criador manter o fallback procedural atual.
+- [ ] **Pendências externas (mídia):** música + vídeo da bandeira do comunismo para o Super *Revolução* (aguardando envio do criador).
 
 ## Regras de atualização
 

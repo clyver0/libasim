@@ -49,9 +49,9 @@ Este documento mantém o inventário vivo de **todos** os spritesheets solicitad
 - **Visual:** Muito menor que o Açougueiro (`baseScale: 0.50`, `bodyScale: 0.72`), camisa vermelha comunista com estrela branca no centro, cabelo cacheado escuro, bigode marcante.
 - **Concluído (`8×4` = 32 frames):** `idle` (4f), `walk` (4f), `jump` (2f), `dash` (2f), `light` (4f), `heavy` (4f), `special` (4f), `hurt` (2f), `ko` (2f), `revolution_idle`/`revolution_walk`/`revolution_attack` com martelo e foice (4f).
 - **Extras pendentes:**
-  - [ ] `public/characters/tonegi_cheese.png`: foto/imagem sem fundo de queijo com pelos para o Especial 1 *"O que você faria nesta situação?"* (**aguardando envio do criador** — hoje usa fallback procedural em `CssSpriteOverlay.js`).
-  - [ ] `public/characters/tonegi_ant.png`: sprite da formiga com a cabeça do Tonegi para o Especial 2 *"Pisa Ligeiro"* (atualmente usa fallback procedural em `CssSpriteOverlay.js`).
-  - [ ] `public/characters/tonegi_mobi_sheet.png`: spritesheet reduzido do Tonegi dirigindo o **Fiat Mobi cinza** para o Especial 3 *MOBIZILLA* (atualmente usa `drawFiatMobi` em `AbilityVisuals.js`).
+  - [x] `public/characters/tonegi_cheese.png`: **mantido como está (decisão do criador em 2026-12-02)** — usa fallback procedural em `CssSpriteOverlay.js`.
+  - [x] `public/characters/tonegi_ant.png`: **CONCLUÍDO E INTEGRADO** (`128×128` PNG transparente — formiga chibi com a cabeça/cabelo/bigode do Tonegi, carregada automaticamente por `CssSpriteOverlay.js` no Especial 2 *"Pisa Ligeiro"*).
+  - [x] `public/characters/tonegi_mobi_sheet.png`: **CONCLUÍDO E INTEGRADO** (`512×256`, `2×2` = 4 frames `256×128` — Tonegi dirigindo o **Fiat Mobi cinza** com turbo ciano, integrado em `EXTRA_SPRITESHEETS.tonegi_mobi` e `PlayerRenderer.js` no Especial 3 *MOBIZILLA* com fallback para `drawFiatMobi`).
   - [ ] Música + vídeo da bandeira do comunismo (+ segundo exato do beat drop) para o Super *Revolução* (**aguardando envio do criador**).
 
 ### 3.3. Melissa v2 (Refeita Gótica) — CONCLUÍDA E INTEGRADA (`32/32f`)
@@ -82,24 +82,28 @@ Este documento mantém o inventário vivo de **todos** os spritesheets solicitad
   - [x] `hurt` (2f), `ko` (2f) — `piri_hurt_ko_sheet_v2_1796203529790.jpg` (linha 0)
 - **Pendências:** Nenhuma (não precisa de foice/martelo do Tonegi).
 
-### 3.6. Mari (Especial 2 do Piri — *União PiMary*) — INTEGRADA (`8/8f`, REFINAMENTO OPCIONAL APÓS RESET)
-- **Arquivo no jogo:** `public/characters/mari_sheet.png` (`512×256`, `2×4` = 8 frames `128×128`) — fonte: `woman_scott_pilgrim_spritesheet_1796203643423.jpg`.
+### 3.6. Mari v3 (Especial 2 do Piri — *União PiMary*) — CONCLUÍDA E INTEGRADA (`8/8f`, PLUS-SIZE ACENTUADO + CABELO RUIVO)
+- **Arquivo no jogo:** `public/characters/mari_sheet.png` (`512×256`, `2×4` = 8 frames `128×128`) — fonte v3: `mari_sheet_plussize_1796220640699.jpg`.
 - **Estado atual no jogo:** Integrada em `EXTRA_SPRITESHEETS.mari` (`characters.js`) e usada por `SummonFighter` no Especial *União PiMary*.
-- **Referência:** Mulher à direita nas fotos `media_1796162187679_1fc0aae5.jpg` e `media_1796162224194_ab5561fc.jpg` — cabelo castanho escuro ondulado, pele clara, bochechas coradas, piercing no nariz, suéter preto de tricô, jeans e tênis.
+- **Visual v3 aplicado:** Corpo **bem mais gordo/plus-size** (rosto mais redondo, barriga/torso, braços, quadril e coxas mais cheios), **exatamente o mesmo formato de cabelo** da v1 alterando **apenas a cor** para castanho-avermelhado/ruivo escuro, pele clara, bochechas coradas, piercing no nariz, suéter preto de tricô, jeans e tênis.
 - **Animações integradas:** `idle` (2f), `walk` (mapeado em `[0, 2, 1, 3]` para alternância fluida), `light` (2f) e `heavy`/chute (2f).
-- **Observação / refinamento opcional futuro:** Passada de refinamento para diferenciar mais os 2 frames de soco (`windup` vs extensão) foi interrompida por `HTTP 429`.
 
-### 3.7. Perna (Especial 3 do Piri — *Chamar Perna*) — BLOQUEADA POR COTA (`HTTP 429`)
-- **Destino no jogo:** `public/characters/perna_sheet.png` (reduzido `2×4` = 8 frames `128×128`)
-- **Estado atual no jogo:** Usa fallback estilizado em `SummonFighter.js` (`kind: 'perna'`).
-- **Instruções visuais obrigatórias:** **Literalmente uma PERNA HUMANA GIGANTE autônoma** (sem tronco nem cabeça), usando meia branca esportiva e tênis arcade vibrante com contorno pixelado grosso estilo *Scott Pilgrim*.
-- **Animações reduzidas (`2×4`):**
-  - [ ] Linha 0: `idle` quicando em guarda (2f) + `walk` saltitando para a direita (2f)
-  - [ ] Linha 1: `combo`/chutes giratórios e pisão gigante (4f)
+### 3.7. Perna (Especial 3 do Piri — *Chamar Perna*) — CONCLUÍDA E INTEGRADA (`8/8f`)
+- **Arquivo no jogo:** `public/characters/perna_sheet.png` (`512×256`, `2×4` = 8 frames `128×128`) — fonte: `perna_spritesheet_1796220776129.jpg`.
+- **Estado atual no jogo:** Integrada em `EXTRA_SPRITESHEETS.perna` (`characters.js`) e usada em `CharacterSpecialRuntime.js` (`summon_perna`) no Especial *Chamar Perna* (mantendo fallback procedural em `SummonFighter.js`).
+- **Animações integradas (`2×4`):**
+  - [x] Linha 0: `idle` quicando em guarda (2f) + `walk`/saltitando para a direita (2f)
+  - [x] Linha 1: `light`/`heavy`/`special` com chutes altos, voadora e pisão com faíscas (4f)
 
-### 3.8. Carro Grande (*O Fit se Calou* — Super do Piri) — BLOQUEADO POR COTA (`HTTP 429`)
-- **Destino no jogo:** `public/characters/fit_car_sheet.png` (reduzido `1×4` ou `2×2`: 2f carro hatch escuro/Honda Fit vazio andando + 2f carro lotado com silhuetas animadas nas janelas).
-- **Status atual no jogo:** Renderizado dinamicamente em `AbilityVisuals.js` (`drawCar` com silhuetas de passageiros e partículas de superaquecimento).
+### 3.8. Carro Grande (*O Fit se Calou* — Super do Piri) — CONCLUÍDO E INTEGRADO (`4/4f`)
+- **Arquivo no jogo:** `public/characters/fit_car_sheet.png` (`512×256`, `2×2` = 4 frames `256×128`) — fonte: `honda_fit_spritesheet_1796220872502.jpg`.
+- **Estado atual no jogo:** Integrado em `EXTRA_SPRITESHEETS.fit_car` (`characters.js`) e reproduzido em `PlayerRenderer.js` (`drive_empty` / `drive_loaded` com silhuetas de passageiros e faíscas de superaquecimento), preservando fallback procedural em `AbilityVisuals.js` (`drawCar`).
+
+### 3.9. Inimigos Base (Issue #13 — 3 Spritesheets para 5 Arquétipos) — PARCIAL (`16/24f`, bloqueado em `HTTP 429`)
+Mapeamento aprovado (híbrido: Phaser nativo para `scaleX/scaleY`, recolorização HSL em `EnemyPaletteSystem.js` e tweens/oscilações + `CssSpriteOverlay` para efeitos especiais):
+- [x] `public/enemies/enemy_standard_sheet.png` (`512×384`, `3×4` = 12 frames `128×128`) — **Comum** (`common`) e **Duplo** (`duo`), gerada e integrada.
+- [x] `public/enemies/enemy_agile_sheet.png` (`512×384`, `3×4` = 12 frames `128×128`) — **Saltador** (`jumper`) e **Atirador** (`ranged`), gerada e integrada.
+- [ ] `public/enemies/enemy_heavy_sheet.png` (`512×384`, `3×4` = 12 frames `128×128`) — **Tank** (`tank`) — **pendente por `HTTP 429` (`RESOURCE_EXHAUSTED`, reset em ~3h36m39s)**; mantendo fallback procedural até geração após reset.
 
 ---
 
@@ -107,11 +111,15 @@ Este documento mantém o inventário vivo de **todos** os spritesheets solicitad
 
 - *2026-12-01 (sessão anterior):* Bloqueio temporário HTTP 429 impediu gerar Piri C/D, Melissa B/D, Mari, Perna, Fit Car e Tonegi Ant/Mobi.
 - *2026-12-02T06:08–06:24:* Retentativas controladas em `HTTP 503` permitiram gerar com sucesso **Melissa v2 completa (32f)**, **Paulo (4f)**, **Piri C/D (completando 28f)** e **Mari (8f)**.
-- *2026-12-02T06:27:50-03:00 (`2026-12-02T09:27:50Z`):* **Parada imediata na passada de refinamento da Mari** por esgotamento de cota:
-  - Erro exato: `transport error (ResourceExhausted, HTTP 429): You have exhausted your capacity on this model. Your quota will reset after 4h41m1s.: RESOURCE_EXHAUSTED (code 429): You have exhausted your capacity on this model. Your quota will reset after 4h41m1s.`
-  - **Ordem exata para retomar após o reset da cota (~4h41m):**
-    1. **Perna** (`public/characters/perna_sheet.png`, `2×4` reduzido — literalmente uma perna humana gigante autônoma com meia e tênis)
-    2. **Fit Car** (`public/characters/fit_car_sheet.png`, vazio + lotado)
-    3. **Tonegi Ant** (`public/characters/tonegi_ant.png`) & **Tonegi Fiat Mobi cinza** (`public/characters/tonegi_mobi_sheet.png`)
-    4. *(Opcional)* **Mari v2** (refinar frames de `light` punch `windup -> strike` em `mari_sheet.png`)
+- *2026-12-02T06:27:50-03:00 (`2026-12-02T09:27:50Z`):* **Parada imediata na passada de refinamento da Mari** por esgotamento de cota (`HTTP 429`, reset ~4h41m).
+- *2026-12-02T10:03:18-03:00 (`2026-12-02T13:03:18Z`):* **Mari v2 (Attempt 1) gerada e integrada** em `public/characters/mari_sheet.png` (mais gordinha + cabelo mais ruivo mantendo exatamente o formato). Na Tentativa 2 (refinamento de punch windup), ocorreu **parada imediata por `HTTP 429`**:
+  - Erro exato: `RESOURCE_EXHAUSTED (HTTP 429)` — cota esgotada no modelo de geração de imagem, reset em **~1h5m38s** (~11:09-03:00).
+- *2026-12-02T11:10–11:20-03:00:* Após reset da cota, **toda a fila restante foi gerada, limpa e integrada sem novos bloqueios**:
+  - [x] **Mari v3** (`public/characters/mari_sheet.png`, `512×256` — bem mais gorda, mesmo formato de cabelo com cor ruiva)
+  - [x] **Perna** (`public/characters/perna_sheet.png`, `512×256` — `EXTRA_SPRITESHEETS.perna` + `CharacterSpecialRuntime.js`)
+  - [x] **Fit Car** (`public/characters/fit_car_sheet.png`, `512×256` — `EXTRA_SPRITESHEETS.fit_car` + `PlayerRenderer.js`)
+  - [x] **Tonegi Formiga** (`public/characters/tonegi_ant.png`, `128×128` — `CssSpriteOverlay.js`)
+  - [x] **Tonegi Fiat Mobi cinza** (`public/characters/tonegi_mobi_sheet.png`, `512×256` — `EXTRA_SPRITESHEETS.tonegi_mobi` + `PlayerRenderer.js`)
+  - **Pendências de spritesheet:** Nenhuma (apenas música + vídeo da bandeira do comunismo para o Super *Revolução* aguardam envio do criador).
+- *2026-12-02T12:32-03:00 (`2026-12-02T15:32:13Z`):* **Parada imediata na geração de `enemy_heavy_sheet.png` (Tank)** por esgotamento de cota (`HTTP 429 RESOURCE_EXHAUSTED`, reset em **3h36m39s**). `enemy_standard_sheet.png` e `enemy_agile_sheet.png` foram geradas, limpas e integradas com `EnemyPaletteSystem.js`.
 

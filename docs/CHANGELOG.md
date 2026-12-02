@@ -7,6 +7,22 @@ O arquivo registra funcionalidades implementadas, modificações técnicas e cor
 
 ## [Unreleased]
 
+### Spritesheets Base de Inimigos & Recolorização HSL (Issue #13)
+- **Spritesheets base (`public/enemies/enemy_standard_sheet.png`, `public/enemies/enemy_agile_sheet.png`):** geradas e processadas (`512×384`, `3×4` = 12 frames `128×128`) na proporção do Piri com corpo liso `#3d4252` e 2 olhos brancos luminosos. (`enemy_heavy_sheet.png` do Tank pausada por `HTTP 429`, mantendo fallback procedural).
+- **Recolorização HSL por arquétipo (`src/systems/EnemyPaletteSystem.js`, `src/scenes/MainScene.js`):** gera texturas cacheadas por arquétipo girando apenas o Hue do corpo (mantendo saturação/escuridão do `#3d4252`) e aplicando a cor viva do arquétipo nos olhos.
+- **Variações híbridas (`src/data/enemies.js`, `src/entities/Enemy.js`, `src/entities/renderers/EnemyRenderer.js`, `src/scenes/hooks/useMainSceneAssets.js`):** configurados `scaleX`/`scaleY`, `eyeColor`, pulsar do Tank, squash-and-stretch do Saltador e recuo do Atirador.
+
+### Spritesheets Finais — Mari v3, Perna, Fit Car, Tonegi Formiga & Tonegi Fiat Mobi
+- **Mari v3 (`public/characters/mari_sheet.png`):** regerada ainda mais gorda (plus-size acentuado) mantendo exatamente o mesmo formato de cabelo e o tom mais ruivo.
+- **Perna (`public/characters/perna_sheet.png`, `EXTRA_SPRITESHEETS.perna`, `CharacterSpecialRuntime.js`):** spritesheet `2×4` (8 frames `128×128`) integrado no Especial *Chamar Perna* do Piri.
+- **Fit Car (`public/characters/fit_car_sheet.png`, `EXTRA_SPRITESHEETS.fit_car`, `PlayerRenderer.js`):** spritesheet `2×2` (4 frames `256×128`, vazio e lotado com passageiros + faíscas) integrado no Super *O Fit se Calou* com fallback procedural (`drawCar`).
+- **Tonegi Formiga (`public/characters/tonegi_ant.png`):** sprite `128×128` da formiga com a cabeça/bigode do Tonegi para o Especial *Pisa Ligeiro* (`CssSpriteOverlay.js`).
+- **Tonegi Fiat Mobi (`public/characters/tonegi_mobi_sheet.png`, `EXTRA_SPRITESHEETS.tonegi_mobi`, `PlayerRenderer.js`, `Player.js`, `PlayerLocomotionComponent.js`):** spritesheet `2×2` (4 frames `256×128`) do Tonegi dirigindo o Fiat Mobi cinza com turbo ciano integrado no Especial *MOBIZILLA* com fallback procedural (`drawFiatMobi`).
+
+### Spritesheet — Mari v2 (Mais Gordinha & Cabelo Mais Ruivo)
+- **Mari v2 (`public/characters/mari_sheet.png`):** regerado o spritesheet `2×4` (`512×256`, 8 frames `128×128` transparentes) deixando o corpo mais gordinho e alterando apenas a cor do cabelo para um tom mais ruivo/castanho-avermelhado, mantendo exatamente o mesmo formato de cabelo.
+- **Rastreador (`docs/SPRITESHEETS_TRACKER.md`):** marcado *Queijo com pelos* (`tonegi_cheese`) como mantido no fallback procedural e registrado novo bloqueio `HTTP 429` (~1h5m para reset) antes da geração de Perna, Fit Car e extras do Tonegi.
+
 ### Spritesheets em Pixel Art — Melissa v2 (Gótica), Paulo, Piri Completo & Mari
 - **Melissa v2 (`public/characters/melissa_sheet.png`, `public/characters/melissa.png`, `PlayerRenderer.js`):** refeita com visual gótico (pele mais branca, menos musculosa, mais bochechuda, batom preto e saia preta plissada) e todos os 32 frames completos (`idle`, `walk`, `jump`, `dash`, `light`, `heavy`, `special`, `hurt`, `ko`, `velha_drink` bebendo Velho Barreiro e `old_idle`/`old_walk` da forma velha).
 - **Piri Completo (`public/characters/piri_sheet.png`, `src/data/characters.js`):** adicionadas folhas C e D (`heavy`, `special` com aura verde, `hurt` e `ko`), totalizando os `28` frames completos.
