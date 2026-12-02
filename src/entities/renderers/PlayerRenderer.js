@@ -294,6 +294,22 @@ export class PlayerRenderer {
       } else {
         animName = 'revolution_idle';
       }
+    } else if (
+      p.abilityForm === 'drinking_velho_barreiro' &&
+      !p.isDead() &&
+      p.spritesheetConfig?.animations?.velha_drink
+    ) {
+      animName = 'velha_drink';
+    } else if (
+      p.abilityForm === 'old_melissa' &&
+      !p.isDead() &&
+      p.spritesheetConfig?.animations?.old_walk
+    ) {
+      if (animName === 'idle' || animName === 'jump') {
+        animName = 'old_idle';
+      } else if (animName === 'walk' || animName === 'dash') {
+        animName = 'old_walk';
+      }
     }
 
     p._activeSpriteAnim = playFighterSpriteAnim(
