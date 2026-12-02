@@ -419,7 +419,7 @@ export class PlayerLocomotionComponent {
     const centerY = p.body.y + p.body.halfHeight;
     if (p.useSpritesheet) {
       const footY = p.body.y + p.body.height;
-      p.visual.setPosition(centerX, footY);
+      p.visual.setPosition(centerX, footY - (p._walkBobY ?? 0));
       p.spriteUnderlay?.setPosition?.(centerX, footY);
       p.abilityGraphics?.setPosition?.(centerX, centerY);
       p.vehicleSprite?.setPosition?.(centerX, footY);

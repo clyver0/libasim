@@ -4,7 +4,9 @@ import { resolveFighterAnimName } from '../../systems/SpriteAnimationSystem.js';
 import { drawAntForm, drawCar, drawFiatMobi } from '../../ui/AbilityVisuals.js';
 import {
   applySpriteFlashOrTint,
+  applyWalkLocomotionPolish,
   drawGroundShadow,
+  extractAnimName,
   playFighterSpriteAnim,
 } from './HumanoidSpriteHelper.js';
 
@@ -68,8 +70,8 @@ export class PlayerRenderer {
       ? (p.spritesheetConfig?.baseScale ?? 1)
       : 1;
     p.visual.setScale(
-      scale * spriteBaseScale * (p.squashScaleX ?? 1),
-      scale * spriteBaseScale * (p.squashScaleY ?? 1)
+      scale * spriteBaseScale * (p.squashScaleX ?? 1) * (p._walkScaleX ?? 1),
+      scale * spriteBaseScale * (p.squashScaleY ?? 1) * (p._walkScaleY ?? 1)
     );
     if (p.abilityGraphics?.setScale) {
       p.abilityGraphics.setScale(
@@ -207,6 +209,9 @@ export class PlayerRenderer {
 
     // Formas CSS (Queijo com Pelos / Formiga Pisa Ligeiro): oculta sprite Phaser, mantém sombra
     if (p.abilityForm === 'cheese_css' || p.abilityForm === 'ant_css') {
+      p._walkBobY = 0;
+      p._walkScaleX = 1;
+      p._walkScaleY = 1;
       p.visual?.setVisible?.(false);
       p.abilityGraphics?.setVisible?.(false);
       p.vehicleSprite?.setVisible?.(false);
@@ -221,6 +226,9 @@ export class PlayerRenderer {
       p.abilityForm === 'ant' ||
       p.abilityForm === 'mobi_dash'
     ) {
+      p._walkBobY = 0;
+      p._walkScaleX = 1;
+      p._walkScaleY = 1;
       p.visual?.setVisible?.(false);
       p.spriteUnderlay?.setVisible?.(false);
 
@@ -334,13 +342,17 @@ export class PlayerRenderer {
       tintColor,
     });
 
+    const velocityX = p.body?.velocity?.x ?? 0;
+    const currentAnim = extractAnimName(p._activeSpriteAnim);
+
     let animName = resolveFighterAnimName({
       isDead: p.isDead(),
       hurtActive: p.hurtKnockbackTimerMs > 0 || p.flashTimerMs > 0,
       combatPose: p.combatPose,
       isDashing: p.dashTimerMs > 0,
       isGrounded: p.isGrounded(),
-      velocityX: p.body?.velocity?.x ?? 0,
+      velocityX,
+      currentAnim,
     });
 
     // Tonegi Super Revolução: utiliza os sprites de martelo e foice da linha 7
@@ -380,6 +392,37 @@ export class PlayerRenderer {
         oneShotAnims: PLAYER_ONE_SHOT_ANIMS,
       }
     );
+
+    // Polimento unificado de caminhada (timeScale, micro-inclinação, walk-bob e squash/stretch)
+    const isWalkAnim =
+      animName === 'walk' ||
+      animName === 'old_walk' ||
+      animName === 'revolution_walk';
+    const speedMultiplier =
+      p.state?.gameplayModifiers?.moveSpeedMultiplier ?? 1;
+    const maxWalkSpeed = Math.max(
+      1,
+      p.abilityMoveSpeed ??
+        (p.physicsConfig?.PLAYER_MOVE_SPEED ?? 280) * speedMultiplier
+    );
+    const walkPolish = applyWalkLocomotionPolish(p.visual, {
+      isWalking: isWalkAnim,
+      velocityX,
+      maxWalkSpeed,
+      facing: p.facing,
+      animTimeMs: p.animTimeMs ?? 0,
+      minTimeScale: 0.65,
+      maxTimeScale: 1.25,
+      tiltRad: 0.035,
+      tiltLerp: 0.2,
+      bobPx: 3,
+      bobFreq: 0.015,
+      squashAmp: 0.035,
+    });
+    p._walkBobY = walkPolish.walkBobY;
+    p._walkScaleX = walkPolish.walkScaleX;
+    p._walkScaleY = walkPolish.walkScaleY;
+    this.applyVisualScale();
 
     this.redrawSpriteUnderlay();
   }
