@@ -55,8 +55,30 @@ export class PlayerLocomotionComponent {
       p.dashCooldownMs <= 0 &&
       p.hurtKnockbackTimerMs <= 0 &&
       p.abilityForm !== 'car' &&
+      p.abilityForm !== 'car_loaded' &&
+      p.abilityForm !== 'mobi_dash' &&
       (grounded || p.airDashesRemaining > 0)
     );
+  }
+
+  cancelDashForChord() {
+    const p = this.player;
+    const wasActive = p.dashTimerMs > 0;
+    const wasAir = p.isAirDash;
+    if (wasActive) {
+      this.endDash();
+    }
+    if (wasActive || p.dashCooldownMs > 0) {
+      p.dashCooldownMs = 0;
+    }
+    if (wasAir) {
+      const maxAir = (p.physicsConfig.DASH ?? PHYSICS.DASH).MAX_AIR_DASHES ?? 1;
+      p.airDashesRemaining = Math.min(maxAir, (p.airDashesRemaining ?? 0) + 1);
+    }
+    p.squashScaleX = 1;
+    p.squashScaleY = 1;
+    p._applyVisualScale?.();
+    return wasActive;
   }
 
   startDash(directionHint = 0) {
@@ -344,10 +366,30 @@ export class PlayerLocomotionComponent {
     }
 
     let horizontal = intent.horizontal ?? 0;
+    if (p.abilityForm === 'mobi_dash') {
+      return;
+    }
     if (p.abilityAutoRun) {
-      if (p.body.blocked?.left) p.facing = 1;
-      if (!p.continuousRun && p.body.blocked?.right) p.facing = -1;
-      if (horizontal === 0) horizontal = p.continuousRun ? 1 : p.facing;
+      const originX = p.body ? p.body.x + p.body.halfWidth : 0;
+      const cam = p.scene?.cameras?.main;
+      const logicalW = p.scene?.logicalWidth ?? 960;
+      const camLeft = cam?.scrollX ?? 0;
+      const brenoLocked = Boolean(
+        p.scene?.brenoBoss && !p.scene.brenoBoss.isDead?.()
+      );
+      if (p.body?.blocked?.left || (brenoLocked && originX <= camLeft + 48)) {
+        p.facing = 1;
+      } else if (
+        p.body?.blocked?.right ||
+        (brenoLocked && originX >= camLeft + logicalW - 48)
+      ) {
+        p.facing = -1;
+      }
+      if (horizontal === 0) {
+        horizontal = p.facing || 1;
+      } else {
+        p.facing = Math.sign(horizontal);
+      }
     }
     this.moveHorizontal(horizontal, deltaMs);
 
@@ -431,6 +473,12 @@ export class PlayerLocomotionComponent {
       p.flashTimerMs = Math.max(0, p.flashTimerMs - deltaMs);
       if (p.flashTimerMs === 0) {
         p._redrawVisual();
+      }
+    }
+    if (p.specialPoseTimerMs > 0) {
+      p.specialPoseTimerMs = Math.max(0, p.specialPoseTimerMs - deltaMs);
+      if (p.specialPoseTimerMs === 0) {
+        p.specialPose = null;
       }
     }
 

@@ -89,6 +89,9 @@ export class Player {
     this.abilityForm = null;
     this.abilityVisualScale = 1;
     this.abilityPassengersCount = 0;
+    this.abilityOverheat = false;
+    this.specialPose = null;
+    this.specialPoseTimerMs = 0;
     this.powerMode = false;
     this.powerStacks = 0;
     this.drinkPowerStacks = 0;
@@ -202,6 +205,7 @@ export class Player {
     form = null,
     scale = 1,
     passengersCount = 0,
+    overheat = false,
   } = {}) {
     this.abilityInvulnerable = Boolean(invulnerable);
     this.abilityMoveSpeed = moveSpeed;
@@ -209,8 +213,15 @@ export class Player {
     this.abilityForm = form;
     this.abilityVisualScale = scale;
     this.abilityPassengersCount = passengersCount;
+    this.abilityOverheat = Boolean(overheat);
     this._applyVisualScale();
     this._redrawVisual();
+  }
+
+  playSpecialPose(pose = 'special', durationMs = 600) {
+    this.specialPose = pose;
+    this.specialPoseTimerMs = Math.max(0, Number(durationMs) || 0);
+    this.setCombatPose(pose, 0.5);
   }
 
   clearAbilityState() {
@@ -334,6 +345,10 @@ export class Player {
 
   canDash() {
     return this._getLocomotion().canDash();
+  }
+
+  cancelDashForChord() {
+    return this._getLocomotion().cancelDashForChord();
   }
 
   startDash(directionHint = 0) {

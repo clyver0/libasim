@@ -279,7 +279,7 @@ export class EnemyAI {
     };
   }
 
-  decide(enemy, player, layout, activeEnemies = [], deltaMs = 16.67) {
+  decide(enemy, player, layout, activeEnemies = [], deltaMs = 16.67, summons = []) {
     const result = {
       moveDir: 0,
       jump: false,
@@ -307,9 +307,32 @@ export class EnemyAI {
     }
 
     const enemyBox = enemy.getHurtbox();
-    const playerBox = player.getHurtbox();
     const enemyOrigin = enemy.getCombatOrigin();
-    const playerOrigin = player.getCombatOrigin();
+
+    let targetFighter = player;
+    let playerOrigin = player.getCombatOrigin();
+    let bestTargetDist = Math.hypot(
+      playerOrigin.x - enemyOrigin.x,
+      (playerOrigin.y - enemyOrigin.y) * 1.4
+    );
+
+    if (Array.isArray(summons) && summons.length > 0) {
+      for (const summon of summons) {
+        if (!summon || summon.destroyed || summon.isDead?.() || summon.boarded) {
+          continue;
+        }
+        const so = summon.getCombatOrigin?.();
+        if (!so) continue;
+        const d = Math.hypot(so.x - enemyOrigin.x, (so.y - enemyOrigin.y) * 1.4);
+        if (d <= 210 && d < bestTargetDist * 0.92) {
+          bestTargetDist = d;
+          targetFighter = summon;
+          playerOrigin = so;
+        }
+      }
+    }
+
+    const playerBox = targetFighter.getHurtbox();
 
     const dx = playerOrigin.x - enemyOrigin.x;
     const dy = playerOrigin.y - enemyOrigin.y;

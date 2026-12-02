@@ -262,7 +262,7 @@ export class Boss {
     this.body?.setVelocityX?.(0);
   }
 
-  update(deltaMs, aiIntent, player) {
+  update(deltaMs, aiIntent, player, combatTargets = null) {
     if (this.destroyed || this.isDead()) return;
     this.animTimeMs += deltaMs;
 
@@ -309,12 +309,18 @@ export class Boss {
         this.facing
       );
 
-      if (player && !player.isDead?.()) {
+      const activeTargets =
+        Array.isArray(combatTargets) && combatTargets.length > 0
+          ? combatTargets
+          : player && !player.isDead?.()
+            ? [player]
+            : [];
+      if (activeTargets.length > 0) {
         CombatSystem.resolveHits({
           attacker: this,
           attack: atk,
           hitboxBounds: this.currentHitboxBounds,
-          targets: [player],
+          targets: activeTargets,
           hitTargetIds: this.hitTargetIds,
           attackInstanceId: this.attackInstanceId,
         });

@@ -117,7 +117,7 @@ export class EnemyProjectile {
     this.visual.setPosition?.(this.x, this.y);
   }
 
-  update(deltaMs, { player = null, worldBounds = null, layout = null } = {}) {
+  update(deltaMs, { player = null, allies = [], worldBounds = null, layout = null } = {}) {
     if (!this.active || this.destroyed) return false;
 
     const dt = Math.max(0, deltaMs) / 1000;
@@ -159,15 +159,18 @@ export class EnemyProjectile {
       return false;
     }
 
-    // Colisão com o jogador
-    if (player && !player.isDead?.()) {
-      const playerBox = player.getHurtbox?.();
-      if (this._intersectsBox(playerBox)) {
+    // Colisão com o jogador ou invocações ativas
+    const hitTargets = [player, ...(Array.isArray(allies) ? allies : [])].filter(
+      (t) => t && !t.destroyed && !t.isDead?.() && !t.isInvulnerable?.()
+    );
+    for (const target of hitTargets) {
+      const targetBox = target.getHurtbox?.();
+      if (this._intersectsBox(targetBox)) {
         if (this.explosive) {
-          this._explode(player, { directHit: true });
+          this._explode(player, { directHit: target === player, allies });
         } else {
-          this.hitPlayer = true;
-          player.onHit?.({
+          if (target === player) this.hitPlayer = true;
+          target.onHit?.({
             damage: this.damage,
             knockback: this.knockback,
             direction: this.direction,
@@ -184,32 +187,35 @@ export class EnemyProjectile {
     return true;
   }
 
-  _explode(player = null, { directHit = false } = {}) {
+  _explode(player = null, { directHit = false, allies = [] } = {}) {
     if (this.exploded) return;
     this.exploded = true;
 
     const r = this.explosionRadius;
-    if (player && !player.isDead?.() && !this.hitPlayer) {
-      const playerBox = player.getHurtbox?.();
-      const explosionBox = {
-        x: this.x - r,
-        y: this.y - r,
-        width: r * 2,
-        height: r * 2,
-      };
+    const explosionBox = {
+      x: this.x - r,
+      y: this.y - r,
+      width: r * 2,
+      height: r * 2,
+    };
+    const targets = [player, ...(Array.isArray(allies) ? allies : [])].filter(
+      (t) => t && !t.destroyed && !t.isDead?.() && !t.isInvulnerable?.()
+    );
+    for (const target of targets) {
+      if (target === player && this.hitPlayer) continue;
+      const tBox = target.getHurtbox?.();
       const inRange =
-        directHit ||
-        (playerBox &&
-          explosionBox.x < playerBox.x + playerBox.width &&
-          explosionBox.x + explosionBox.width > playerBox.x &&
-          explosionBox.y < playerBox.y + playerBox.height &&
-          explosionBox.y + explosionBox.height > playerBox.y);
-
+        (target === player && directHit) ||
+        (tBox &&
+          explosionBox.x < tBox.x + tBox.width &&
+          explosionBox.x + explosionBox.width > tBox.x &&
+          explosionBox.y < tBox.y + tBox.height &&
+          explosionBox.y + explosionBox.height > tBox.y);
       if (inRange) {
-        this.hitPlayer = true;
-        const pOrigin = player.getCombatOrigin?.() ?? { x: this.x };
+        if (target === player) this.hitPlayer = true;
+        const pOrigin = target.getCombatOrigin?.() ?? { x: this.x };
         const dir = pOrigin.x >= this.x ? 1 : -1;
-        player.onHit?.({
+        target.onHit?.({
           damage: this.damage,
           knockback: this.knockback,
           direction: dir,

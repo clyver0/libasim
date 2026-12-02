@@ -128,7 +128,15 @@ export class PlayerRenderer {
 
   getVisualFootOffset() {
     const p = this.player;
-    const visualScale = Math.abs(p.visual?.scaleY ?? p.visual?.scale ?? 1);
+    const isGraphicsForm = Boolean(
+      p.abilityForm === 'car' ||
+        p.abilityForm === 'car_loaded' ||
+        p.abilityForm === 'ant' ||
+        p.abilityForm === 'mobi_dash'
+    );
+    const visualScale = isGraphicsForm
+      ? Math.abs(p.abilityGraphics?.scaleY ?? p.state?.multipliers?.bodyScale ?? 1)
+      : Math.abs(p.visual?.scaleY ?? p.visual?.scale ?? 1);
     return (
       (p.body?.halfHeight ?? p.physicsConfig.PLAYER_BODY_HEIGHT / 2) /
       Math.max(0.001, visualScale)
@@ -153,6 +161,19 @@ export class PlayerRenderer {
       baseWidthAir: 22,
       baseHeight: 8,
     });
+
+    // Aura especial da Melissa Velha (3x força)
+    if (!p.isDead() && p.abilityForm === 'old_melissa') {
+      const pulse = 1 + Math.sin(p.animTimeMs * 0.015) * 0.1;
+      const bodyH = p.body?.height ?? p.physicsConfig.PLAYER_BODY_HEIGHT;
+      const auraW = bodyH * 0.92 * pulse;
+      const auraH = bodyH * 1.24 * pulse;
+      const auraY = -bodyH * 0.52;
+      g.fillStyle(0xec4899, 0.22);
+      g.fillEllipse?.(0, auraY, auraW, auraH);
+      g.lineStyle(2.6, 0xfacc15, 0.92);
+      g.strokeEllipse?.(0, auraY, auraW, auraH);
+    }
 
     // Aura pulsante de bebida ativa
     if (
@@ -230,6 +251,7 @@ export class PlayerRenderer {
             timeMs: p.animTimeMs,
             footOffset: this.getVisualFootOffset(),
             passengersCount: p.abilityPassengersCount ?? 0,
+            overheat: Boolean(p.abilityOverheat),
           });
         }
       }
@@ -245,7 +267,7 @@ export class PlayerRenderer {
 
     const tintColor =
       p.abilityForm === 'old_melissa'
-        ? 0xe2e8f0
+        ? 0xd8b4fe
         : p.abilityForm === 'drinking_velho_barreiro'
           ? 0xf9a8d4
           : null;

@@ -26,6 +26,7 @@ export class CombatSystem {
     this.activeAttack = null;
     this.activeTimerMs = 0;
     this._totalActiveMs = 0;
+    this._attackElapsedMs = 0;
     this._effectiveRecoveryMs = 0;
     this.recoveryTimerMs = 0;
     this.attackInstanceId = 0;
@@ -126,6 +127,7 @@ export class CombatSystem {
     this.activeAttack = attack;
     this.activeTimerMs = effectiveActiveMs;
     this._totalActiveMs = effectiveActiveMs;
+    this._attackElapsedMs = 0;
     this._effectiveRecoveryMs = effectiveRecoveryMs;
     this.recoveryTimerMs = 0;
     this.attackInstanceId += 1;
@@ -155,6 +157,7 @@ export class CombatSystem {
     this.state = COMBAT.STATES.IDLE;
     this.activeAttack = null;
     this.activeTimerMs = 0;
+    this._attackElapsedMs = 0;
     this._effectiveRecoveryMs = 0;
     this.recoveryTimerMs = 0;
     this.bufferedCommand = null;
@@ -165,6 +168,9 @@ export class CombatSystem {
 
   update(deltaMs, attacker, targets = []) {
     this._currentTimeMs += Math.max(0, deltaMs ?? 0);
+    if (this.state !== COMBAT.STATES.IDLE) {
+      this._attackElapsedMs += Math.max(0, deltaMs ?? 0);
+    }
     if (attacker) {
       this._lastAttacker = attacker;
     }

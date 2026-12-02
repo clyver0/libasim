@@ -90,6 +90,22 @@ export class EnemyRenderer {
           e.state.bodyHeight * 1.15
         );
       }
+      if (!e.isDead() && (e.sleepyStacks ?? 0) > 0) {
+        this._drawSleepyIndicator(g, -e.state.bodyHeight - 16, e.animTimeMs);
+      }
+    }
+  }
+
+  _drawSleepyIndicator(g, headY, timeMs = 0) {
+    if (!g?.fillCircle) return;
+    const t = timeMs * 0.004;
+    for (let i = 0; i < 3; i += 1) {
+      const phase = (t + i * 0.33) % 1;
+      const bx = 6 + i * 6 + Math.sin(phase * Math.PI * 2) * 2.5;
+      const by = headY - phase * 18;
+      const alpha = Math.max(0.15, (1 - phase) * 0.9);
+      g.fillStyle?.(0xd8b4fe, alpha);
+      g.fillCircle(bx, by, 2.2 + i * 0.6);
     }
   }
 
@@ -214,6 +230,9 @@ export class EnemyRenderer {
       e.visual.fillCircle(0, headY + 4 * pulse, 2.5 * pulse);
       e.visual.lineStyle?.(2, 0xef4444, 0.9);
       e.visual.strokeCircle?.(0, headY - 2, 11 * pulse);
+    }
+    if (!e.isDead() && (e.sleepyStacks ?? 0) > 0 && e.visual) {
+      this._drawSleepyIndicator(e.visual, -(e.state.bodyHeight / 2) - 22, e.animTimeMs);
     }
   }
 

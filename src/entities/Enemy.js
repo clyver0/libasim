@@ -464,7 +464,7 @@ export class Enemy {
     }
   }
 
-  update(deltaMs, aiIntent, player) {
+  update(deltaMs, aiIntent, player, combatTargets = null) {
     if (this.destroyed) return;
     if (this.isDead()) {
       this.updateKO(deltaMs);
@@ -585,12 +585,18 @@ export class Enemy {
           this.facing
         );
 
-        if (player && !player.isDead?.()) {
+        const activeTargets =
+          Array.isArray(combatTargets) && combatTargets.length > 0
+            ? combatTargets
+            : player
+              ? [player]
+              : [];
+        if (activeTargets.length > 0) {
           CombatSystem.resolveHits({
             attacker: this,
             attack: this.state.attack,
             hitboxBounds: this.currentHitboxBounds,
-            targets: [player],
+            targets: activeTargets,
             hitTargetIds: this.hitTargetIds,
             attackInstanceId: this.attackInstanceId,
           });
