@@ -128,8 +128,9 @@ export function stepSceneHitstop(scene, delta) {
   if (!(scene.hitstopTimerMs > 0)) return false;
 
   if (scene.inputController && !scene.shopSystem?.isOpen()) {
+    const nowMs = scene.time?.now ?? null;
     const moveDuringHitstop = scene.inputController.readMovementIntent();
-    const combatDuringHitstop = scene.inputController.readCombatIntent();
+    const combatDuringHitstop = scene.inputController.readCombatIntent(nowMs);
     if (moveDuringHitstop?.jumpJustPressed || moveDuringHitstop?.jump) {
       scene._hitstopBufferedIntent.jump = true;
     }
@@ -139,7 +140,16 @@ export function stepSceneHitstop(scene, delta) {
     if (moveDuringHitstop?.down) {
       scene._hitstopBufferedIntent.down = true;
     }
-    if (combatDuringHitstop?.attackType) {
+    if (combatDuringHitstop?.superTrigger) {
+      scene._hitstopBufferedIntent.superTrigger = true;
+      scene._hitstopBufferedIntent.specialSlot = null;
+      scene._hitstopBufferedIntent.attackType = null;
+      scene._hitstopBufferedIntent.dash = false;
+    } else if (combatDuringHitstop?.specialSlot) {
+      scene._hitstopBufferedIntent.specialSlot = combatDuringHitstop.specialSlot;
+      scene._hitstopBufferedIntent.attackType = null;
+      scene._hitstopBufferedIntent.dash = false;
+    } else if (combatDuringHitstop?.attackType) {
       scene._hitstopBufferedIntent.attackType = combatDuringHitstop.attackType;
     }
   }
@@ -182,6 +192,9 @@ export class CameraDirector {
       if (scene.abilityRuntime?.revolutionBg) excluded.add(scene.abilityRuntime.revolutionBg);
       if (scene.abilityRuntime?.revolutionVideo) {
         excluded.add(scene.abilityRuntime.revolutionVideo);
+      }
+      if (scene.specialRuntime?.slowmoOverlay) {
+        excluded.add(scene.specialRuntime.slowmoOverlay);
       }
 
       syncUiCameraObjects(

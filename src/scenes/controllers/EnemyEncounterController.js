@@ -71,6 +71,14 @@ export class EnemyEncounterController {
     return targets;
   }
 
+  getHostileTargetsForEnemies() {
+    const scene = this.scene;
+    const activeSummons = scene.summonManager?.getActiveSummons?.() ?? [];
+    return [scene.player, ...activeSummons].filter(
+      (t) => t && !t.destroyed && !t.isDead?.() && !t.isInvulnerable?.()
+    );
+  }
+
   spawnEnemy(spawnRequest) {
     const scene = this.scene;
     const baseData =
@@ -233,12 +241,22 @@ export class EnemyEncounterController {
     const scene = this.scene;
     const activeCombatAnim =
       scene.combatSystem.isAttacking() || scene.combatSystem.isRecovering();
-    scene.player.setCombatPose(
-      activeCombatAnim
-        ? (scene.combatSystem.activeAttack?.pose ?? 'idle')
-        : 'idle',
-      scene.combatSystem.getAttackMotionProgress()
-    );
+    if (activeCombatAnim) {
+      scene.player.setCombatPose(
+        scene.combatSystem.activeAttack?.pose ?? 'idle',
+        scene.combatSystem.getAttackMotionProgress()
+      );
+    } else if ((scene.player.specialPoseTimerMs ?? 0) > 0 && scene.player.specialPose) {
+      scene.player.setCombatPose(
+        scene.player.specialPose,
+        0.5 + Math.sin((scene.player.animTimeMs ?? 0) * 0.02) * 0.35
+      );
+    } else {
+      scene.player.setCombatPose('idle', 0);
+    }
+
+    const activeSummons = scene.summonManager?.getActiveSummons?.() ?? [];
+    const hostileTargets = this.getHostileTargetsForEnemies();
 
     for (let i = scene.enemies.length - 1; i >= 0; i -= 1) {
       const enemy = scene.enemies[i];
@@ -275,9 +293,10 @@ export class EnemyEncounterController {
         scene.player,
         scene.currentLayout,
         scene.enemies,
-        delta
+        delta,
+        activeSummons
       );
-      enemy.update(delta, aiIntent, scene.player);
+      enemy.update(delta, aiIntent, scene.player, hostileTargets);
       if (scene.player.isDead()) {
         break;
       }
@@ -294,6 +313,7 @@ export class EnemyEncounterController {
         const proj = scene.enemyProjectiles[i];
         const alive = proj?.update(delta, {
           player: scene.player,
+          allies: activeSummons,
           worldBounds: projectileBounds,
           layout: scene.currentLayout,
         });

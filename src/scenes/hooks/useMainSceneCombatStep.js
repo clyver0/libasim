@@ -21,55 +21,120 @@ export function readBufferedMovementIntent(scene, introActive) {
         down: Boolean(rawIntent.down || buffered?.down),
       };
   const bufferedAttackType = introActive ? null : buffered?.attackType ?? null;
+  const bufferedSpecialSlot = introActive ? null : buffered?.specialSlot ?? null;
+  const bufferedSuperTrigger = introActive
+    ? false
+    : Boolean(buffered?.superTrigger);
   if (buffered) {
     buffered.jump = false;
     buffered.dash = false;
     buffered.down = false;
     buffered.attackType = null;
+    buffered.specialSlot = null;
+    buffered.superTrigger = false;
   }
-  return { intent, bufferedAttackType };
+  return {
+    intent,
+    bufferedAttackType,
+    bufferedSpecialSlot,
+    bufferedSuperTrigger,
+  };
 }
 
 export function processCombatAndSpecialsInput(
   scene,
-  { intent, bufferedAttackType, introActive, time }
+  {
+    intent,
+    bufferedAttackType,
+    bufferedSpecialSlot = null,
+    bufferedSuperTrigger = false,
+    introActive,
+    time,
+  }
 ) {
   const rawCombatIntent = introActive
     ? {
         attackType: null,
         specialSlot: null,
         superTrigger: false,
+        chordCancelledBasic: false,
         toggleComboGuide: false,
         specialAbility: false,
       }
     : scene.inputController.readCombatIntent(time);
-  const combatIntent =
-    bufferedAttackType && !rawCombatIntent.attackType
+
+  let combatIntent =
+    bufferedAttackType &&
+    !rawCombatIntent.attackType &&
+    !rawCombatIntent.specialSlot &&
+    !rawCombatIntent.superTrigger
       ? { ...rawCombatIntent, attackType: bufferedAttackType }
       : rawCombatIntent;
 
-  if (
-    combatIntent.specialSlot &&
-    scene.specialRuntime?.tryActivateSlot(combatIntent.specialSlot)
-  ) {
-    scene.audio?.play(SOUND_KEYS.ABILITY_ACTIVATE);
+  if (bufferedSuperTrigger && !combatIntent.superTrigger) {
+    combatIntent = {
+      ...combatIntent,
+      superTrigger: true,
+      specialAbility: true,
+      specialSlot: null,
+      attackType: null,
+      chordCancelledBasic: true,
+    };
+  } else if (bufferedSpecialSlot && !combatIntent.specialSlot && !combatIntent.superTrigger) {
+    combatIntent = {
+      ...combatIntent,
+      specialSlot: bufferedSpecialSlot,
+      attackType: null,
+      chordCancelledBasic: true,
+    };
   }
 
-  if (combatIntent.specialAbility && scene.abilityRuntime?.tryActivate()) {
-    scene.audio?.play(SOUND_KEYS.ABILITY_ACTIVATE);
-    if (scene.selectedCharacterId === 'piri') {
-      scene.musicDirector?.playTrack('piri_special', {
-        fadeInMs: 120,
-        fadeOutMs: 120,
-        seekSeconds: 67,
-      });
+  // Evita vazamento de golpe básico ou dash recém-iniciado (1-3 frames antes do acorde)
+  if (combatIntent.chordCancelledBasic) {
+    if (
+      (scene.combatSystem?.isAttacking?.() || scene.combatSystem?.isRecovering?.()) &&
+      (scene.combatSystem?.hitTargetIds?.size ?? 0) === 0
+    ) {
+      const elapsed = scene.combatSystem?._attackElapsedMs ?? 0;
+      if (elapsed <= 95) {
+        scene.combatSystem.cancel();
+      }
     }
-    const orig = scene.player.getCombatOrigin();
-    scene.effects?.shockwave(orig.x, orig.y, {
-      maxRadius: 420,
-      waveWidth: 30,
-      durationMs: 420,
-    });
+    if ((scene.player?.dashTimerMs ?? 0) > 0) {
+      scene.player.cancelDashForChord?.();
+    }
+    if (scene.player?.cheatMode) {
+      scene.specialMeter?.fill?.(6);
+    }
+  }
+
+  if (combatIntent.specialSlot) {
+    if (scene.specialRuntime?.tryActivateSlot(combatIntent.specialSlot)) {
+      scene.audio?.play(SOUND_KEYS.ABILITY_ACTIVATE);
+    } else if (!scene.player?.isDead?.()) {
+      scene.specialMeterHud?.notifyInsufficient?.(combatIntent.specialSlot);
+    }
+  }
+
+  if (combatIntent.specialAbility) {
+    if (scene.abilityRuntime?.tryActivate()) {
+      scene.audio?.play(SOUND_KEYS.ABILITY_ACTIVATE);
+      if (scene.selectedCharacterId === 'piri') {
+        scene.musicDirector?.playTrack('piri_special', {
+          fadeInMs: 120,
+          fadeOutMs: 120,
+          seekSeconds: 67,
+        });
+      }
+      const orig = scene.player.getCombatOrigin();
+      scene.effects?.shockwave(orig.x, orig.y, {
+        maxRadius: 420,
+        waveWidth: 30,
+        durationMs: 420,
+      });
+    } else if (!scene.player?.isDead?.() && !scene.abilityRuntime?.isActive?.()) {
+      scene.specialMeterHud?.notifyInsufficient?.('super');
+    }
   }
 
   if (scene.brenoBoss?.state?.isGrabbingPlayer()) {
@@ -112,8 +177,9 @@ export function stepCombatAbilitiesAndEffects(
   }
 ) {
   const combatTargets = scene._getPlayerCombatTargets();
-  scene.combatSystem.update(delta, scene.player, combatTargets);
-  scene.comboEffectRuntime?.update(delta, {
+  const playerDelta = delta * (playerTimeScale ?? 1);
+  scene.combatSystem.update(playerDelta, scene.player, combatTargets);
+  scene.comboEffectRuntime?.update(worldDelta, {
     targets: combatTargets,
     worldBounds: {
       left: nextScrollX - 140,
@@ -157,25 +223,28 @@ export function stepCombatAbilitiesAndEffects(
   ) {
     scene.musicDirector?.endShopMusic();
   }
-  if (playerTimeScale < 1 && scene.player?.body?.velocity) {
-    scene.player.body.setVelocityX?.(
-      scene.player.body.velocity.x * playerTimeScale
-    );
-  }
 
   // Lentidão de fase da Melissa (MILO HOJE) + câmera lenta do Tonegi (Pisa Ligeiro)
+  const timeScaleSpeedAdjust =
+    playerTimeScale > 0.05 && playerTimeScale < 0.99
+      ? worldTimeScale / playerTimeScale
+      : worldTimeScale;
   const effectiveEnemySpeedMult =
     (scene.player.state.gameplayModifiers?.enemyMoveSpeedMultiplier ?? 1) *
     (scene.specialRuntime?.getEnemySlowMultiplier?.() ?? 1) *
-    worldTimeScale;
+    timeScaleSpeedAdjust;
+  const currentSleepyStacks = scene.specialRuntime?.phaseStacks?.miloSlowStacks ?? 0;
   for (const enemy of scene.enemies) {
     if (enemy && !enemy.destroyed && !enemy.isDead?.()) {
       enemy.setMoveSpeedMultiplier?.(effectiveEnemySpeedMult);
+      enemy.sleepyStacks = currentSleepyStacks;
     }
   }
 
   scene.summonManager?.update(worldDelta, {
     targets: scene._getPlayerCombatTargets(),
+    layout: scene.currentLayout,
+    cameraScrollX: nextScrollX,
   });
   scene.antManager?.update(worldDelta, {
     player: scene.player,
@@ -184,6 +253,7 @@ export function stepCombatAbilitiesAndEffects(
   });
   scene.specialMeterHud?.update(scene.specialMeter?.getSnapshot(), {
     superActive: isAbilityActive,
+    deltaMs: delta,
   });
   scene.abilityHud?.update(
     scene.abilityRuntime?.getSnapshot(),
@@ -194,13 +264,16 @@ export function stepCombatAbilitiesAndEffects(
 }
 
 export function checkPlayerHurtAndDrawHitboxes(scene) {
-  if (scene.player.state.currentHp !== scene.lastPlayerHp) {
+  const snap = scene.player.state.getSnapshot();
+  const statsKey = `${snap.hp}|${snap.maxHp}|${snap.strength}|${snap.moveSpeed}|${snap.drinkResistance}`;
+  if (scene.player.state.currentHp !== scene.lastPlayerHp || statsKey !== scene._lastHudStatsKey) {
     if (scene.player.state.currentHp < scene.lastPlayerHp) {
       scene.audio?.play(SOUND_KEYS.PLAYER_HURT);
     }
     scene.lastPlayerHp = scene.player.state.currentHp;
+    scene._lastHudStatsKey = statsKey;
     scene.hud.update(
-      scene.player.state.getSnapshot(),
+      snap,
       scene.spawnSystem.getSnapshot(),
       scene.drinkEffectManager?.getActiveEffects() ?? [],
       {
@@ -238,6 +311,18 @@ export function checkPlayerHurtAndDrawHitboxes(scene) {
         0xf43f5e,
         enemy.facing,
         false
+      );
+    }
+  }
+
+  for (const summon of scene.summonManager?.getActiveSummons?.() ?? []) {
+    if (summon.currentHitboxBounds) {
+      drawCombatSlashEffect(
+        scene.hitboxGraphics,
+        summon.currentHitboxBounds,
+        summon.color ?? 0x10b981,
+        summon.facing,
+        Boolean(summon.activeAttack?.isCombo)
       );
     }
   }

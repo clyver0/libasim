@@ -590,6 +590,11 @@ export class BossEncounterController {
       }
     }
 
+    const activeSummons = scene.summonManager?.getActiveSummons?.() ?? [];
+    const hostileTargets = [scene.player, ...activeSummons].filter(
+      (t) => t && !t.destroyed && !t.isDead?.() && !t.isInvulnerable?.()
+    );
+
     // Atualização de IA e ataques do Mini-Chefão (quando presente)
     if (scene.miniBoss && !scene.miniBoss.isDead() && !scene.player.isDead()) {
       const miniIntent = scene.bossAI.decide(
@@ -598,7 +603,7 @@ export class BossEncounterController {
         scene.currentLayout,
         delta
       );
-      scene.miniBoss.update(delta, miniIntent, scene.player);
+      scene.miniBoss.update(delta, miniIntent, scene.player, hostileTargets);
       scene.hud.updateBossStatus(scene.miniBoss.state.getSnapshot());
     }
 
@@ -610,7 +615,7 @@ export class BossEncounterController {
         scene.currentLayout,
         delta
       );
-      scene.boss.update(delta, bossIntent, scene.player);
+      scene.boss.update(delta, bossIntent, scene.player, hostileTargets);
       scene.hud.updateBossStatus(scene.boss.state.getSnapshot());
     }
   }

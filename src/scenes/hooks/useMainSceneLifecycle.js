@@ -139,6 +139,8 @@ export function setupMainSceneWorld(scene) {
     dash: false,
     down: false,
     attackType: null,
+    specialSlot: null,
+    superTrigger: false,
   };
   scene.cameraLookaheadX = HORIZONTAL_TRACK_CONFIG.CAMERA_LOOKAHEAD_X;
   scene._cameraImpact = {
@@ -368,8 +370,16 @@ export function setupMainSceneWorld(scene) {
   // Entrada, combate, combos, especiais e HUD
   scene.inputController = new InputController(scene);
   const handlePlayerCombatHit = (target, hitInfo) => {
+    const isSpecialOrSuperHit = Boolean(
+      hitInfo?.fromSpecial ||
+        hitInfo?.fromSuper ||
+        hitInfo?.attack?.isCharacterSpecial ||
+        hitInfo?.attack?.slot != null
+    );
     const isCombo = Boolean(hitInfo?.attack?.isCombo);
-    scene.specialMeter?.addHit({ isCombo });
+    if (!isSpecialOrSuperHit) {
+      scene.specialMeter?.addHit({ isCombo });
+    }
     if (hitInfo?.attack?.isPogo) {
       scene.player?.applyPogoBounce?.();
       scene.player?.resetAirDash?.();
@@ -425,17 +435,32 @@ export function setupMainSceneWorld(scene) {
     onHitTarget: handlePlayerCombatHit,
     onGrantDrink: (drinkData) => {
       if (!drinkData) return;
-      scene.drinkEffectManager?.applyDrink?.(scene.player.state, drinkData);
-      if (drinkData.instantHeal) {
-        scene.player.state.heal(drinkData.instantHeal);
-      }
-      scene.player.syncBodyScale?.();
+      const res = scene.drinkEffectManager?.applyDrink?.(drinkData, scene.player.state);
+      scene._spawnDrinkPickupDetails?.(
+        drinkData,
+        res?.healedAmount ?? 0,
+        drinkData.colorHex ?? '#f43f5e'
+      );
+      scene.runManager?.registerDrinkCollected?.();
+      scene._syncPlayerDrinkFeedback?.();
     },
-    onUpgradesUpdated: () => {
+    onUpgradesUpdated: (grantedUpgrade) => {
       scene.player.state.setUpgrades(
-        scene.upgradeSystem.getAcquiredUpgrades(),
+        scene.upgradeSystem.getActiveModifiers(),
         scene.upgradeSystem.getAcquiredIds()
       );
+      const specialEffect = grantedUpgrade?.temporaryDrinkEffect;
+      if (specialEffect && scene.drinkEffectManager) {
+        scene.drinkEffectManager.applyDrink(
+          {
+            ...specialEffect,
+            id: `${grantedUpgrade.id}_effect`,
+            name: grantedUpgrade.name,
+          },
+          scene.player.state
+        );
+        scene._syncPlayerDrinkFeedback?.();
+      }
       scene.player.syncBodyScale?.();
     },
   });
@@ -472,8 +497,12 @@ export function setupMainSceneWorld(scene) {
     specials: getSpecialsForCharacter(scene.selectedCharacterId),
     superDef: scene.player.state.ability,
   });
-  scene.comboGuide = new ComboGuide(scene, undefined, SIMPLE_COMBOS);
+  scene.comboGuide = new ComboGuide(scene, undefined, SIMPLE_COMBOS, {
+    characterId: scene.selectedCharacterId,
+    superDef: scene.player.state.ability,
+  });
   scene.lastPlayerHp = scene.player.state.currentHp;
+  scene._lastHudStatsKey = '';
 
   registerMainSceneKeyboard(scene);
 
@@ -611,6 +640,11 @@ export function cleanupMainScene(scene) {
       scene.cameraDirector.destroy();
     } else if (scene._syncDrinkTimerCamera) {
       scene.events.off('postupdate', scene._syncDrinkTimerCamera);
+    }
+  });
+  safeRun(() => {
+    if (scene.physics?.world) {
+      scene.physics.world.timeScale = 1;
     }
   });
   safeRun(() => scene.phaseOpeningSystem?.cancel());

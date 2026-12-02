@@ -469,7 +469,7 @@ export class TitleScene extends Phaser.Scene {
         {
           icon: getAbilityIconName(character.ability?.id),
           colorHex: character.colorHex ?? ATTRIBUTE_STYLE.special.colorHex,
-          text: `[E] ${character.ability?.name ?? '-'}`,
+          text: `★ Super: ${character.ability?.name ?? '-'}`,
         },
       ];
 

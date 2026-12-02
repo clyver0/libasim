@@ -219,10 +219,14 @@ export class DrinkEncounterController {
             (effect) => effect.drinkId !== 'cantinho_do_vale'
           )
         : activeDrinkEffects;
-    const drunkTarget = computeDrunkIntensity(effectsForDrunkVisual, {
+    const baseDrunkTarget = computeDrunkIntensity(effectsForDrunkVisual, {
       rankByDrinkId: scene.drinkRankById,
       levelScale: scene.drunkEffect?.getLevelScale() ?? 1,
     });
+    const drunkTarget = Math.max(
+      baseDrunkTarget,
+      scene.drunkEffect?.overrideIntensity ?? 0
+    );
     const drunkActiveIntensity =
       scene.drunkEffect?.update(delta, drunkTarget) ?? 0;
 

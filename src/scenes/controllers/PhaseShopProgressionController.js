@@ -146,6 +146,12 @@ export class PhaseShopProgressionController {
     }
     scene._clearAllDrinks();
     this.clearGoldenCharacter();
+    scene.specialRuntime?.reset?.();
+    scene.summonManager?.clear?.();
+    scene.cssOverlay?.hide?.();
+    if (scene.physics?.world) {
+      scene.physics.world.timeScale = 1;
+    }
     scene._getBossController().clearAllForPhaseChange(defeatedCount);
 
     scene.parallaxBackdrop?.setStageIndex(toPhaseId - 1);
@@ -380,6 +386,12 @@ export class PhaseShopProgressionController {
     scene.drinkSystem?.stop();
     scene.drinkEffectManager?.clear(scene.player.state);
     scene.abilityRuntime?.reset();
+    scene.specialRuntime?.reset?.();
+    scene.summonManager?.clear?.();
+    scene.cssOverlay?.hide?.();
+    if (scene.physics?.world) {
+      scene.physics.world.timeScale = 1;
+    }
     scene.antManager?.clear();
     scene.drunkEffect?.teardown();
     scene.musicDirector?.reset();
@@ -442,6 +454,12 @@ export class PhaseShopProgressionController {
     scene.spawnSystem?.stop();
     scene.drinkSystem?.stop();
     scene.abilityRuntime?.reset();
+    scene.specialRuntime?.reset?.();
+    scene.summonManager?.clear?.();
+    scene.cssOverlay?.hide?.();
+    if (scene.physics?.world) {
+      scene.physics.world.timeScale = 1;
+    }
     scene.antManager?.clear();
     scene.drunkEffect?.teardown();
     scene.musicDirector?.reset();

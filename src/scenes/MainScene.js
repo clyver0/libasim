@@ -525,6 +525,8 @@ export class MainScene extends Phaser.Scene {
       this.shopSystem?.isOpen?.() ||
       this.comboGuide?.visible;
     this.hud?.setGlassOverlayVisible?.(!hideGlassHud);
+    this.specialMeterHud?.setVisible?.(!hideGlassHud);
+    this.cssOverlay?.setSuppressed?.(hideGlassHud);
 
     if (
       this.runEnded ||
@@ -563,10 +565,12 @@ export class MainScene extends Phaser.Scene {
       this.phaseOpeningSystem.update(delta);
     }
 
-    const { intent, bufferedAttackType } = readBufferedMovementIntent(
-      this,
-      introActive
-    );
+    const {
+      intent,
+      bufferedAttackType,
+      bufferedSpecialSlot,
+      bufferedSuperTrigger,
+    } = readBufferedMovementIntent(this, introActive);
     const { worldTimeScale, playerTimeScale } =
       this.specialRuntime?.getTimeScales?.() ?? {
         worldTimeScale: 1,
@@ -575,12 +579,12 @@ export class MainScene extends Phaser.Scene {
     const playerDelta = delta * playerTimeScale;
     const worldDelta = delta * worldTimeScale;
 
-    this.player.update(intent, playerDelta);
-    if (playerTimeScale < 0.99 && this.player?.body?.velocity) {
-      this.player.body.setVelocityX?.(
-        this.player.body.velocity.x * playerTimeScale
-      );
+    if (this.physics?.world && typeof this.physics.world.timeScale === 'number') {
+      this.physics.world.timeScale =
+        playerTimeScale < 0.99 ? 1 / Math.max(0.08, playerTimeScale) : 1;
     }
+
+    this.player.update(intent, playerDelta);
 
     const camScrollXBefore = this.cameras.main?.scrollX ?? 0;
     const { groundTopY, pitFatal } =
@@ -601,6 +605,8 @@ export class MainScene extends Phaser.Scene {
     processCombatAndSpecialsInput(this, {
       intent,
       bufferedAttackType,
+      bufferedSpecialSlot,
+      bufferedSuperTrigger,
       introActive,
       time,
     });
@@ -646,14 +652,14 @@ export class MainScene extends Phaser.Scene {
     this._getBossController().checkMilestoneSpawns({ hasLivingCommonEnemies });
 
     this._getEnemyController().updateActiveEnemiesAndProjectiles({
-      delta,
+      delta: worldDelta,
       nextScrollX,
       minPlayableX,
       dynamicWorldWidth,
     });
 
     this._getBossController().update({
-      delta,
+      delta: worldDelta,
       time,
       nextScrollX,
       groundTopY,
