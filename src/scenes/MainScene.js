@@ -472,6 +472,10 @@ export class MainScene extends Phaser.Scene {
     this._getDrinkController().syncPlayerDrinkFeedback();
   }
 
+  _triggerSpecialDramaticFocus(options = {}) {
+    return this._getCameraDirector().triggerSpecialDramaticFocus(options);
+  }
+
   _getActiveBossSnapshot() {
     return this._getBossController().getActiveBossSnapshot();
   }
@@ -540,6 +544,10 @@ export class MainScene extends Phaser.Scene {
       return;
     }
 
+    if (this._getCameraDirector().stepSpecialFreeze(delta)) {
+      return;
+    }
+
     if (stepSceneHitstop(this, delta)) {
       return;
     }
@@ -557,6 +565,30 @@ export class MainScene extends Phaser.Scene {
     if (this.shopSystem?.isOpen()) {
       this.shopUI?.handleInput(this.inputController);
       return;
+    }
+
+    const specialPaused = Boolean(this.specialRuntime?.isActionPaused?.());
+    const abilityPaused = Boolean(this.abilityRuntime?.isActionPaused?.());
+    if (specialPaused || abilityPaused) {
+      if (!this._actionPausePhysicsLocked) {
+        this._actionPausePhysicsLocked = true;
+        this.physics?.world?.pause?.();
+      }
+      if (specialPaused) this.specialRuntime.update(delta);
+      if (abilityPaused) this.abilityRuntime.update(delta);
+      this.effects?.update?.(delta);
+      this.hud?.update?.(this.player.state);
+      const stillPaused =
+        Boolean(this.specialRuntime?.isActionPaused?.()) ||
+        Boolean(this.abilityRuntime?.isActionPaused?.());
+      if (!stillPaused) {
+        this._actionPausePhysicsLocked = false;
+        this.physics?.world?.resume?.();
+      }
+      return;
+    } else if (this._actionPausePhysicsLocked) {
+      this._actionPausePhysicsLocked = false;
+      this.physics?.world?.resume?.();
     }
 
     this.runManager?.updateTime(delta);

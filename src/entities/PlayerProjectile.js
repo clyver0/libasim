@@ -31,6 +31,13 @@ export class PlayerProjectile {
       glyph = null,
       glyphColor = null,
       ignoreGround = false,
+      piercing = false,
+      visualStyle = 'default',
+      cardWidth = 18,
+      cardHeight = 26,
+      cardScale = 1,
+      cardAccentColor = null,
+      fadeOutStartRatio = 0.78,
       explosive = false,
       explosionRadius = 125,
       onHit = null,
@@ -68,9 +75,18 @@ export class PlayerProjectile {
     this.radius = Math.max(4, radius);
     this.maxRange = Math.max(80, maxRange);
     this.lifetimeMs = Math.max(100, lifetimeMs);
+    this.initialLifetimeMs = this.lifetimeMs;
     this.color = color;
     this.glyph = glyph;
     this.ignoreGround = Boolean(ignoreGround);
+    this.piercing = Boolean(piercing);
+    this.hitTargets = new Set();
+    this.visualStyle = visualStyle ?? 'default';
+    this.cardWidth = Math.max(8, cardWidth);
+    this.cardHeight = Math.max(10, cardHeight);
+    this.cardScale = Math.max(0.25, cardScale);
+    this.cardAccentColor = cardAccentColor ?? color;
+    this.fadeOutStartRatio = Math.min(0.95, Math.max(0.1, fadeOutStartRatio));
     this.explosive = Boolean(explosive);
     this.explosionRadius = Math.max(24, explosionRadius);
     this.onHit = onHit;
@@ -104,6 +120,22 @@ export class PlayerProjectile {
   }
 
   getBounds() {
+    if (this.visualStyle === 'magic_card') {
+      const halfW = Math.max(
+        this.radius,
+        (this.cardWidth * this.cardScale) / 2
+      );
+      const halfH = Math.max(
+        this.radius,
+        (this.cardHeight * this.cardScale) / 2
+      );
+      return {
+        x: this.x - halfW,
+        y: this.y - halfH,
+        width: halfW * 2,
+        height: halfH * 2,
+      };
+    }
     return {
       x: this.x - this.radius,
       y: this.y - this.radius,
@@ -131,6 +163,10 @@ export class PlayerProjectile {
       return;
     }
     if (!this.visual) return;
+    if (this.visualStyle === 'magic_card') {
+      this._drawMagicCardVisual();
+      return;
+    }
     this.visual.clear();
     const r = this.radius;
     const pulse = 1 + Math.sin(this.elapsedMs * 0.03) * 0.14;
@@ -149,6 +185,76 @@ export class PlayerProjectile {
     this.visual.fillStyle(0xfef08a, 0.95);
     this.visual.fillCircle(this.direction * 2, -1, r * 0.45);
     this.visual.setPosition?.(this.x, this.y);
+  }
+
+  _drawMagicCardVisual() {
+    this.visual.clear();
+    const s = this.cardScale;
+    const w = this.cardWidth * s;
+    const h = this.cardHeight * s;
+    const halfW = w / 2;
+    const halfH = h / 2;
+    const pad = Math.max(1.5, 2 * s);
+
+    // Brilho mágico atrás da carta
+    this.visual.fillStyle(this.cardAccentColor, 0.28);
+    this.visual.fillRoundedRect?.(
+      -halfW - pad * 1.4,
+      -halfH - pad * 1.4,
+      w + pad * 2.8,
+      h + pad * 2.8,
+      Math.max(3, 4 * s)
+    );
+
+    // Borda preta clássica de carta de Magic
+    this.visual.fillStyle(0x090d16, 0.98);
+    this.visual.fillRoundedRect?.(-halfW, -halfH, w, h, Math.max(2, 3 * s));
+
+    // Moldura dourada/bege
+    this.visual.fillStyle(0xd97706, 0.95);
+    this.visual.fillRoundedRect?.(
+      -halfW + pad,
+      -halfH + pad,
+      w - pad * 2,
+      h - pad * 2,
+      Math.max(1.5, 2 * s)
+    );
+
+    // Arte superior com cor da mana
+    this.visual.fillStyle(this.cardAccentColor, 0.95);
+    this.visual.fillRect?.(
+      -halfW + pad * 1.6,
+      -halfH + pad * 2,
+      w - pad * 3.2,
+      h * 0.42
+    );
+
+    // Caixa de texto inferior
+    this.visual.fillStyle(0xfef3c7, 0.92);
+    this.visual.fillRect?.(
+      -halfW + pad * 1.6,
+      pad * 0.6,
+      w - pad * 3.2,
+      h * 0.34
+    );
+
+    // Fade-out rápido no trecho final do alcance/tempo de vida
+    const rangeProgress = this.maxRange > 0 ? this.traveledDistance / this.maxRange : 0;
+    const timeProgress =
+      this.initialLifetimeMs > 0
+        ? 1 - Math.max(0, this.lifetimeMs) / this.initialLifetimeMs
+        : 0;
+    const progress = Math.max(rangeProgress, timeProgress);
+    const alpha =
+      progress > this.fadeOutStartRatio
+        ? Math.max(
+            0,
+            1 - (progress - this.fadeOutStartRatio) / (1 - this.fadeOutStartRatio)
+          )
+        : 1;
+    this.visual.setAlpha?.(alpha);
+    this.visual.setPosition?.(this.x, this.y);
+    this.visual.rotation = (this.elapsedMs / 1000) * 9 * this.direction;
   }
 
   _applyDamageToTarget(target, directionOverride = null) {
@@ -174,6 +280,7 @@ export class PlayerProjectile {
       direction: dir,
       directionVector: { x: dir, y: 0 },
       projectileId: this.id,
+      fromSpecial: Boolean(this.attack?.isCharacterSpecial),
     };
 
     target.onHit?.(hitInfo);
@@ -218,13 +325,21 @@ export class PlayerProjectile {
     // Colisão com alvos
     for (const target of targets) {
       if (!target || target.isDead?.() || target.isInvulnerable?.()) continue;
+      const targetKey = target.id ?? target;
+      if (this.piercing && this.hitTargets.has(targetKey)) continue;
       const hurtbox = getEntityHurtbox(target);
       if (this._intersectsBox(hurtbox)) {
         if (this.explosive) {
           this._triggerExplosion(targets);
-        } else {
-          this._applyDamageToTarget(target);
+          this.destroy();
+          return false;
         }
+        if (this.piercing) {
+          this.hitTargets.add(targetKey);
+          this._applyDamageToTarget(target);
+          continue;
+        }
+        this._applyDamageToTarget(target);
         this.destroy();
         return false;
       }

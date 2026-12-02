@@ -199,16 +199,49 @@ export class CombatSystem {
 
         const rangeMult =
           attacker?.state?.gameplayModifiers?.attackRangeMultiplier ?? 1;
-        const hitboxConfig =
-          rangeMult === 1
-            ? this.activeAttack.hitbox
-            : {
-                ...this.activeAttack.hitbox,
-                width: Math.round(this.activeAttack.hitbox.width * rangeMult),
-                offsetX: Math.round(
-                  (this.activeAttack.hitbox.offsetX ?? 0) * rangeMult
-                ),
-              };
+        const baseBodyScale = attacker?.state?.multipliers?.bodyScale ?? 1;
+        const currentBodyScale =
+          attacker?.state?.gameplayModifiers?.bodyScale ?? baseBodyScale;
+        const giantScaleRatio =
+          baseBodyScale > 0
+            ? Math.max(1, currentBodyScale / baseBodyScale)
+            : 1;
+        const effectiveRangeMult = rangeMult * giantScaleRatio;
+
+        let hitboxConfig = this.activeAttack.hitbox;
+        if (effectiveRangeMult !== 1 || giantScaleRatio > 1) {
+          const baseHitbox = this.activeAttack.hitbox;
+          const scaledWidth = Math.round(baseHitbox.width * effectiveRangeMult);
+          const scaledOffsetX = Math.round(
+            (baseHitbox.offsetX ?? 0) * effectiveRangeMult
+          );
+          let scaledHeight = Math.round(baseHitbox.height * giantScaleRatio);
+          let scaledOffsetY = Math.round(
+            (baseHitbox.offsetY ?? 0) * giantScaleRatio
+          );
+
+          if (giantScaleRatio > 1) {
+            const halfBodyH =
+              attacker?.body?.halfHeight ??
+              (typeof attacker?.body?.height === 'number'
+                ? attacker.body.height / 2
+                : 0);
+            const scaledTop = scaledOffsetY - scaledHeight / 2;
+            const scaledBottom = scaledOffsetY + scaledHeight / 2;
+            if (halfBodyH > scaledBottom) {
+              scaledHeight = Math.round(halfBodyH - scaledTop);
+              scaledOffsetY = Math.round((scaledTop + halfBodyH) / 2);
+            }
+          }
+
+          hitboxConfig = {
+            ...baseHitbox,
+            width: scaledWidth,
+            height: scaledHeight,
+            offsetX: scaledOffsetX,
+            offsetY: scaledOffsetY,
+          };
+        }
 
         this.currentHitboxBounds = Hitbox.getWorldBounds(
           origin,

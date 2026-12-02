@@ -157,6 +157,12 @@ export class ComboEffectRuntime {
     return projectile;
   }
 
+  addProjectile(projectile) {
+    if (!projectile) return null;
+    this.projectiles.push(projectile);
+    return projectile;
+  }
+
   // ---- GORFO SECRETO DA COBRA (laser líquido pela boca por 3s) ----------------------------
 
   triggerCobraBeam(attack = null, owner = this.player) {
