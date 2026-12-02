@@ -7,7 +7,9 @@ import { canUseSpritesheet } from '../systems/SpriteAnimationSystem.js';
 import { resolveFighterAnimName } from '../systems/SpriteAnimationSystem.js';
 import {
   applySpriteFlashOrTint,
+  applyWalkLocomotionPolish,
   drawGroundShadow,
+  extractAnimName,
   playFighterSpriteAnim,
 } from './renderers/HumanoidSpriteHelper.js';
 
@@ -546,13 +548,16 @@ export class SummonFighter {
         tintColor: this.kind === 'piri_clone' ? 0xa7f3d0 : null,
       });
 
+      const velocityX = this.body?.velocity?.x ?? 0;
+      const currentAnim = extractAnimName(this._activeSpriteAnim);
       const animName = resolveFighterAnimName({
         isDead: this.isDead(),
         hurtActive: this.hurtTimerMs > 0 || this.flashTimerMs > 0,
         combatPose: this.attackPose,
         isDashing: false,
         isGrounded: this.isGrounded(),
-        velocityX: this.body?.velocity?.x ?? 0,
+        velocityX,
+        currentAnim,
       });
       this._activeSpriteAnim = playFighterSpriteAnim(
         this.scene,
@@ -560,6 +565,28 @@ export class SummonFighter {
         this.spritesheetConfig?.key,
         animName,
         { activeAnimKey: this._activeSpriteAnim }
+      );
+      const isMari = this.kind === 'mari';
+      const walkPolish = applyWalkLocomotionPolish(this.visual, {
+        isWalking: animName === 'walk',
+        velocityX,
+        maxWalkSpeed: this.speed ?? 150,
+        facing: this.facing,
+        animTimeMs: this.animTimeMs ?? 0,
+        minTimeScale: 0.7,
+        maxTimeScale: 1.25,
+        tiltRad: isMari ? 0.045 : 0.035,
+        tiltLerp: 0.2,
+        bobPx: isMari ? 3.5 : 3,
+        bobFreq: 0.015,
+        squashAmp: isMari ? 0.045 : 0.035,
+      });
+      this._walkBobY = walkPolish.walkBobY;
+      const baseS =
+        this.bodyScale * (this.spritesheetConfig?.baseScale ?? 0.6);
+      this.visual.setScale?.(
+        baseS * walkPolish.walkScaleX,
+        baseS * walkPolish.walkScaleY
       );
       if (this.spriteUnderlay) {
         const g = this.spriteUnderlay;
@@ -599,7 +626,7 @@ export class SummonFighter {
     const cy = this.body.y + this.body.halfHeight;
     if (this.useSpritesheet) {
       const footY = this.body.y + this.body.height;
-      this.visual?.setPosition(cx, footY);
+      this.visual?.setPosition(cx, footY - (this._walkBobY ?? 0));
       this.spriteUnderlay?.setPosition?.(cx, footY);
     } else {
       this.visual?.setPosition(cx, cy);

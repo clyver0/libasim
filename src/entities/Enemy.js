@@ -667,7 +667,10 @@ export class Enemy {
     }
     if (this.useSpritesheet) {
       const footY = this.body.y + this.body.height;
-      this.visual?.setPosition(centerX, footY + koOffsetY);
+      this.visual?.setPosition(
+        centerX,
+        footY + koOffsetY - (this._walkBobY ?? 0)
+      );
       this.spriteUnderlay?.setPosition?.(centerX, footY);
     } else if (this.isDuo && this.visualPartner) {
       this.visual?.setPosition(centerX - 11, centerY + koOffsetY);

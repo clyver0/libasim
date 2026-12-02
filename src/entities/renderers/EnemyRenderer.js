@@ -2,7 +2,9 @@ import { ENEMY_CONFIG } from '../../constants/enemies.js';
 import { resolveFighterAnimName } from '../../systems/SpriteAnimationSystem.js';
 import {
   applySpriteFlashOrTint,
+  applyWalkLocomotionPolish,
   drawGroundShadow,
+  extractAnimName,
   playFighterSpriteAnim,
 } from './HumanoidSpriteHelper.js';
 import { drawStickFigure } from './PlayerRenderer.js';
@@ -56,8 +58,6 @@ export class EnemyRenderer {
       sx *= 0.92;
       sy *= 1.05;
     }
-    e.visual?.setScale?.(sx, sy);
-
     applySpriteFlashOrTint(e.visual, {
       flashActive: e.flashTimerMs > 0,
     });
@@ -71,13 +71,16 @@ export class EnemyRenderer {
           ? 'light'
           : 'idle';
 
+    const velocityX = e.body?.velocity?.x ?? 0;
+    const currentAnim = extractAnimName(e._activeSpriteAnim);
     const animName = resolveFighterAnimName({
       isDead: e.isDead(),
       hurtActive: e.hurtTimerMs > 0 || e.flashTimerMs > 0,
       combatPose,
       isDashing: false,
       isGrounded: e.isGrounded(),
-      velocityX: e.body?.velocity?.x ?? 0,
+      velocityX,
+      currentAnim,
     });
     e._activeSpriteAnim = playFighterSpriteAnim(
       e.scene,
@@ -86,6 +89,27 @@ export class EnemyRenderer {
       animName,
       { activeAnimKey: e._activeSpriteAnim }
     );
+
+    const isAgile =
+      e.state.typeId === 'agile' || e.state.typeId === 'jumper';
+    const walkPolish = applyWalkLocomotionPolish(e.visual, {
+      isWalking: animName === 'walk',
+      velocityX,
+      maxWalkSpeed: e.state.speed ?? 120,
+      facing: e.facing,
+      animTimeMs: e.animTimeMs ?? 0,
+      minTimeScale: 0.7,
+      maxTimeScale: 1.3,
+      tiltRad: isAgile ? 0.055 : 0.035,
+      tiltLerp: 0.2,
+      bobPx: isAgile ? 4 : 3,
+      bobFreq: isAgile ? 0.018 : 0.014,
+      squashAmp: isAgile ? 0.045 : 0.035,
+    });
+    e._walkBobY = walkPolish.walkBobY;
+    sx *= walkPolish.walkScaleX;
+    sy *= walkPolish.walkScaleY;
+    e.visual?.setScale?.(sx, sy);
 
     if (e.spriteUnderlay) {
       const g = e.spriteUnderlay;
