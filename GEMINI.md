@@ -29,3 +29,9 @@
 - Não rode novamente testes que já passaram se não houve novas edições.
 - Evite delegar tarefas simples para subagentes (cada subagente consome contexto próprio).
 - Seja direto e conciso nas respostas: não cole blocos inteiros de código já editados nem resuma novamente o que foi escrito em `PROGRESS.md`/`CHANGELOG.md`.
+
+## Geração de Imagens / Spritesheets
+
+- Ao gerar spritesheets, processe sequencialmente (um por vez) e registre progresso/pendências em `docs/SPRITESHEETS_TRACKER.md`.
+- **`HTTP 503` (`No capacity available`):** tentar até **3 vezes** por imagem antes de pausar.
+- **`HTTP 429` (cota / rate limit):** **parar imediatamente** sem retentar, registrar no `docs/SPRITESHEETS_TRACKER.md` e seguir com o que já foi gerado.
