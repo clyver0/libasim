@@ -103,6 +103,7 @@ export class ComboEffectRuntime {
       knockback: attack.knockback ?? 24,
       direction: dir,
       directionVector: { x: dir, y: 0 },
+      fromSpecial: Boolean(attack?.isCharacterSpecial || attack?.slot != null),
     };
 
     target.onHit?.(hitInfo);

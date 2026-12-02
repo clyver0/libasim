@@ -1,13 +1,15 @@
 import { DamageCalculator } from '../combat/DamageCalculator.js';
 import { Hitbox } from '../combat/Hitbox.js';
 import { PHYSICS } from '../constants/physics.js';
-import { BASIC_ATTACKS, COMBOS, ATTACK_TYPES } from '../data/attacks.js';
+import { ATTACK_TYPES, BASIC_ATTACKS, COMBOS } from '../data/attacks.js';
 import { CharacterAppearanceSystem } from '../systems/CharacterAppearanceSystem.js';
+import { canUseSpritesheet } from '../systems/SpriteAnimationSystem.js';
+import { resolveFighterAnimName } from '../systems/SpriteAnimationSystem.js';
 import {
-  canUseSpritesheet,
-  getSpritesheetAnimKey,
-  resolveFighterAnimName,
-} from '../systems/SpriteAnimationSystem.js';
+  applySpriteFlashOrTint,
+  drawGroundShadow,
+  playFighterSpriteAnim,
+} from './renderers/HumanoidSpriteHelper.js';
 
 /**
  * Aliado/clone de combate invocado por habilidades de personagem (ex.: Piri e o Parque,
@@ -15,10 +17,8 @@ import {
  *
  * - Herda atributos exatos do dono multiplicados por `statRatio` (0.5, 1.0, 1.25).
  * - Vive indefinidamente até o HP chegar a 0 (ou ser absorvido/explodido pelo Super do Piri).
- * - Suporta 3 modos de IA de combate:
- *   - `'basic_only'` (Clones do Piri): persegue inimigos continuamente e só usa ataques básicos.
- *   - `'mixed_combos'` (Mari): ataques básicos + combos ocasionais.
- *   - `'combos_only'` (Perna): assedia inimigos agressivamente usando exclusivamente combos.
+ * - Pode sofrer dano real de inimigos, projéteis e chefes.
+ * - Pula sobre buracos e acompanha a câmera do jogador sem ficar preso.
  */
 export class SummonFighter {
   constructor(
@@ -51,7 +51,6 @@ export class SummonFighter {
     this.formationOffsetX = formationOffsetX;
     this.onDeath = onDeath;
 
-    // Herança direta dos stats atuais do dono no momento da invocação
     const ownerStats = owner?.state?.effectiveStats ?? {
       maxHp: 100,
       strength: 10,
@@ -62,17 +61,20 @@ export class SummonFighter {
       bodyScale: 1,
       attackSpeedMultiplier: 1,
     };
-    const inheritedMaxHp = Math.max(1, Math.round(ownerStats.maxHp * this.statRatio));
+    const inheritedMaxHp = Math.max(
+      1,
+      Math.round(ownerStats.maxHp * this.statRatio)
+    );
     const inheritedStrength = Math.max(
       1,
       Math.round(ownerStats.strength * this.statRatio * 100) / 100
     );
     const inheritedMoveSpeed = Math.max(
-      120,
+      140,
       Math.round(
         PHYSICS.PLAYER_MOVE_SPEED *
           (ownerMods.moveSpeedMultiplier ?? 1) *
-          Math.max(0.85, Math.min(1.35, 0.85 + this.statRatio * 0.25))
+          Math.max(0.9, Math.min(1.4, 0.9 + this.statRatio * 0.28))
       )
     );
 
@@ -81,12 +83,16 @@ export class SummonFighter {
     this.strength = inheritedStrength;
     this.moveSpeed = inheritedMoveSpeed;
     this.attackSpeedMultiplier = Math.max(
-      0.8,
-      (ownerMods.attackSpeedMultiplier ?? 1) * Math.min(1.35, 0.9 + this.statRatio * 0.15)
+      0.85,
+      (ownerMods.attackSpeedMultiplier ?? 1) *
+        Math.min(1.4, 0.9 + this.statRatio * 0.18)
     );
     this.bodyScale =
       bodyScale ??
-      Math.max(0.75, (ownerMods.bodyScale ?? 1) * (kind === 'piri_clone' ? 0.92 : 1));
+      Math.max(
+        0.75,
+        (ownerMods.bodyScale ?? 1) * (kind === 'piri_clone' ? 0.92 : 1)
+      );
     this.visualTypes = visualTypes;
 
     this.facing = owner?.facing ?? 1;
@@ -96,21 +102,25 @@ export class SummonFighter {
     this.animTimeMs = Math.random() * 400;
     this.flashTimerMs = 0;
     this.hurtTimerMs = 0;
-    this.attackCooldownMs = 240;
+    this.attackCooldownMs = 220;
     this.attackAnimTimerMs = 0;
     this.attackPose = 'idle';
+    this.activeAttack = null;
+    this.currentHitboxBounds = null;
     this.jumpCooldownMs = 0;
     this.comboCounter = 0;
 
     const w = Math.max(20, Math.round(PHYSICS.PLAYER_BODY_WIDTH * this.bodyScale));
-    const h = Math.max(32, Math.round(PHYSICS.PLAYER_BODY_HEIGHT * this.bodyScale));
+    const h = Math.max(
+      32,
+      Math.round(PHYSICS.PLAYER_BODY_HEIGHT * this.bodyScale)
+    );
     this.collider = scene.add.rectangle(x, y, w, h, 0xffffff, 0);
     scene.physics.add.existing(this.collider);
     this.body = this.collider.body;
     this.body.setCollideWorldBounds?.(true);
     this.body.setSize(w, h);
 
-    // Visual (Sprite se houver spritesheet carregada, ou fallback Graphics)
     this.spritesheetConfig = spritesheet ?? null;
     this.useSpritesheet = canUseSpritesheet(scene, this.spritesheetConfig);
     this._activeSpriteAnim = null;
@@ -127,11 +137,11 @@ export class SummonFighter {
         this.spritesheetConfig.originX ?? 0.5,
         this.spritesheetConfig.originY ?? 1
       );
-      const s = this.bodyScale * (this.spritesheetConfig.baseScale ?? 0.62);
+      const s = this.bodyScale * (this.spritesheetConfig.baseScale ?? 0.6);
       this.visual.setScale?.(s);
       this.visual.setDepth?.(10);
       if (kind === 'piri_clone') {
-        this.visual.setAlpha?.(0.88);
+        this.visual.setAlpha?.(0.86);
       }
     } else {
       this.visual = scene.add.graphics({ x, y });
@@ -152,7 +162,7 @@ export class SummonFighter {
               fontFamily: 'sans-serif',
               fontSize: '11px',
               fontStyle: 'bold',
-              color: '#e2e8f0',
+              color: kind === 'mari' ? '#fbcfe8' : kind === 'perna' ? '#a7f3d0' : '#e2e8f0',
               stroke: '#020617',
               strokeThickness: 3,
             })
@@ -197,6 +207,10 @@ export class SummonFighter {
     return Boolean(this.body?.blocked?.down || this.body?.touching?.down);
   }
 
+  isDroppingThrough() {
+    return false;
+  }
+
   getCombatOrigin() {
     return {
       x: this.body.x + this.body.halfWidth,
@@ -213,9 +227,9 @@ export class SummonFighter {
     };
   }
 
-  /** Embarca no veículo (Super "O Fit se Calou"): oculta e desativa física temporariamente. */
   setBoarded(boarded) {
     this.boarded = Boolean(boarded);
+    this.currentHitboxBounds = null;
     this.visual?.setVisible?.(!this.boarded);
     this.spriteUnderlay?.setVisible?.(!this.boarded);
     this.hpBar?.setVisible?.(!this.boarded);
@@ -229,7 +243,6 @@ export class SummonFighter {
     }
   }
 
-  /** Seleciona o próximo ataque respeitando estritamente o `combatMode` da invocação. */
   selectNextAttack(rng = Math.random) {
     const basicPool = [
       BASIC_ATTACKS[ATTACK_TYPES.LIGHT],
@@ -253,7 +266,6 @@ export class SummonFighter {
       }
     }
 
-    // 'basic_only' ou ataque básico da Mari
     const idx = this.comboCounter % basicPool.length;
     this.comboCounter += 1;
     return basicPool[idx];
@@ -263,11 +275,15 @@ export class SummonFighter {
     if (this.dead || this.boarded || !hitInfo) return false;
     const dmg = Math.max(1, Math.round(hitInfo.damage ?? 1));
     this.currentHp = Math.max(0, this.currentHp - dmg);
-    this.flashTimerMs = 130;
-    this.hurtTimerMs = 160;
+    this.flashTimerMs = 140;
+    this.hurtTimerMs = 180;
+    this.currentHitboxBounds = null;
     const dir = hitInfo.direction ?? 1;
-    this.body?.setVelocityX?.(dir * Math.min(260, (hitInfo.knockback ?? 20) * 5));
+    this.body?.setVelocityX?.(
+      dir * Math.min(280, Math.max(80, (hitInfo.knockback ?? 20) * 5))
+    );
     this._redrawHpBar();
+    this._redrawVisual();
     if (this.currentHp <= 0) {
       this.kill('hit');
     }
@@ -278,32 +294,80 @@ export class SummonFighter {
     if (this.dead) return;
     this.dead = true;
     this.currentHp = 0;
+    this.currentHitboxBounds = null;
     this.onDeath?.(this, reason);
   }
 
-  update(deltaMs, { targets = [], onDealDamage = null, rng = Math.random } = {}) {
+  _hasHoleAhead(pos, dir, holes) {
+    if (!Array.isArray(holes) || holes.length === 0) return false;
+    const probeX = pos.x + dir * 28;
+    return holes.some((h) => probeX >= h.left - 8 && probeX <= h.right + 8);
+  }
+
+  _tryRecoverFromOutOfBounds(pos, layout, cameraScrollX) {
+    if (!this.owner || this.owner.isDead?.()) return;
+    const groundY = layout?.ground
+      ? layout.ground.y - layout.ground.height / 2
+      : 500;
+    const fellInPit = pos.y > groundY + 75;
+    const tooFarBehind =
+      typeof cameraScrollX === 'number' && pos.x < cameraScrollX - 240;
+
+    if (!fellInPit && !tooFarBehind) return;
+
+    const ownerPos = this.owner.getCombatOrigin();
+    const targetX = ownerPos.x + this.formationOffsetX * 0.5;
+    const targetY = Math.min(ownerPos.y, groundY - (this.body?.height ?? 48));
+    this.body.x = targetX - (this.body.halfWidth ?? 14);
+    this.body.y = targetY - (this.body.halfHeight ?? 24);
+    this.collider?.setPosition?.(targetX, targetY);
+    this.body?.setVelocityX?.(0);
+    this.body?.setVelocityY?.(-120);
+    this.syncVisualToBody();
+  }
+
+  update(
+    deltaMs,
+    {
+      targets = [],
+      onDealDamage = null,
+      rng = Math.random,
+      layout = null,
+      cameraScrollX = null,
+    } = {}
+  ) {
     if (this.dead || this.destroyed || this.boarded) return;
 
     this.animTimeMs += deltaMs;
-    if (this.flashTimerMs > 0) this.flashTimerMs = Math.max(0, this.flashTimerMs - deltaMs);
-    if (this.hurtTimerMs > 0) this.hurtTimerMs = Math.max(0, this.hurtTimerMs - deltaMs);
+    if (this.flashTimerMs > 0) {
+      this.flashTimerMs = Math.max(0, this.flashTimerMs - deltaMs);
+    }
+    if (this.hurtTimerMs > 0) {
+      this.hurtTimerMs = Math.max(0, this.hurtTimerMs - deltaMs);
+    }
     if (this.attackCooldownMs > 0) {
       this.attackCooldownMs = Math.max(0, this.attackCooldownMs - deltaMs);
     }
     if (this.attackAnimTimerMs > 0) {
       this.attackAnimTimerMs = Math.max(0, this.attackAnimTimerMs - deltaMs);
-      if (this.attackAnimTimerMs === 0) this.attackPose = 'idle';
+      if (this.attackAnimTimerMs === 0) {
+        this.attackPose = 'idle';
+        this.activeAttack = null;
+        this.currentHitboxBounds = null;
+      }
     }
     if (this.jumpCooldownMs > 0) {
       this.jumpCooldownMs = Math.max(0, this.jumpCooldownMs - deltaMs);
     }
+
+    const pos = this.getCombatOrigin();
+    this._tryRecoverFromOutOfBounds(pos, layout, cameraScrollX);
 
     if (this.hurtTimerMs > 0) {
       this._redrawVisual();
       return;
     }
 
-    const pos = this.getCombatOrigin();
     let nearest = null;
     let bestDist = Infinity;
     for (const target of targets) {
@@ -321,42 +385,49 @@ export class SummonFighter {
       const tp = nearest.getCombatOrigin();
       const dx = tp.x - pos.x;
       const dy = tp.y - pos.y;
-      const attackRange = 54 * Math.max(0.9, this.bodyScale * 0.9);
+      const attackRange = 58 * Math.max(0.95, this.bodyScale * 0.9);
       if (Math.abs(dx) > 6) {
         this.facing = dx >= 0 ? 1 : -1;
       }
 
       if (Math.abs(dx) <= attackRange && Math.abs(dy) <= 64) {
-        this.body.setVelocityX(0);
+        if (this.attackAnimTimerMs <= 0) {
+          this.body.setVelocityX(0);
+        }
         if (this.attackCooldownMs <= 0) {
-          this._performAttack(nearest, onDealDamage, rng);
+          this._performAttack(nearest, targets, onDealDamage, rng);
         }
       } else {
         this.body.setVelocityX(this.facing * this.moveSpeed);
         if (
           this.isGrounded() &&
           this.jumpCooldownMs <= 0 &&
-          (dy < -54 || this.body.blocked?.left || this.body.blocked?.right)
+          (dy < -54 ||
+            this.body.blocked?.left ||
+            this.body.blocked?.right ||
+            this._hasHoleAhead(pos, this.facing, layout?.holes))
         ) {
-          this.body.setVelocityY?.(PHYSICS.PLAYER_JUMP_VELOCITY * 0.92);
-          this.jumpCooldownMs = 680;
+          this.body.setVelocityY?.(PHYSICS.PLAYER_JUMP_VELOCITY * 0.95);
+          this.jumpCooldownMs = 640;
         }
       }
     } else if (this.owner && !this.owner.isDead?.()) {
-      // Sem inimigos próximos: acompanha a formação ao lado do dono
       const ownerPos = this.owner.getCombatOrigin();
       const desiredX = ownerPos.x + this.formationOffsetX;
       const dx = desiredX - pos.x;
       if (Math.abs(dx) > 20) {
         this.facing = dx >= 0 ? 1 : -1;
-        this.body.setVelocityX(this.facing * this.moveSpeed * 0.92);
+        this.body.setVelocityX(this.facing * this.moveSpeed * 0.94);
         if (
           this.isGrounded() &&
           this.jumpCooldownMs <= 0 &&
-          (ownerPos.y - pos.y < -60 || this.body.blocked?.left || this.body.blocked?.right)
+          (ownerPos.y - pos.y < -60 ||
+            this.body.blocked?.left ||
+            this.body.blocked?.right ||
+            this._hasHoleAhead(pos, this.facing, layout?.holes))
         ) {
-          this.body.setVelocityY?.(PHYSICS.PLAYER_JUMP_VELOCITY * 0.92);
-          this.jumpCooldownMs = 680;
+          this.body.setVelocityY?.(PHYSICS.PLAYER_JUMP_VELOCITY * 0.95);
+          this.jumpCooldownMs = 640;
         }
       } else {
         this.body.setVelocityX(0);
@@ -369,93 +440,69 @@ export class SummonFighter {
     this._redrawVisual();
   }
 
-  _performAttack(target, onDealDamage, rng) {
+  _performAttack(primaryTarget, allTargets, onDealDamage, rng) {
     const attack = this.selectNextAttack(rng);
-    const cooldownBase = attack.isCombo ? 680 : 480;
+    const cooldownBase = attack.isCombo ? 640 : 460;
     this.attackCooldownMs = Math.max(
-      240,
+      230,
       Math.round(cooldownBase / this.attackSpeedMultiplier)
     );
     this.attackAnimTimerMs = Math.max(180, (attack.activeMs ?? 130) + 90);
     this.attackPose = attack.pose ?? 'light';
+    this.activeAttack = attack;
 
-    const targetStats = target.state?.getCombatStats
-      ? target.state.getCombatStats()
-      : target.state?.stats ?? {};
-    const damage = DamageCalculator.calculateDamage({
-      attack,
-      attackerStats: this.state.getCombatStats(),
-      targetStats,
-    });
+    if (attack.lungeSpeed) {
+      this.body?.setVelocityX?.(this.facing * Math.min(220, attack.lungeSpeed));
+    }
 
     const pos = this.getCombatOrigin();
-    const tp = target.getCombatOrigin();
-    const dir = tp.x >= pos.x ? 1 : -1;
-    const hitInfo = {
-      attack,
-      damage,
-      knockback: attack.knockback ?? 22,
-      direction: dir,
-      directionVector: { x: dir, y: 0 },
-      fromSummon: true,
-      summonKind: this.kind,
-    };
+    const hbCfg = attack.hitbox ?? { width: 46, height: 34, offsetX: 26, offsetY: 0 };
+    const hitboxBounds = Hitbox.getWorldBounds(pos, hbCfg, this.facing);
+    this.currentHitboxBounds = hitboxBounds;
 
-    const targetBox = target.getHurtbox?.();
-    const reachBox = {
-      x: pos.x - 42,
-      y: pos.y - 42,
-      width: 84,
-      height: 84,
-    };
-    if (!targetBox || Hitbox.intersects(reachBox, targetBox)) {
+    const candidates = allTargets?.length ? allTargets : [primaryTarget];
+    const hitIds = new Set();
+
+    for (const target of candidates) {
+      if (!target || target.destroyed || target.isDead?.() || hitIds.has(target.id)) {
+        continue;
+      }
+      const targetBox = target.getHurtbox?.();
+      if (targetBox && !Hitbox.intersects(hitboxBounds, targetBox)) {
+        continue;
+      }
+      hitIds.add(target.id);
+
+      const targetStats = target.state?.getCombatStats
+        ? target.state.getCombatStats()
+        : target.state?.stats ?? {};
+      const damage = DamageCalculator.calculateDamage({
+        attack,
+        attackerStats: this.state.getCombatStats(),
+        targetStats,
+      });
+
+      const tp = target.getCombatOrigin?.() ?? pos;
+      const dir = tp.x >= pos.x ? 1 : -1;
+      const hitInfo = {
+        attack,
+        damage,
+        knockback: attack.knockback ?? 22,
+        direction: dir,
+        directionVector: { x: dir, y: 0 },
+        fromSummon: true,
+        summonKind: this.kind,
+      };
+
       target.onHit?.(hitInfo);
       onDealDamage?.(target, hitInfo, this);
     }
   }
 
-  _redrawVisual() {
-    if (!this.visual || this.destroyed || this.boarded) return;
-
-    if (this.useSpritesheet) {
-      this.visual.setFlipX?.(this.facing < 0);
-      if (this.flashTimerMs > 0) {
-        this.visual.setTintFill?.(0xffffff);
-      } else {
-        this.visual.clearTint?.();
-      }
-      const animName = resolveFighterAnimName({
-        isDead: this.isDead(),
-        hurtActive: this.hurtTimerMs > 0 || this.flashTimerMs > 0,
-        combatPose: this.attackPose,
-        isDashing: false,
-        isGrounded: this.isGrounded(),
-        velocityX: this.body?.velocity?.x ?? 0,
-      });
-      const animKey = getSpritesheetAnimKey(this.spritesheetConfig.key, animName);
-      if (
-        (!this.scene?.anims?.exists || this.scene.anims.exists(animKey)) &&
-        typeof this.visual?.anims?.play === 'function'
-      ) {
-        this.visual.anims.play(animKey, true);
-        this._activeSpriteAnim = animKey;
-      }
-      if (this.spriteUnderlay) {
-        this.spriteUnderlay.clear();
-        const grounded = this.isGrounded();
-        this.spriteUnderlay.fillStyle(0x020617, grounded ? 0.38 : 0.2);
-        this.spriteUnderlay.fillEllipse?.(
-          0,
-          1,
-          (grounded ? 28 : 18) * this.bodyScale,
-          7 * this.bodyScale
-        );
-      }
-      return;
-    }
-
-    CharacterAppearanceSystem.renderCharacter(this.visual, {
-      color: this.flashTimerMs > 0 ? 0xffffff : this.color,
+  _drawCustomNamedPlaceholder(g) {
+    const color = this.flashTimerMs > 0 ? 0xffffff : this.color;
+    CharacterAppearanceSystem.renderCharacter(g, {
+      color,
       facing: this.facing,
       pose: this.attackPose,
       footY: PHYSICS.PLAYER_BODY_HEIGHT / 2,
@@ -468,6 +515,67 @@ export class SummonFighter {
         attackProgress: this.attackAnimTimerMs > 0 ? 0.5 : 0,
       },
     });
+
+    const d = this.facing >= 0 ? 1 : -1;
+    if (this.kind === 'mari') {
+      // Cabelos longos castanhos e detalhe rosa característico da Mari
+      g.fillStyle?.(0x5c3a21, 1);
+      g.fillRoundedRect?.(-d * 9 - 6, -24, 14, 24, 5);
+      g.fillCircle?.(0, -25, 8);
+      g.fillStyle?.(0xf472b6, 0.95);
+      g.fillCircle?.(-d * 5, -31, 3);
+    } else if (this.kind === 'perna') {
+      // Cabelo cacheado preto volumoso, bigode e corrente prateada do Perna
+      g.fillStyle?.(0x090d16, 1);
+      g.fillCircle?.(0, -28, 10);
+      g.fillCircle?.(-5, -26, 6);
+      g.fillCircle?.(5, -26, 6);
+      g.fillRect?.(d * 2 - 4, -20, 8, 2.5);
+      g.lineStyle?.(1.6, 0xe2e8f0, 0.95);
+      g.strokeCircle?.(0, -9, 5);
+    }
+  }
+
+  _redrawVisual() {
+    if (!this.visual || this.destroyed || this.boarded) return;
+
+    if (this.useSpritesheet) {
+      this.visual.setFlipX?.(this.facing < 0);
+      applySpriteFlashOrTint(this.visual, {
+        flashActive: this.flashTimerMs > 0,
+        tintColor: this.kind === 'piri_clone' ? 0xa7f3d0 : null,
+      });
+
+      const animName = resolveFighterAnimName({
+        isDead: this.isDead(),
+        hurtActive: this.hurtTimerMs > 0 || this.flashTimerMs > 0,
+        combatPose: this.attackPose,
+        isDashing: false,
+        isGrounded: this.isGrounded(),
+        velocityX: this.body?.velocity?.x ?? 0,
+      });
+      this._activeSpriteAnim = playFighterSpriteAnim(
+        this.scene,
+        this.visual,
+        this.spritesheetConfig?.key,
+        animName,
+        { activeAnimKey: this._activeSpriteAnim }
+      );
+      if (this.spriteUnderlay) {
+        const g = this.spriteUnderlay;
+        g.clear();
+        drawGroundShadow(g, {
+          grounded: this.isGrounded(),
+          scale: this.bodyScale,
+          baseWidthGrounded: 28,
+          baseWidthAir: 18,
+          baseHeight: 7,
+        });
+      }
+      return;
+    }
+
+    this._drawCustomNamedPlaceholder(this.visual);
   }
 
   _redrawHpBar() {
@@ -503,6 +611,7 @@ export class SummonFighter {
   destroy() {
     if (this.destroyed) return;
     this.destroyed = true;
+    this.currentHitboxBounds = null;
     if (this.scene?.events?.off && this._onPostUpdate) {
       this.scene.events.off('postupdate', this._onPostUpdate);
     }

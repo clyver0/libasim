@@ -142,7 +142,7 @@ export const CHARACTER_SPECIALS = Object.freeze({
       colorHex: '#f59e0b',
       effectType: 'tonegi_ant_slowmo',
       durationMs: 6000,
-      worldTimeScale: 0.16,
+      worldTimeScale: 0.1,
       playerTimeScale: 1 / 3,
       imageSrc: 'characters/tonegi_ant.png',
       description: 'Vira formiga com sua cabeça em câmera lenta extrema (mundo congelado, Tonegi 3x mais lento).',

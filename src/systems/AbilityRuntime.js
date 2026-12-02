@@ -1,6 +1,7 @@
 import { CombatSystem } from '../combat/CombatSystem.js';
 import { Hitbox } from '../combat/Hitbox.js';
 import { getDrinkById } from '../data/drinks.js';
+import { MelissaSpecialVisuals } from './specials/MelissaSpecialVisuals.js';
 import { SpecialAbilitySystem } from './SpecialAbilitySystem.js';
 
 /**
@@ -45,6 +46,7 @@ export class AbilityRuntime {
     this.revolutionBg = null;
     this.revolutionVideo = null;
     this.velhaState = null;
+    this.melissaVisuals = new MelissaSpecialVisuals(scene);
 
     this.system = this.definition
       ? new SpecialAbilitySystem(this.definition, {
@@ -85,6 +87,9 @@ export class AbilityRuntime {
 
   update(deltaMs) {
     if (!this.system) return;
+    if (this.meter && this.definition?.chargeType === 'meter') {
+      this.system.syncMeter(this.meter.value, this.definition.meterCostSegments ?? 6);
+    }
     if (this.player.isDead() && this.system.isActive()) {
       this.system.end('player_dead');
       return;
@@ -120,6 +125,8 @@ export class AbilityRuntime {
     this.system.reset();
     this._removeConfetti();
     this._removeRevolutionBackdrop();
+    this.drunkEffect?.setOverrideIntensity?.(null);
+    this.melissaVisuals?.clear?.();
   }
 
   // ---- Início ---------------------------------------------------------------------------
@@ -187,8 +194,8 @@ export class AbilityRuntime {
         }
         fx?.sparks(o.x, o.y, 0xf8fafc, 30, { speed: [160, 480], lifespan: 500, scale: 1.4 });
         fx?.ring(o.x, o.y, def.color, { radius: 90, durationMs: 420, width: 6 });
-        fx?.startFollower('car_trail', this.player.visual, {
-          offsetY: 18,
+        fx?.startFollower('car_trail', this.player.collider ?? this.player.visual, {
+          offsetY: 22,
           config: {
             frequency: 18,
             lifespan: 320,
@@ -202,6 +209,11 @@ export class AbilityRuntime {
         break;
       }
       case 'revolucao': {
+        this._revState = {
+          phase: 'startup',
+          startupRemainingMs: def.startupMs ?? 700,
+        };
+        this._revTimeMs = 0;
         this.player.state.setAbilityModifiers([
           {
             gameplay: {
@@ -214,11 +226,13 @@ export class AbilityRuntime {
           invulnerable: true,
           form: 'revolution',
         });
-        this._startRevolutionBackdrop(def);
-        fx?.announce('REVOLUÇÃO!', { color: def.colorHex, size: 54, holdMs: 1100 });
-        fx?.flash(220, 220, 38, 38);
-        fx?.shake(300, 0.009);
-        fx?.ring(o.x, o.y, def.color, { radius: 130, durationMs: 520, width: 7 });
+        this.player.playSpecialPose?.('special', def.startupMs ?? 700);
+        fx?.announce('TRABALHADORES DO MUNDO...', {
+          color: '#fef08a',
+          size: 36,
+          holdMs: 650,
+        });
+        fx?.ring(o.x, o.y, 0xfacc15, { radius: 95, durationMs: 420, width: 6 });
         break;
       }
       case 'velha_barreira': {
@@ -307,6 +321,7 @@ export class AbilityRuntime {
         break;
       }
       case 'revolucao': {
+        this._revState = null;
         this.player.state.setAbilityModifiers([]);
         this.player.clearAbilityState();
         this._removeRevolutionBackdrop();
@@ -408,6 +423,19 @@ export class AbilityRuntime {
 
   _updateRam(deltaMs) {
     const ram = this.definition.ram;
+    const isOverheating = (this.system?.remainingMs ?? 0) <= 1500;
+    if (Boolean(this.player.abilityOverheat) !== isOverheating) {
+      this.player.abilityOverheat = isOverheating;
+      this.player._redrawVisual?.();
+    }
+    if (isOverheating) {
+      const o = this._origin();
+      this.effects?.sparks?.(o.x, o.y - 8, 0xf97316, 2, {
+        speed: [50, 160],
+        lifespan: 180,
+        scale: 0.8,
+      });
+    }
     this.ramRehitTimerMs -= deltaMs;
     if (this.ramRehitTimerMs <= 0) {
       this.ramRehitTimerMs = ram.rehitMs;
@@ -430,6 +458,7 @@ export class AbilityRuntime {
       id: 'ram',
       type: 'SPECIAL',
       isCombo: false,
+      isCharacterSpecial: true,
       name: ram.name,
       baseDamage: ram.baseDamage,
       knockback: ram.knockback,
@@ -483,6 +512,7 @@ export class AbilityRuntime {
       id: 'fit_explosion',
       type: 'SPECIAL',
       isCombo: true,
+      isCharacterSpecial: true,
       name: 'Explosão do Fit',
       baseDamage: Math.round(exp.baseDamage * bonusMult),
       knockback: exp.knockback,
@@ -547,17 +577,76 @@ export class AbilityRuntime {
     const w = this.scene?.logicalWidth ?? 960;
     const h = this.scene?.logicalHeight ?? 540;
     g.clear();
-    const wave = Math.sin(timeMs * 0.008) * 14;
-    g.fillStyle(0x991b1b, 0.42);
+
+    // Base vermelha translúcida + faixas verticais simulando tecido de bandeira ondulante
+    g.fillStyle(0x7f1d1d, 0.44);
     g.fillRect?.(0, 0, w, h);
-    g.fillStyle(0xdc2626, 0.28);
-    g.fillRect?.(0, h * 0.15 + wave, w, h * 0.35);
-    g.fillStyle(0xfacc15, 0.35);
-    g.fillCircle?.(w * 0.2, h * 0.28 + wave * 0.4, 42);
+
+    const strips = 16;
+    const stripW = Math.ceil(w / strips);
+    for (let i = 0; i < strips; i += 1) {
+      const phase = timeMs * 0.0065 - i * 0.42;
+      const shade = Math.sin(phase);
+      const col = shade >= 0 ? 0xdc2626 : 0x991b1b;
+      const alpha = 0.24 + Math.abs(shade) * 0.16;
+      const waveY = Math.sin(phase) * 14;
+      g.fillStyle(col, alpha);
+      g.fillRect?.(i * stripW, waveY, stripW + 1, h);
+    }
+
+    // Canto superior esquerdo: estrela dourada + foice e martelo estilizados
+    const ex = w * 0.14;
+    const ey = h * 0.26 + Math.sin(timeMs * 0.006) * 8;
+    g.fillStyle(0xfacc15, 0.72);
+    g.fillCircle?.(ex, ey - 28, 8);
+    g.lineStyle?.(4, 0xfacc15, 0.75);
+    g.strokeCircle?.(ex, ey + 6, 18);
+    g.fillRect?.(ex - 4, ey - 10, 8, 34);
+    g.fillRect?.(ex - 16, ey - 12, 24, 9);
   }
 
   _updateRevolution(deltaMs) {
+    const def = this.definition;
     this._revTimeMs = (this._revTimeMs ?? 0) + deltaMs;
+
+    if (this._revState?.phase === 'startup') {
+      this._revState.startupRemainingMs -= deltaMs;
+      // Preserva os 10 segundos completos após o drop da música/entrada da bandeira
+      if (this.system && def?.durationMs) {
+        this.system.remainingMs = def.durationMs;
+      }
+      if (this._revState.startupRemainingMs <= 0) {
+        this._revState.phase = 'active';
+        const o = this._origin();
+        this._startRevolutionBackdrop(def);
+        this.effects?.announce?.('REVOLUÇÃO!', {
+          color: def.colorHex,
+          size: 56,
+          holdMs: 1100,
+        });
+        this.effects?.flash?.(220, 220, 38, 38);
+        this.effects?.shake?.(320, 0.01);
+        this.effects?.shockwave?.(o.x, o.y, {
+          maxRadius: 460,
+          waveWidth: 32,
+          durationMs: 420,
+        });
+        this.effects?.ring?.(o.x, o.y, def.color, {
+          radius: 140,
+          durationMs: 520,
+          width: 7,
+        });
+        if (
+          def.musicKey &&
+          this.scene?.cache?.audio?.exists?.(def.musicKey) &&
+          this.scene?.sound?.play
+        ) {
+          this.scene.sound.play(def.musicKey, { volume: 0.7 });
+        }
+      }
+      return;
+    }
+
     if (this.revolutionBg) {
       this._drawRevolutionFallback(this._revTimeMs);
     }

@@ -1,4 +1,5 @@
 import { SummonFighter } from '../entities/SummonFighter.js';
+import { shouldCollideWithPlatform } from './PlatformCollision.js';
 
 /**
  * Calcula a posição X de nascimento de um novo clone/invocação seguindo a regra de formação:
@@ -97,10 +98,22 @@ export class SummonManager {
     });
 
     if (this.platforms && this.scene?.physics?.add?.collider) {
-      this.scene.physics.add.collider(summon.collider, this.platforms);
+      this.scene.physics.add.collider(
+        summon.collider,
+        this.platforms,
+        null,
+        (_summonCollider, platform) =>
+          shouldCollideWithPlatform(summon, platform?.body)
+      );
     }
     if (this.movingPlatforms && this.scene?.physics?.add?.collider) {
-      this.scene.physics.add.collider(summon.collider, this.movingPlatforms);
+      this.scene.physics.add.collider(
+        summon.collider,
+        this.movingPlatforms,
+        null,
+        (_summonCollider, platform) =>
+          shouldCollideWithPlatform(summon, platform?.body)
+      );
     }
 
     this.summons.push(summon);
@@ -134,11 +147,13 @@ export class SummonManager {
     return count;
   }
 
-  update(deltaMs, { targets = [] } = {}) {
+  update(deltaMs, { targets = [], layout = null, cameraScrollX = null } = {}) {
     for (const summon of this.summons) {
       if (summon.destroyed || summon.isDead() || summon.boarded) continue;
       summon.update(deltaMs, {
         targets,
+        layout,
+        cameraScrollX,
         rng: this.random,
         onDealDamage: (target, hitInfo, source) => {
           this.onSummonHitEnemy?.(target, hitInfo, source);

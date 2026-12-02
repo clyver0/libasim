@@ -1,5 +1,6 @@
 import { DamageCalculator } from '../combat/DamageCalculator.js';
 import { getSpecialForSlot } from '../data/specials.js';
+import { MelissaSpecialVisuals } from './specials/MelissaSpecialVisuals.js';
 
 /**
  * Runtime centralizado dos Especiais 1, 2 e 3 de todos os personagens
@@ -40,6 +41,7 @@ export class CharacterSpecialRuntime {
     // Estados ativos temporários (Tonegi: Queijo, Pisa Ligeiro, MOBIZILLA)
     this.activeTransform = null; // { type, remainingMs, worldTimeScale, playerTimeScale }
     this.activeMobiDash = null; // { remainingMs, dir, speed, aoeRadius, baseDamage, knockback, hitIds, trailTimerMs }
+    this.slowmoOverlay = null;
 
     // Acúmulos de fase da Melissa (duram até o fim da fase ou fim da Velha Barreira)
     this.phaseStacks = {
@@ -48,6 +50,7 @@ export class CharacterSpecialRuntime {
       wokeStacks: 0,
     };
 
+    this.melissaVisuals = new MelissaSpecialVisuals(scene);
     this._tempVisuals = [];
   }
 
@@ -181,8 +184,9 @@ export class CharacterSpecialRuntime {
         this.player.setAbilityState({ form: 'cheese_css' });
         this.cssOverlay?.show?.({
           imageSrc: spec.imageSrc ?? 'characters/tonegi_cheese.png',
-          fallbackEmoji: '🧀',
-          widthPx: 72,
+          fallbackKind: 'cheese',
+          widthPx: 76,
+          player: this.player,
         });
         this.effects?.announce?.('O QUE VOCÊ FARIA NESTA SITUAÇÃO?', {
           color: spec.colorHex,
@@ -198,15 +202,26 @@ export class CharacterSpecialRuntime {
         this.activeTransform = {
           type: 'tonegi_ant_slowmo',
           remainingMs: spec.durationMs ?? 6000,
-          worldTimeScale: spec.worldTimeScale ?? 0.16,
+          worldTimeScale: spec.worldTimeScale ?? 0.1,
           playerTimeScale: spec.playerTimeScale ?? 1 / 3,
         };
         this.player.setAbilityState({ form: 'ant_css' });
         this.cssOverlay?.show?.({
           imageSrc: spec.imageSrc ?? 'characters/tonegi_ant.png',
-          fallbackEmoji: '🐜',
-          widthPx: 68,
+          fallbackKind: 'ant',
+          widthPx: 76,
+          player: this.player,
         });
+        if (!this.slowmoOverlay && this.scene?.add?.rectangle) {
+          const w = this.scene.logicalWidth ?? 960;
+          const h = this.scene.logicalHeight ?? 540;
+          this.slowmoOverlay = this.scene.add
+            .rectangle(w / 2, h / 2, w, h, 0x0ea5e9, 0.14)
+            .setDepth(17)
+            .setScrollFactor(0);
+        } else {
+          this.slowmoOverlay?.setVisible?.(true);
+        }
         this.effects?.announce?.('PISA LIGEIRO!', {
           color: spec.colorHex,
           size: 46,
@@ -218,12 +233,14 @@ export class CharacterSpecialRuntime {
 
       case 'tonegi_mobizilla': {
         this._endActiveTransform();
+        this.scene?.combatSystem?.cancel?.();
+        this.player?._endDash?.();
         const dir = this.player.facing < 0 ? -1 : 1;
         this.activeMobiDash = {
           remainingMs: spec.durationMs ?? 750,
           dir,
-          speed: spec.dashSpeed ?? 1080,
-          aoeRadius: spec.aoeRadius ?? 110,
+          speed: spec.dashSpeed ?? 1120,
+          aoeRadius: spec.aoeRadius ?? 115,
           baseDamage: spec.baseDamage ?? 48,
           knockback: spec.knockback ?? 78,
           hitIds: new Set(),
@@ -236,6 +253,12 @@ export class CharacterSpecialRuntime {
         this.player.body?.setAllowGravity?.(false);
         this.player.body?.setVelocityY?.(0);
         this.player.body?.setVelocityX?.(dir * this.activeMobiDash.speed);
+        this.effects?.shockwave?.(origin.x, origin.y, {
+          maxRadius: 340,
+          waveWidth: 26,
+          durationMs: 320,
+        });
+        this.effects?.streaks?.(origin.x, origin.y, 0x38bdf8, 14, dir);
         this.effects?.announce?.('MOBIZILLA!', {
           color: '#e2e8f0',
           size: 50,
@@ -248,37 +271,66 @@ export class CharacterSpecialRuntime {
 
       // ---- Melissa ----------------------------------------------------------------------
       case 'melissa_milo_hoje': {
-        this.phaseStacks.miloSlowStacks += 1;
-        this.player.setCombatPose?.('special', 0.5);
-        this._spawnMiloFerryVisual();
-        const slowPct = Math.round((1 - this.getEnemySlowMultiplier()) * 100);
-        this.effects?.announce?.(`MILO HOJE! (-${slowPct}% VEL.)`, {
+        this.effects?.announce?.('MILO HOJE!', {
           color: spec.colorHex,
-          size: 38,
-          holdMs: 950,
+          size: 40,
+          holdMs: 850,
         });
-        for (const target of targets) {
-          if (!target || target.destroyed || target.isDead?.()) continue;
-          target.sleepyStacks = this.phaseStacks.miloSlowStacks;
-          const tp = target.getCombatOrigin?.();
-          if (tp) {
-            this.effects?.sparks?.(tp.x, tp.y - 24, 0xc084fc, 8, {
-              speed: [15, 50],
-              lifespan: 450,
-            });
+        const applyMiloSleepSlow = () => {
+          this.phaseStacks.miloSlowStacks += 1;
+          const slowPct = Math.round((1 - this.getEnemySlowMultiplier()) * 100);
+          const curTargets = this.getTargets?.() ?? [];
+          for (const target of curTargets) {
+            if (!target || target.destroyed || target.isDead?.()) continue;
+            target.sleepyStacks = this.phaseStacks.miloSlowStacks;
+            const tp = target.getCombatOrigin?.();
+            if (tp) {
+              this.effects?.sparks?.(tp.x, tp.y - 24, 0xc084fc, 8, {
+                speed: [15, 50],
+                lifespan: 450,
+              });
+            }
           }
-        }
+          const po = this.player?.getCombatOrigin?.();
+          if (po) {
+            this.effects?.ring?.(po.x, po.y, 0xc084fc, {
+              radius: 260,
+              durationMs: 420,
+              width: 5,
+            });
+            this.effects?.floatingText?.(
+              po.x,
+              po.y - 52,
+              `Sono nos inimigos! (-${slowPct}% VEL.)`,
+              { color: '#d8b4fe', fontSize: '14px', fontStyle: 'bold' },
+              { rise: 32, durationMs: 1100 }
+            );
+          }
+        };
+
+        this.melissaVisuals.playMiloFerryAndDance({
+          player: this.player,
+          effects: this.effects,
+          onComplete: applyMiloSleepSlow,
+        });
         return true;
       }
 
       case 'melissa_paulissa': {
         this.phaseStacks.paulissaStacks += 1;
-        const granted = this.upgradeSystem?.grantRandomRareUpgrade?.() ?? null;
+        this.player.playSpecialPose?.('special', 550);
+        const granted =
+          this.upgradeSystem?.grantRandomRareUpgrade?.(this.player?.state) ?? null;
         if (granted) {
           this.onUpgradesUpdated?.(granted);
         }
         this.goldenScheduler?.addPhaseDealerBonus?.(spec.dealerChanceBonus ?? 0.05, {
           removeCap: true,
+        });
+        this.melissaVisuals.playPauloGift({
+          player: this.player,
+          giftName: granted?.name ?? '+5% Revendedor',
+          effects: this.effects,
         });
         this.effects?.announce?.(
           granted ? `PAULISSA! +${granted.name}` : 'PAULISSA! +5% REVENDEDOR',
@@ -290,10 +342,17 @@ export class CharacterSpecialRuntime {
 
       case 'melissa_privilegio_woke': {
         this.phaseStacks.wokeStacks += 1;
+        this.player.playSpecialPose?.('special', 550);
         const rareDrink = this.drinkSystem?.pickTopThreeRareDrink?.() ?? null;
         if (rareDrink) {
           this.onGrantDrink?.(rareDrink);
         }
+        this.melissaVisuals.playWokeTribute({
+          player: this.player,
+          targets,
+          drinkData: rareDrink,
+          effects: this.effects,
+        });
         const pct = this.phaseStacks.wokeStacks * 5;
         this.effects?.announce?.(
           rareDrink
@@ -347,6 +406,13 @@ export class CharacterSpecialRuntime {
     if (!this.activeTransform) return;
     this.activeTransform = null;
     this.cssOverlay?.hide?.();
+    if (this.slowmoOverlay) {
+      this.slowmoOverlay.destroy?.();
+      this.slowmoOverlay = null;
+    }
+    if (this.scene?.physics?.world && typeof this.scene.physics.world.timeScale === 'number') {
+      this.scene.physics.world.timeScale = 1;
+    }
     if (
       this.player?.abilityForm === 'cheese_css' ||
       this.player?.abilityForm === 'ant_css'
@@ -391,17 +457,34 @@ export class CharacterSpecialRuntime {
       const origin = this.player.getCombatOrigin();
 
       // Rastro luminoso de escala ampliada (MOBIZILLA)
-      if (m.trailTimerMs >= 28) {
+      if (m.trailTimerMs >= 26) {
         m.trailTimerMs = 0;
-        this.effects?.dashAfterimage?.(origin.x, origin.y, 0xe2e8f0, {
-          width: 112,
-          height: 62,
-          alpha: 0.65,
+        this.effects?.dashAfterimage?.({
+          x: origin.x - m.dir * 18,
+          y: origin.y + 4,
+          color: 0x38bdf8,
+          width: 96,
+          height: 48,
+          durationMs: 220,
         });
+        this.effects?.dashAfterimage?.({
+          x: origin.x - m.dir * 34,
+          y: origin.y + 4,
+          color: 0xe2e8f0,
+          width: 72,
+          height: 36,
+          durationMs: 180,
+        });
+        this.effects?.streaks?.(origin.x - m.dir * 26, origin.y + 4, 0xe2e8f0, 5, -m.dir);
         this.effects?.sparks?.(origin.x - m.dir * 38, origin.y + 10, 0x38bdf8, 6, {
           speed: [40, 140],
           lifespan: 220,
+          scale: 1.15,
         });
+      }
+
+      if ((m.dir > 0 && this.player.body?.blocked?.right) || (m.dir < 0 && this.player.body?.blocked?.left)) {
+        m.remainingMs = 0;
       }
 
       // Dano AoE em linha reta
@@ -411,10 +494,11 @@ export class CharacterSpecialRuntime {
         id: 'mobizilla_aoe',
         name: 'MOBIZILLA',
         isCombo: true,
+        isCharacterSpecial: true,
         baseDamage: m.baseDamage,
         comboMultiplier: 1.35,
         knockback: m.knockback,
-        knockbackY: -340,
+        knockbackY: -360,
         hitstunMs: 300,
       };
       for (const target of targets) {
@@ -435,6 +519,7 @@ export class CharacterSpecialRuntime {
             knockback: m.knockback,
             direction: m.dir,
             directionVector: { x: m.dir, y: 0 },
+            fromSpecial: true,
           };
           target.onHit?.(hitInfo);
           this.onHitTarget?.(target, hitInfo);
@@ -451,6 +536,7 @@ export class CharacterSpecialRuntime {
     this._endActiveTransform();
     this._endMobiDash();
     this.clearPhaseStacks();
+    this.melissaVisuals?.clear?.();
     for (const v of this._tempVisuals) {
       v?.destroy?.();
     }

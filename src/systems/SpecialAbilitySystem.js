@@ -18,6 +18,9 @@ export class SpecialAbilitySystem {
   reset() {
     this.state = 'charging';
     this.kills = 0;
+    this.meterSegments = 0;
+    this.meterRequired = this.definition.meterCostSegments ?? 6;
+    this.meterProgress = 0;
     this.cooldownRemainingMs =
       this.definition.chargeType === 'cooldown'
         ? this.definition.initialCooldownMs ?? this.definition.cooldownMs ?? 0
@@ -30,8 +33,24 @@ export class SpecialAbilitySystem {
     if (this.state !== 'charging') return;
     if (this.definition.chargeType === 'kills') {
       if (this.kills >= this.definition.killsRequired) this.state = 'ready';
+    } else if (this.definition.chargeType === 'meter') {
+      if (this.meterProgress >= 1) this.state = 'ready';
     } else if (this.cooldownRemainingMs <= 0) {
       this.state = 'ready';
+    }
+  }
+
+  syncMeter(currentSegments, requiredSegments = this.definition.meterCostSegments ?? 6) {
+    if (this.definition.chargeType !== 'meter') return;
+    const req = Math.max(1, Number(requiredSegments) || 6);
+    const cur = Math.max(0, Number(currentSegments) || 0);
+    this.meterRequired = req;
+    this.meterSegments = Math.min(req, cur);
+    this.meterProgress = Math.max(0, Math.min(1, cur / req));
+    if (this.state === 'charging' && cur + 1e-6 >= req) {
+      this.state = 'ready';
+    } else if (this.state === 'ready' && cur + 1e-6 < req) {
+      this.state = 'charging';
     }
   }
 
@@ -104,9 +123,11 @@ export class SpecialAbilitySystem {
       progress =
         def.chargeType === 'kills'
           ? this.kills / def.killsRequired
-          : 1 -
-            this.cooldownRemainingMs /
-              Math.max(1, def.initialCooldownMs ?? def.cooldownMs ?? 1);
+          : def.chargeType === 'meter'
+            ? this.meterProgress
+            : 1 -
+              this.cooldownRemainingMs /
+                Math.max(1, def.initialCooldownMs ?? def.cooldownMs ?? 1);
     }
     return {
       id: def.id,
@@ -116,6 +137,8 @@ export class SpecialAbilitySystem {
       progress: Math.min(1, Math.max(0, progress)),
       kills: this.kills,
       killsRequired: def.killsRequired ?? 0,
+      meterSegments: this.meterSegments,
+      meterRequired: this.meterRequired,
       remainingMs: Math.max(0, this.remainingMs),
       cooldownRemainingMs: Math.max(0, this.cooldownRemainingMs),
     };
