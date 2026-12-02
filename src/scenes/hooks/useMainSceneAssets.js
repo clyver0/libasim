@@ -1,4 +1,4 @@
-import { CHARACTERS } from '../../data/characters.js';
+import { CHARACTERS, EXTRA_SPRITESHEET_LIST } from '../../data/characters.js';
 import { DRINKS } from '../../data/drinks.js';
 import { ENEMY_TYPES } from '../../data/enemies.js';
 import { preloadSpritesheets } from '../../systems/SpriteAnimationSystem.js';
@@ -13,7 +13,11 @@ export function preloadMainSceneAssets(scene) {
       scene.load.image(character.portraitKey, character.portraitSrc);
     }
   }
-  preloadSpritesheets(scene, [...CHARACTERS, ...ENEMY_TYPES]);
+  preloadSpritesheets(scene, [
+    ...CHARACTERS,
+    ...ENEMY_TYPES,
+    ...EXTRA_SPRITESHEET_LIST,
+  ]);
   for (const drink of DRINKS) {
     if (drink.spriteKey && drink.spriteFile) {
       scene.load.image(

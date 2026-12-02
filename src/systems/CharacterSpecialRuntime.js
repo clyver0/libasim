@@ -1,4 +1,5 @@
 import { DamageCalculator } from '../combat/DamageCalculator.js';
+import { EXTRA_SPRITESHEETS } from '../data/characters.js';
 import { getSpecialForSlot } from '../data/specials.js';
 import { MelissaSpecialVisuals } from './specials/MelissaSpecialVisuals.js';
 
@@ -149,6 +150,7 @@ export class CharacterSpecialRuntime {
           statRatio: spec.statRatio ?? 1.0,
           combatMode: 'mixed_combos',
           color: spec.color,
+          spritesheet: EXTRA_SPRITESHEETS.mari.spritesheet,
           visualTypes: ['hero_cape'],
         });
         return true;

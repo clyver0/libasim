@@ -87,10 +87,10 @@ export const CHARACTERS = Object.freeze([
         jump: Object.freeze({ start: 8, end: 9, frameRate: 8, repeat: 0 }),
         dash: Object.freeze({ start: 10, end: 11, frameRate: 12, repeat: -1 }),
         light: Object.freeze({ start: 12, end: 15, frameRate: 16, repeat: 0 }),
-        heavy: Object.freeze({ start: 12, end: 15, frameRate: 13, repeat: 0 }),
-        special: Object.freeze({ frames: [10, 11, 13, 14], frameRate: 12, repeat: 0 }),
-        hurt: Object.freeze({ frames: [8, 1], frameRate: 10, repeat: 0 }),
-        ko: Object.freeze({ frames: [8, 9], frameRate: 6, repeat: 0 }),
+        heavy: Object.freeze({ start: 16, end: 19, frameRate: 14, repeat: 0 }),
+        special: Object.freeze({ start: 20, end: 23, frameRate: 12, repeat: 0 }),
+        hurt: Object.freeze({ start: 24, end: 25, frameRate: 10, repeat: 0 }),
+        ko: Object.freeze({ start: 26, end: 27, frameRate: 6, repeat: 0 }),
       }),
     }),
     color: 0x10b981,
@@ -170,13 +170,16 @@ export const CHARACTERS = Object.freeze([
       animations: Object.freeze({
         idle: Object.freeze({ start: 0, end: 3, frameRate: 7, repeat: -1 }),
         walk: Object.freeze({ start: 4, end: 7, frameRate: 10, repeat: -1 }),
-        jump: Object.freeze({ frames: [5, 7], frameRate: 8, repeat: 0 }),
-        dash: Object.freeze({ frames: [4, 6], frameRate: 12, repeat: -1 }),
-        light: Object.freeze({ frames: [0, 2, 12, 3], frameRate: 16, repeat: 0 }),
-        heavy: Object.freeze({ start: 8, end: 11, frameRate: 14, repeat: 0 }),
-        special: Object.freeze({ start: 12, end: 15, frameRate: 12, repeat: 0 }),
-        hurt: Object.freeze({ frames: [1, 8], frameRate: 10, repeat: 0 }),
-        ko: Object.freeze({ frames: [1, 0], frameRate: 6, repeat: 0 }),
+        jump: Object.freeze({ start: 8, end: 9, frameRate: 8, repeat: 0 }),
+        dash: Object.freeze({ start: 10, end: 11, frameRate: 12, repeat: -1 }),
+        light: Object.freeze({ start: 12, end: 15, frameRate: 16, repeat: 0 }),
+        heavy: Object.freeze({ start: 16, end: 19, frameRate: 14, repeat: 0 }),
+        special: Object.freeze({ start: 20, end: 23, frameRate: 12, repeat: 0 }),
+        hurt: Object.freeze({ start: 24, end: 25, frameRate: 10, repeat: 0 }),
+        ko: Object.freeze({ start: 26, end: 27, frameRate: 6, repeat: 0 }),
+        velha_drink: Object.freeze({ start: 28, end: 29, frameRate: 8, repeat: -1 }),
+        old_idle: Object.freeze({ start: 30, end: 30, frameRate: 4, repeat: -1 }),
+        old_walk: Object.freeze({ start: 30, end: 31, frameRate: 10, repeat: -1 }),
       }),
     }),
     color: 0xec4899,
@@ -197,6 +200,52 @@ export const CHARACTERS = Object.freeze([
 ]);
 
 export const DEFAULT_CHARACTER_ID = CHARACTERS[0].id;
+
+export const EXTRA_SPRITESHEETS = Object.freeze({
+  paulo: Object.freeze({
+    id: 'paulo',
+    spritesheet: Object.freeze({
+      key: 'sprite_paulo',
+      src: `${base}characters/paulo_sheet.png`,
+      frameWidth: 128,
+      frameHeight: 128,
+      baseScale: 0.58,
+      originX: 0.5,
+      originY: 122 / 128,
+      animations: Object.freeze({
+        walk_gift: Object.freeze({ start: 0, end: 1, frameRate: 8, repeat: -1 }),
+        present_gift: Object.freeze({ start: 2, end: 3, frameRate: 6, repeat: 0 }),
+      }),
+    }),
+  }),
+  mari: Object.freeze({
+    id: 'mari',
+    spritesheet: Object.freeze({
+      key: 'sprite_mari',
+      src: `${base}characters/mari_sheet.png`,
+      frameWidth: 128,
+      frameHeight: 128,
+      baseScale: 0.58,
+      originX: 0.5,
+      originY: 122 / 128,
+      animations: Object.freeze({
+        idle: Object.freeze({ start: 0, end: 1, frameRate: 6, repeat: -1 }),
+        walk: Object.freeze({ frames: [0, 2, 1, 3], frameRate: 8, repeat: -1 }),
+        jump: Object.freeze({ frames: [2, 3], frameRate: 8, repeat: 0 }),
+        dash: Object.freeze({ frames: [2, 3], frameRate: 12, repeat: -1 }),
+        light: Object.freeze({ start: 4, end: 5, frameRate: 14, repeat: 0 }),
+        heavy: Object.freeze({ start: 6, end: 7, frameRate: 14, repeat: 0 }),
+        special: Object.freeze({ start: 6, end: 7, frameRate: 12, repeat: 0 }),
+        hurt: Object.freeze({ frames: [0, 1], frameRate: 10, repeat: 0 }),
+        ko: Object.freeze({ frames: [0, 1], frameRate: 6, repeat: 0 }),
+      }),
+    }),
+  }),
+});
+
+export const EXTRA_SPRITESHEET_LIST = Object.freeze(
+  Object.values(EXTRA_SPRITESHEETS)
+);
 
 export function getCharacterById(id) {
   return CHARACTERS.find((character) => character.id === id) ?? CHARACTERS[0];

@@ -14,7 +14,11 @@ import {
 } from '../../constants/platforms.js';
 import { TYPOGRAPHY } from '../../constants/typography.js';
 import { SIMPLE_COMBOS } from '../../data/attacks.js';
-import { CHARACTERS, getCharacterById } from '../../data/characters.js';
+import {
+  CHARACTERS,
+  EXTRA_SPRITESHEET_LIST,
+  getCharacterById,
+} from '../../data/characters.js';
 import { DRINKS } from '../../data/drinks.js';
 import { ENEMY_TYPES } from '../../data/enemies.js';
 import { getSpecialsForCharacter } from '../../data/specials.js';
@@ -177,7 +181,11 @@ export function setupMainSceneWorld(scene) {
   scene.currentLayout = scene.trackSystem.getActiveLayout();
   renderArenaPlatforms(scene.platformVisualGraphics, scene.currentLayout, 0);
 
-  registerSpritesheetAnimations(scene, [...CHARACTERS, ...ENEMY_TYPES]);
+  registerSpritesheetAnimations(scene, [
+    ...CHARACTERS,
+    ...ENEMY_TYPES,
+    ...EXTRA_SPRITESHEET_LIST,
+  ]);
 
   const characterData = getCharacterById(scene.selectedCharacterId);
   const spawnX = 220;

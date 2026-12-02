@@ -117,35 +117,54 @@ export class MelissaSpecialVisuals {
     const endX = origin.x + dir * 44;
     const baseY = origin.y + 4;
 
-    const paulo = this._track(this.scene.add.graphics().setDepth(42));
-    paulo.setPosition(startX, baseY);
+    const usePauloSprite =
+      Boolean(this.scene.textures?.exists?.('sprite_paulo')) &&
+      typeof this.scene.add.sprite === 'function';
 
-    // NPC estilizado do Paulo (cabelo preto cacheado, óculos retangulares, moletom preto + caixa presente)
-    paulo.fillStyle(0x020617, 0.4);
-    paulo.fillEllipse?.(0, 22, 30, 8);
-    paulo.fillStyle(0x111827, 1);
-    paulo.fillRoundedRect?.(-11, -10, 22, 26, 6);
-    paulo.fillStyle(0x1e293b, 1);
-    paulo.fillRect?.(-8, 14, 6, 10);
-    paulo.fillRect?.(2, 14, 6, 10);
-    // Cabeça + barba + óculos
-    paulo.fillStyle(0xf5d0b5, 1);
-    paulo.fillCircle?.(0, -19, 9);
-    paulo.fillStyle(0x111827, 1);
-    paulo.fillCircle?.(0, -25, 9);
-    paulo.fillCircle?.(-5, -24, 5);
-    paulo.fillCircle?.(5, -24, 5);
-    paulo.fillRect?.(-4, -14, 8, 4);
-    paulo.lineStyle?.(1.6, 0x38bdf8, 0.95);
-    paulo.strokeRect?.(-7, -21, 6, 4);
-    paulo.strokeRect?.(1, -21, 6, 4);
-    // Presente brilhante na mão
-    const giftX = -dir * 14;
-    paulo.fillStyle(0xa855f7, 1);
-    paulo.fillRoundedRect?.(giftX - 7, -6, 14, 12, 2);
-    paulo.fillStyle(0xfacc15, 1);
-    paulo.fillRect?.(giftX - 7, -1, 14, 2.5);
-    paulo.fillRect?.(giftX - 1.5, -6, 3, 12);
+    let paulo;
+    if (usePauloSprite) {
+      paulo = this._track(
+        this.scene.add
+          .sprite(startX, baseY + 22, 'sprite_paulo', 0)
+          .setOrigin(0.5, 122 / 128)
+          .setScale(0.58)
+          .setFlipX(dir > 0)
+          .setDepth(42)
+      );
+      if (this.scene.anims?.exists?.('sprite_paulo:walk_gift')) {
+        paulo.play?.('sprite_paulo:walk_gift', true);
+      }
+    } else {
+      paulo = this._track(this.scene.add.graphics().setDepth(42));
+      paulo.setPosition(startX, baseY);
+
+      // NPC estilizado do Paulo (cabelo preto cacheado, óculos retangulares, moletom preto + caixa presente)
+      paulo.fillStyle(0x020617, 0.4);
+      paulo.fillEllipse?.(0, 22, 30, 8);
+      paulo.fillStyle(0x111827, 1);
+      paulo.fillRoundedRect?.(-11, -10, 22, 26, 6);
+      paulo.fillStyle(0x1e293b, 1);
+      paulo.fillRect?.(-8, 14, 6, 10);
+      paulo.fillRect?.(2, 14, 6, 10);
+      // Cabeça + barba + óculos
+      paulo.fillStyle(0xf5d0b5, 1);
+      paulo.fillCircle?.(0, -19, 9);
+      paulo.fillStyle(0x111827, 1);
+      paulo.fillCircle?.(0, -25, 9);
+      paulo.fillCircle?.(-5, -24, 5);
+      paulo.fillCircle?.(5, -24, 5);
+      paulo.fillRect?.(-4, -14, 8, 4);
+      paulo.lineStyle?.(1.6, 0x38bdf8, 0.95);
+      paulo.strokeRect?.(-7, -21, 6, 4);
+      paulo.strokeRect?.(1, -21, 6, 4);
+      // Presente brilhante na mão
+      const giftX = -dir * 14;
+      paulo.fillStyle(0xa855f7, 1);
+      paulo.fillRoundedRect?.(giftX - 7, -6, 14, 12, 2);
+      paulo.fillStyle(0xfacc15, 1);
+      paulo.fillRect?.(giftX - 7, -1, 14, 2.5);
+      paulo.fillRect?.(giftX - 1.5, -6, 3, 12);
+    }
 
     const tag = this.scene.add?.text
       ? this._track(
@@ -169,6 +188,9 @@ export class MelissaSpecialVisuals {
       duration: 420,
       ease: 'Cubic.Out',
       onComplete: () => {
+        if (usePauloSprite && this.scene.anims?.exists?.('sprite_paulo:present_gift')) {
+          paulo.play?.('sprite_paulo:present_gift', true);
+        }
         effects?.floatingText?.(
           origin.x,
           origin.y - 54,
