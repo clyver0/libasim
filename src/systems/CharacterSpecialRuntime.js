@@ -169,6 +169,7 @@ export class CharacterSpecialRuntime {
           statRatio: spec.statRatio ?? 1.25,
           combatMode: 'combos_only',
           color: spec.color,
+          spritesheet: EXTRA_SPRITESHEETS.perna.spritesheet,
           visualTypes: ['boxing_gloves', 'ninja_headband'],
         });
         return true;

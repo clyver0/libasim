@@ -241,6 +241,61 @@ export const EXTRA_SPRITESHEETS = Object.freeze({
       }),
     }),
   }),
+  perna: Object.freeze({
+    id: 'perna',
+    spritesheet: Object.freeze({
+      key: 'sprite_perna',
+      src: `${base}characters/perna_sheet.png`,
+      frameWidth: 128,
+      frameHeight: 128,
+      baseScale: 0.62,
+      originX: 0.5,
+      originY: 122 / 128,
+      animations: Object.freeze({
+        idle: Object.freeze({ start: 0, end: 1, frameRate: 6, repeat: -1 }),
+        walk: Object.freeze({ frames: [2, 3], frameRate: 8, repeat: -1 }),
+        jump: Object.freeze({ frames: [2, 3], frameRate: 8, repeat: 0 }),
+        dash: Object.freeze({ frames: [2, 3], frameRate: 12, repeat: -1 }),
+        light: Object.freeze({ start: 4, end: 5, frameRate: 14, repeat: 0 }),
+        heavy: Object.freeze({ start: 6, end: 7, frameRate: 14, repeat: 0 }),
+        special: Object.freeze({ start: 4, end: 7, frameRate: 12, repeat: 0 }),
+        hurt: Object.freeze({ frames: [0, 1], frameRate: 10, repeat: 0 }),
+        ko: Object.freeze({ frames: [0, 1], frameRate: 6, repeat: 0 }),
+      }),
+    }),
+  }),
+  fit_car: Object.freeze({
+    id: 'fit_car',
+    spritesheet: Object.freeze({
+      key: 'sprite_fit_car',
+      src: `${base}characters/fit_car_sheet.png`,
+      frameWidth: 256,
+      frameHeight: 128,
+      baseScale: 0.72,
+      originX: 0.5,
+      originY: 122 / 128,
+      animations: Object.freeze({
+        drive_empty: Object.freeze({ start: 0, end: 1, frameRate: 8, repeat: -1 }),
+        drive_loaded: Object.freeze({ start: 2, end: 3, frameRate: 10, repeat: -1 }),
+      }),
+    }),
+  }),
+  tonegi_mobi: Object.freeze({
+    id: 'tonegi_mobi',
+    spritesheet: Object.freeze({
+      key: 'sprite_tonegi_mobi',
+      src: `${base}characters/tonegi_mobi_sheet.png`,
+      frameWidth: 256,
+      frameHeight: 128,
+      baseScale: 0.68,
+      originX: 0.5,
+      originY: 122 / 128,
+      animations: Object.freeze({
+        drive: Object.freeze({ start: 0, end: 1, frameRate: 10, repeat: -1 }),
+        turbo: Object.freeze({ start: 2, end: 3, frameRate: 14, repeat: -1 }),
+      }),
+    }),
+  }),
 });
 
 export const EXTRA_SPRITESHEET_LIST = Object.freeze(

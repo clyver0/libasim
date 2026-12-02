@@ -124,6 +124,7 @@ export class Player {
     this._activeSpriteAnim = null;
     this.spriteUnderlay = null;
     this.abilityGraphics = null;
+    this.vehicleSprite = null;
 
     if (this.useSpritesheet) {
       this.spriteUnderlay =
@@ -476,6 +477,8 @@ export class Player {
     this.spriteUnderlay = null;
     this.abilityGraphics?.destroy();
     this.abilityGraphics = null;
+    this.vehicleSprite?.destroy();
+    this.vehicleSprite = null;
     if (this.scene?.events?.off && this._onPostUpdate) {
       this.scene.events.off('postupdate', this._onPostUpdate);
     }

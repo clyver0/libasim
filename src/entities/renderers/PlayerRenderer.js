@@ -1,3 +1,4 @@
+import { EXTRA_SPRITESHEETS } from '../../data/characters.js';
 import { CharacterAppearanceSystem } from '../../systems/CharacterAppearanceSystem.js';
 import { resolveFighterAnimName } from '../../systems/SpriteAnimationSystem.js';
 import { drawAntForm, drawCar, drawFiatMobi } from '../../ui/AbilityVisuals.js';
@@ -208,6 +209,7 @@ export class PlayerRenderer {
     if (p.abilityForm === 'cheese_css' || p.abilityForm === 'ant_css') {
       p.visual?.setVisible?.(false);
       p.abilityGraphics?.setVisible?.(false);
+      p.vehicleSprite?.setVisible?.(false);
       p.spriteUnderlay?.setVisible?.(true);
       this.redrawSpriteUnderlay();
       return;
@@ -221,6 +223,59 @@ export class PlayerRenderer {
     ) {
       p.visual?.setVisible?.(false);
       p.spriteUnderlay?.setVisible?.(false);
+
+      // Tenta usar spritesheet de veículo (Fit Car / Tonegi Fiat Mobi) quando carregado
+      const vehicleSpec =
+        p.abilityForm === 'mobi_dash'
+          ? EXTRA_SPRITESHEETS.tonegi_mobi?.spritesheet
+          : p.abilityForm === 'car' || p.abilityForm === 'car_loaded'
+            ? EXTRA_SPRITESHEETS.fit_car?.spritesheet
+            : null;
+      const canUseVehicleSprite = Boolean(
+        vehicleSpec &&
+          typeof p.scene?.add?.sprite === 'function' &&
+          p.scene?.textures?.exists?.(vehicleSpec.key)
+      );
+
+      if (canUseVehicleSprite) {
+        p.abilityGraphics?.setVisible?.(false);
+        const footX = (p.body?.x ?? 0) + (p.body?.halfWidth ?? 0);
+        const footY = (p.body?.y ?? 0) + (p.body?.height ?? 0);
+        if (!p.vehicleSprite) {
+          p.vehicleSprite = p.scene.add.sprite(footX, footY, vehicleSpec.key, 0);
+          p.vehicleSprite.setDepth?.(10);
+        } else if (p.vehicleSprite.texture?.key !== vehicleSpec.key) {
+          p.vehicleSprite.setTexture?.(vehicleSpec.key, 0);
+        }
+        p.vehicleSprite.setOrigin?.(
+          vehicleSpec.originX ?? 0.5,
+          vehicleSpec.originY ?? 122 / 128
+        );
+        p.vehicleSprite.setPosition?.(footX, footY);
+        const vScale = (vehicleSpec.baseScale ?? 0.7) * (p.abilityVisualScale ?? 1);
+        p.vehicleSprite.setScale?.(
+          vScale * (p.squashScaleX ?? 1),
+          vScale * (p.squashScaleY ?? 1)
+        );
+        p.vehicleSprite.setFlipX?.(p.facing < 0);
+        p.vehicleSprite.setVisible?.(true);
+        const animName =
+          p.abilityForm === 'mobi_dash'
+            ? 'turbo'
+            : p.abilityForm === 'car_loaded' || (p.abilityPassengersCount ?? 0) > 0
+              ? 'drive_loaded'
+              : 'drive_empty';
+        const animKey = `${vehicleSpec.key}:${animName}`;
+        if (
+          p.scene?.anims?.exists?.(animKey) &&
+          p.vehicleSprite.anims?.currentAnim?.key !== animKey
+        ) {
+          p.vehicleSprite.anims?.play?.(animKey, true);
+        }
+        return;
+      }
+
+      p.vehicleSprite?.setVisible?.(false);
       if (!p.abilityGraphics && typeof p.scene?.add?.graphics === 'function') {
         p.abilityGraphics = p.scene.add.graphics({
           x: p.body?.x ?? 0,
@@ -260,6 +315,9 @@ export class PlayerRenderer {
 
     if (p.abilityGraphics) {
       p.abilityGraphics.setVisible?.(false);
+    }
+    if (p.vehicleSprite) {
+      p.vehicleSprite.setVisible?.(false);
     }
     p.visual?.setVisible?.(true);
     p.spriteUnderlay?.setVisible?.(true);

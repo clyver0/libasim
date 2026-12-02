@@ -422,6 +422,7 @@ export class PlayerLocomotionComponent {
       p.visual.setPosition(centerX, footY);
       p.spriteUnderlay?.setPosition?.(centerX, footY);
       p.abilityGraphics?.setPosition?.(centerX, centerY);
+      p.vehicleSprite?.setPosition?.(centerX, footY);
       return;
     }
     p.visual.setPosition(centerX, centerY);
