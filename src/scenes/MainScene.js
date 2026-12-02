@@ -3,6 +3,8 @@ import { audioManager } from '../audio/AudioManager.js';
 import { SOUND_KEYS } from '../audio/SoundBank.js';
 import { TYPOGRAPHY } from '../constants/typography.js';
 import { DEFAULT_CHARACTER_ID } from '../data/characters.js';
+import { ENEMY_TYPES } from '../data/enemies.js';
+import { ensureEnemyPaletteTextures } from '../systems/EnemyPaletteSystem.js';
 import {
   ControlsHintBanner,
   getControlsHintLabel,
@@ -70,6 +72,7 @@ export class MainScene extends Phaser.Scene {
   }
 
   create() {
+    ensureEnemyPaletteTextures(this, ENEMY_TYPES);
     setupMainSceneWorld(this);
   }
 

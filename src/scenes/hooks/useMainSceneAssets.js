@@ -1,6 +1,6 @@
 import { CHARACTERS, EXTRA_SPRITESHEET_LIST } from '../../data/characters.js';
 import { DRINKS } from '../../data/drinks.js';
-import { ENEMY_TYPES } from '../../data/enemies.js';
+import { ENEMY_BASE_SPRITESHEETS, ENEMY_TYPES } from '../../data/enemies.js';
 import { preloadSpritesheets } from '../../systems/SpriteAnimationSystem.js';
 import { ASSET_BASE } from '../../utils/assetUrl.js';
 
@@ -15,6 +15,7 @@ export function preloadMainSceneAssets(scene) {
   }
   preloadSpritesheets(scene, [
     ...CHARACTERS,
+    ...ENEMY_BASE_SPRITESHEETS,
     ...ENEMY_TYPES,
     ...EXTRA_SPRITESHEET_LIST,
   ]);

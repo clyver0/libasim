@@ -37,6 +37,27 @@ export class EnemyRenderer {
     const e = this.enemy;
     e.visual?.setFlipX?.(e.facing < 0);
 
+    const baseScale = e.spritesheetConfig?.baseScale ?? 1;
+    const presetScale = e.state.visualPreset?.scale ?? 1;
+    let sx = (e.state.visualPreset?.scaleX ?? presetScale) * baseScale;
+    let sy = (e.state.visualPreset?.scaleY ?? presetScale) * baseScale;
+
+    if (e.state.typeId === 'tank' && !e.isDead()) {
+      const pulse = 1 + Math.sin((e.animTimeMs ?? 0) * 0.005) * 0.04;
+      sx *= pulse;
+      sy *= pulse;
+    } else if (e.state.typeId === 'jumper' && !e.isGrounded()) {
+      sx *= 0.92;
+      sy *= 1.1;
+    } else if (
+      e.state.typeId === 'ranged' &&
+      e.state.behaviorState === ENEMY_CONFIG.STATES.ATTACKING
+    ) {
+      sx *= 0.92;
+      sy *= 1.05;
+    }
+    e.visual?.setScale?.(sx, sy);
+
     applySpriteFlashOrTint(e.visual, {
       flashActive: e.flashTimerMs > 0,
     });

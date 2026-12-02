@@ -102,8 +102,10 @@ export class Enemy {
         this.spritesheetConfig.originX ?? 0.5,
         this.spritesheetConfig.originY ?? 1
       );
-      const spriteScale = presetScale * (this.spritesheetConfig.baseScale ?? 1);
-      this.visual.setScale?.(spriteScale);
+      const baseScale = this.spritesheetConfig.baseScale ?? 1;
+      const sx = (this.state.visualPreset?.scaleX ?? presetScale) * baseScale;
+      const sy = (this.state.visualPreset?.scaleY ?? presetScale) * baseScale;
+      this.visual.setScale?.(sx, sy);
       this.isDuo = false;
       this.visualPartner = null;
     } else {

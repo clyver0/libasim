@@ -1,4 +1,60 @@
 import { ENEMY_CONFIG } from "../constants/enemies.js";
+import { ASSET_BASE } from "../utils/assetUrl.js";
+
+const ENEMY_SHEET_ANIMS = Object.freeze({
+  idle: Object.freeze({ start: 0, end: 1, frameRate: 6, repeat: -1 }),
+  walk: Object.freeze({ start: 2, end: 3, frameRate: 8, repeat: -1 }),
+  jump: Object.freeze({ start: 4, end: 5, frameRate: 8, repeat: 0 }),
+  dash: Object.freeze({ start: 4, end: 5, frameRate: 12, repeat: -1 }),
+  light: Object.freeze({ start: 6, end: 7, frameRate: 14, repeat: 0 }),
+  heavy: Object.freeze({ start: 8, end: 9, frameRate: 12, repeat: 0 }),
+  special: Object.freeze({ start: 8, end: 9, frameRate: 12, repeat: 0 }),
+  hurt: Object.freeze({ frames: [10], frameRate: 10, repeat: 0 }),
+  ko: Object.freeze({ frames: [11], frameRate: 6, repeat: 0 }),
+});
+
+export const ENEMY_BASE_SPRITESHEETS = Object.freeze([
+  Object.freeze({
+    id: "enemy_standard_base",
+    spritesheet: Object.freeze({
+      key: "enemy_standard_base",
+      src: `${ASSET_BASE}enemies/enemy_standard_sheet.png`,
+      frameWidth: 128,
+      frameHeight: 128,
+    }),
+  }),
+  Object.freeze({
+    id: "enemy_agile_base",
+    spritesheet: Object.freeze({
+      key: "enemy_agile_base",
+      src: `${ASSET_BASE}enemies/enemy_agile_sheet.png`,
+      frameWidth: 128,
+      frameHeight: 128,
+    }),
+  }),
+  Object.freeze({
+    id: "enemy_heavy_base",
+    spritesheet: Object.freeze({
+      key: "enemy_heavy_base",
+      src: `${ASSET_BASE}enemies/enemy_heavy_sheet.png`,
+      frameWidth: 128,
+      frameHeight: 128,
+    }),
+  }),
+]);
+
+function createEnemySpritesheetConfig(key, baseKey) {
+  return Object.freeze({
+    key,
+    baseKey,
+    frameWidth: 128,
+    frameHeight: 128,
+    baseScale: 0.58,
+    originX: 0.5,
+    originY: 122 / 128,
+    animations: ENEMY_SHEET_ANIMS,
+  });
+}
 
 /**
  * Catálogo dos 5 arquétipos de inimigos comuns (Etapa 5 — Streets of Rage / Fight'N Rage / Ninja Gaiden).
@@ -17,10 +73,17 @@ export const ENEMY_TYPES = [
     spawnWeight: 80,
     visualPreset: {
       scale: 1,
+      scaleX: 1,
+      scaleY: 1,
+      eyeColor: 0xf43f5e,
       armStrokeWidth: 3.4,
       torsoStrokeWidth: 3.4,
       activeTypes: ["ninja_headband"],
     },
+    spritesheet: createEnemySpritesheetConfig(
+      "sprite_enemy_common",
+      "enemy_standard_base"
+    ),
     aiProfile: {
       preferredRange: 44,
       hesitationMs: 180,
@@ -65,10 +128,17 @@ export const ENEMY_TYPES = [
     spawnWeight: 20,
     visualPreset: {
       scale: 0.92,
+      scaleX: 0.9,
+      scaleY: 0.96,
+      eyeColor: 0xeab308,
       armStrokeWidth: 3.0,
       torsoStrokeWidth: 3.1,
       activeTypes: ["spring_legs", "ninja_headband"],
     },
+    spritesheet: createEnemySpritesheetConfig(
+      "sprite_enemy_jumper",
+      "enemy_agile_base"
+    ),
     aiProfile: {
       preferredRange: 120,
       hesitationMs: 120,
@@ -116,10 +186,17 @@ export const ENEMY_TYPES = [
     spawnWeight: 18,
     visualPreset: {
       scale: 0.96,
+      scaleX: 0.98,
+      scaleY: 0.98,
+      eyeColor: 0xa855f7,
       armStrokeWidth: 2.8,
       torsoStrokeWidth: 3.2,
       activeTypes: ["precision_glasses"],
     },
+    spritesheet: createEnemySpritesheetConfig(
+      "sprite_enemy_ranged",
+      "enemy_agile_base"
+    ),
     aiProfile: {
       preferredRange: ENEMY_CONFIG.AI.RANGED_PREFERRED_RANGE,
       retreatRange: ENEMY_CONFIG.AI.RANGED_RETREAT_RANGE,
@@ -172,11 +249,18 @@ export const ENEMY_TYPES = [
     spawnWeight: 16,
     visualPreset: {
       scale: 1,
+      scaleX: 1.04,
+      scaleY: 1,
+      eyeColor: 0x38bdf8,
       armStrokeWidth: 3.4,
       torsoStrokeWidth: 3.4,
       activeTypes: ["ninja_headband"],
       isDuo: true,
     },
+    spritesheet: createEnemySpritesheetConfig(
+      "sprite_enemy_duo",
+      "enemy_standard_base"
+    ),
     aiProfile: {
       preferredRange: 54,
       hesitationMs: 220,
@@ -224,11 +308,18 @@ export const ENEMY_TYPES = [
     spawnWeight: 12,
     visualPreset: {
       scale: 1.65,
+      scaleX: 1.25,
+      scaleY: 1.18,
+      eyeColor: 0xf97316,
       armStrokeWidth: 9.0,
       torsoStrokeWidth: 9.5,
       extraFat: true,
       activeTypes: ["concrete_shoulders", "beer_belly"],
     },
+    spritesheet: createEnemySpritesheetConfig(
+      "sprite_enemy_tank",
+      "enemy_heavy_base"
+    ),
     aiProfile: {
       preferredRange: 56,
       hesitationMs: 320,
