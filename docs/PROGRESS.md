@@ -618,9 +618,52 @@ Status: Implementada (aguardando execução de testes Vitest sob demanda pelo us
 Status: **100% dos spritesheets solicitados gerados e integrados** (Açougueiro, Tonegi + Formiga + Fiat Mobi, Melissa v2, Paulo, Piri + Mari v3 + Perna + Fit Car).
 
 - [x] **Rastreador versionado (`docs/SPRITESHEETS_TRACKER.md`) e regra em `GEMINI.md`:** catalogadas todas as folhas e formalizada política de até 3 tentativas para `HTTP 503` e parada imediata para `HTTP 429`.
-- [x] **Spritesheets gerados e integrados:** **Melissa v2 gótica** (`32f`), **Piri completo** (`28f`), **Paulo** (`4f`), **Mari v3** (`8f`, bem mais gorda e cabelo mais ruivo mantendo exatamente a silhueta), **Perna** (`8f`, `EXTRA_SPRITESHEETS.perna`), **Fit Car** (`4f`, `EXTRA_SPRITESHEETS.fit_car`), **Tonegi Formiga** (`tonegi_ant.png`) e **Tonegi Fiat Mobi cinza** (`4f`, `EXTRA_SPRITESHEETS.tonegi_mobi`).
+- [x] **Spritesheets gerados e integrados:** **Melissa v2 gótica** (`32f`), **Melissa Velha dedicada** (`public/characters/melissa_old_sheet.png`, `7×4` = 28f, alinhada 1:1 com `melissa_sheet.png` e integrada via `EXTRA_SPRITESHEETS.melissa_old` + `PlayerRenderer.js` mantendo tint `0xd8b4fe` e aura rosa/dourada), **Piri completo** (`28f`), **Paulo** (`4f`), **Mari v3** (`8f`, bem mais gorda e cabelo mais ruivo mantendo exatamente a silhueta), **Perna** (`8f`, `EXTRA_SPRITESHEETS.perna`), **Fit Car** (`4f`, `EXTRA_SPRITESHEETS.fit_car`), **Tonegi Formiga** (`tonegi_ant.png`) e **Tonegi Fiat Mobi cinza** (`4f`, `EXTRA_SPRITESHEETS.tonegi_mobi`).
+- [x] **Testes automatizados (Melissa Velha):** `npx vitest run tests/spritesheet_integration.test.js --reporter=dot` passou integralmente (6/6), cobrindo registro `sprite_melissa_old`, troca durante `old_melissa`, preservação do tint `0xd8b4fe`, retorno para `sprite_melissa` e fallback `old_idle`/`old_walk`.
 - [x] **Queijo com pelos (`tonegi_cheese`):** confirmado pelo criador manter o fallback procedural atual.
 - [ ] **Pendências externas (mídia):** música + vídeo da bandeira do comunismo para o Super *Revolução* (aguardando envio do criador).
+
+## Issue #10 — Novos Especiais do Açougue (Execução Incremental)
+
+Status: **Todas as 4 etapas implementadas** (aguardando validação com Vitest e teste manual pelo usuário).
+
+- [x] **Etapa 1 — Base de Stats/Escala & Gigante da USP:**
+  - Ampliados limites em `src/constants/upgrades.js` (`MIN_MOVE_SPEED_MULTIPLIER: 0.15`, `MIN_ATTACK_SPEED_MULTIPLIER: 0.25`, `MAX_BODY_SCALE: 6.5`).
+  - Adicionado canal independente `specialModifiers` / `setSpecialModifiers()` em `src/entities/PlayerState.js`.
+  - Ajustada hitbox melee em `src/combat/CombatSystem.js` para escalar proporcionalmente ao gigantismo mantendo alcance até a linha dos pés.
+  - Implementado estado `acougue_giant_usp` (`12s`, renovável sem empilhar, helpers `isButcherGiantActive()` / `getButcherGiantScale()`, limpeza em morte/reset) em `src/systems/CharacterSpecialRuntime.js`.
+  - Criada suíte unitária `tests/butcher_specials.test.js` (testes Vitest não executados automaticamente conforme regra global).
+- [x] **Etapa 2 — Especial 1 (*Magicada*):**
+  - Adicionado suporte a `piercing`, visual procedural `magic_card`, escala dinâmica `cardScale` e fade-out rápido em `src/entities/PlayerProjectile.js`.
+  - Adicionado `addProjectile()` em `src/systems/ComboEffectRuntime.js`.
+  - Implementado `acougue_magicada` (7 cartas em arco semicircular `-180°..0°`, `piercing`, `maxRange: 520`, escala `4×` durante *Gigante da USP* com dano base inalterado) em `src/systems/CharacterSpecialRuntime.js` + testes em `tests/butcher_specials.test.js`.
+- [x] **Etapa 3 — Especial 2 (*Marmita*):**
+  - Criado `src/systems/specials/ButcherSpecialVisuals.js` com detecção automática de animação `eat_marmita` (issue #23) e fallback procedural com ketchup escalado por `giantScale`.
+  - Implementado `acougue_marmita` com pausa global de ação (`1200ms`), congelamento de física na `MainScene`, preservação do timer do *Gigante da USP*, cura de `50%` (normal) / `75%` (gigante) ao final e exposição de *Gigante da USP* em `getActiveBuffs()` + testes em `tests/butcher_specials.test.js`.
+- [x] **Etapa 4 — Catálogo final, regressão e docs:**
+  - Atualizado `CHARACTER_SPECIALS.acougue` em `src/data/specials.js` com `magicada` (1/6), `marmita` (2/6) e `gigante_da_usp` (3/6).
+  - Adicionados testes de integração/regressão em `tests/butcher_specials.test.js` (slots 1/2/3 via `tryActivateSlot` + `SpecialMeterSystem`, preservação de *Terça do Cantinho* e `cobra_beam`/`pyrotechnics`).
+  - Atualizado `docs/GAME_DESIGN.md` com o kit completo do Açougueiro.
+
+## Issue #7 — Rebalanceamento dos clones (Piri e Paque) e Especial 2 ("Chamar Cipaquers")
+
+Status: Implementada e validada via Vitest (aguardando validação manual pelo usuário e sprites definitivos da Issue #21).
+
+- [x] Clones do Especial 1 nomeados como **Piri** (verde atual) e **Paque** (verde mais claro) com distinção de cor e tint.
+- [x] Velocidade de movimento e de ataque de todas as invocações reduzidas em `2x` (`SummonFighter`).
+- [x] Ganho de carga de especial gerado por invocações ajustado para `50%` do valor ganho pelo jogador (`0.17` básico / `0.29` combo).
+- [x] Especial 2 atualizado para **"Chamar Cipaquers"** (`chamar_cipaquers`) com rotação sequencial em loop `Mary → Roger → Kiki → Tonegi`.
+- [x] Testes unitários executados e aprovados (`tests/piri_clones_and_cipaquers.test.js`, `tests/specials_and_characters.test.js`, `tests/specials_and_kits.test.js` — filtro `Piri|Issue #7`).
+
+## Issue #8 — Reformulação dos Especiais do Tonegi (Pisa Ligeiro, O que você faria e Revolução Armada)
+
+Status: Implementada (aguardando execução dos testes Vitest e validação manual pelo usuário; spritesheet expandido `tonegi_ant_sheet.png` pendente por `HTTP 429`).
+
+- [x] **Especial 1 — Pisa Ligeiro (Slot 1, 1/6):** removida câmera lenta, mantida transformação em formiga (`tonegi_ant.png` via `CssSpriteOverlay`), buff de `2x` velocidade de movimento e ataque por 5s via `StatCalculator` (`setSpecialModifiers`) e exibição na HUD de buffs (`getActiveBuffs()`).
+- [x] **Especial 2 — O que você faria nesta situação? (Slot 2, 2/6):** mantido visual de queijo CSS, adicionado slow-motion `2x` menos devagar (`worldTimeScale: 0.2`, `playerTimeScale: 2/3`) por 5s, filtro preto e branco no canvas (`grayscale(100%)`) e rastro visual de velocidade (`dashAfterimage` + `streaks`).
+- [x] **Super — Revolução Armada (6/6):** renomeado de `"Revolução"` para `"Revolução Armada"`, escala igualada dinamicamente ao `bodyScale` do Açougueiro (`CHARACTER_BODY_SCALE.acougue`) com restauração ao encerrar, cancelamento de transformações ativas ao iniciar e bloqueio de slots `1/2/3` durante o Super sem gastar barra.
+- [x] Testes unitários atualizados em `tests/specials_and_characters.test.js` e `tests/specials_and_kits.test.js`.
+- [ ] Geração do spritesheet expandido `public/characters/tonegi_ant_sheet.png` (bloqueada por `HTTP 429`, registrada em `docs/SPRITESHEETS_TRACKER.md`).
 
 ## Regras de atualização
 

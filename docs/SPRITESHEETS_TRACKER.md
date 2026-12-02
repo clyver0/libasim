@@ -50,7 +50,8 @@ Este documento mantém o inventário vivo de **todos** os spritesheets solicitad
 - **Concluído (`8×4` = 32 frames):** `idle` (4f), `walk` (4f), `jump` (2f), `dash` (2f), `light` (4f), `heavy` (4f), `special` (4f), `hurt` (2f), `ko` (2f), `revolution_idle`/`revolution_walk`/`revolution_attack` com martelo e foice (4f).
 - **Extras pendentes:**
   - [x] `public/characters/tonegi_cheese.png`: **mantido como está (decisão do criador em 2026-12-02)** — usa fallback procedural em `CssSpriteOverlay.js`.
-  - [x] `public/characters/tonegi_ant.png`: **CONCLUÍDO E INTEGRADO** (`128×128` PNG transparente — formiga chibi com a cabeça/cabelo/bigode do Tonegi, carregada automaticamente por `CssSpriteOverlay.js` no Especial 2 *"Pisa Ligeiro"*).
+  - [x] `public/characters/tonegi_ant.png`: **CONCLUÍDO E INTEGRADO** (`128×128` PNG transparente — formiga chibi com a cabeça/cabelo/bigode do Tonegi, carregada automaticamente por `CssSpriteOverlay.js` no Especial 1 *"Pisa Ligeiro"*).
+  - [ ] `public/characters/tonegi_ant_sheet.png`: **PENDENTE POR `HTTP 429`** (`RESOURCE_EXHAUSTED`, reset em ~4h13m15s) — spritesheet expandido do Tonegi Formiga (Bloco A `idle` 4f + `walk` 4f e ações adicionais, baseado em `public/characters/tonegi_ant.png`); mantendo `tonegi_ant.png` via `CssSpriteOverlay.js` até reset da cota.
   - [x] `public/characters/tonegi_mobi_sheet.png`: **CONCLUÍDO E INTEGRADO** (`512×256`, `2×2` = 4 frames `256×128` — Tonegi dirigindo o **Fiat Mobi cinza** com turbo ciano, integrado em `EXTRA_SPRITESHEETS.tonegi_mobi` e `PlayerRenderer.js` no Especial 3 *MOBIZILLA* com fallback para `drawFiatMobi`).
   - [ ] Música + vídeo da bandeira do comunismo (+ segundo exato do beat drop) para o Super *Revolução* (**aguardando envio do criador**).
 
@@ -62,6 +63,17 @@ Este documento mantém o inventário vivo de **todos** os spritesheets solicitad
   - [x] **Sheet B (`2×4`):** `jump` (2f) + `dash` (2f) + `light` (4f) — `gothic_girl_actions_spritesheet_v2_1796203083931.jpg`
   - [x] **Sheet C (`2×4`):** `heavy` (4f) + `special` dança gótica (4f) — `gothic_girl_kick_dance_spritesheet_1796203140055.jpg`
   - [x] **Sheet D (`2×4`):** `hurt` (2f) + `ko` (2f) + `velha_drink` (2f bebendo Velho Barreiro) + `old_melissa` (2f versão velha gótica de cabelo branco) — `gothic_girl_hurt_ko_super_sheet_1796203206593.jpg`
+- **Pendências:** Nenhuma.
+
+### 3.3b. Melissa Velha Dedicado (`old_melissa`) — CONCLUÍDA E INTEGRADA (`28/28f`)
+- **Arquivo no jogo:** `public/characters/melissa_old_sheet.png` (`512×896`, `7×4` = 28 frames `128×128`)
+- **Visual aplicado:** Fiel aos frames `30..31` de `melissa_sheet.png` (cabelo branco/prateado longo ondulado, rugas faciais de idosa, batom preto, mesma roupa gótica com top de cruz, saia plissada, meias escuras e coturnos), alinhado matematicamente frame a frame com a mesma âncora (`centerX`, `bottomY`, `baseScale: 0.58`, `originY: 122/128`) das linhas `0..6` da Melissa normal.
+- **Folhas geradas & integradas:**
+  - [x] **Bloco A (`2×4`):** `idle` (4f) + `walk` (4f) — `old_melissa_block_a_v2_1796251305189.jpg`
+  - [x] **Bloco B (`2×4`):** `jump` (2f) + `dash` (2f) + `light` (4f) — `old_melissa_block_b_1796251361083.jpg`
+  - [x] **Bloco C (`2×4`):** `heavy` (4f, linha 0 de `old_melissa_block_c_1796251421242.jpg`) + `special` dança gótica com brilhos (4f, linha 1 de `old_melissa_block_c_v3_1796251487377.jpg`)
+  - [x] **Bloco D (`1×4`):** `hurt` (2f) + `ko` (2f, linha 0 de `old_melissa_block_d_spritesheet_1796251573755.jpg`)
+- **Integração no jogo:** Registrado em `EXTRA_SPRITESHEETS.melissa_old` (`sprite_melissa_old`) em `src/data/characters.js` e usado automaticamente por `PlayerRenderer.js` durante `abilityForm === 'old_melissa'` (mantendo tint `0xd8b4fe`, aura rosa/dourada e fallback para `old_idle`/`old_walk` de `melissa_sheet.png` quando ausente).
 - **Pendências:** Nenhuma.
 
 ### 3.4. Paulo (Especial 2 da Melissa — *PAULISSA*) — CONCLUÍDO E INTEGRADO (`4/4f`)
@@ -105,6 +117,14 @@ Mapeamento aprovado (híbrido: Phaser nativo para `scaleX/scaleY`, recolorizaç�
 - [x] `public/enemies/enemy_agile_sheet.png` (`512×384`, `3×4` = 12 frames `128×128`) — **Saltador** (`jumper`) e **Atirador** (`ranged`), gerada e integrada.
 - [ ] `public/enemies/enemy_heavy_sheet.png` (`512×384`, `3×4` = 12 frames `128×128`) — **Tank** (`tank`) — **pendente por `HTTP 429` (`RESOURCE_EXHAUSTED`, reset em ~3h36m39s)**; mantendo fallback procedural até geração após reset.
 
+### 3.10. Cipaquers — Roger & Kiki (Especial 2 do Piri — *Chamar Cipaquers*) — PARCIAL (`8/16f`, bloqueado em `HTTP 429`)
+- [x] **Roger — CONCLUÍDO E INTEGRADO (`8/8f`):** `public/characters/roger_sheet.png` (`512×256`, `2×4` = 8 frames `128×128`) — fonte: `roger_spritesheet_v3_1796253664867.jpg` (refs `media_1796253243745_a1c7fc08.jpg`, `media_1796253252786_2a630613.jpg`, `media_1796253271067_c5b68592.jpg`). Pele clara/branca, cabelo preto cacheado, óculos de armação fina, cavanhaque/barba, camiseta preta estampada laranja/branca, calça camuflada e tênis escuro. Registrado em `EXTRA_SPRITESHEETS.roger` (`sprite_roger`) e conectado ao `CIPAQUERS_ROSTER` em `CharacterSpecialRuntime.js`.
+- [ ] **Kiki — PENDENTE POR `HTTP 429` (`RESOURCE_EXHAUSTED`, reset em ~4h18m5s):** `public/characters/kiki_sheet.png` (`512×256`, `2×4` = 8 frames `128×128`). Referência facial: `C:/Users/leona/.gemini/antigravity/brain/0f32c733-666a-4238-9d9c-b0d78b59b8cc/.user_uploaded/media_1796253332904_91ba8e5a.jpg`. **Overrides obrigatórios do criador:** pele branca/clara, **cabelo loiro liso** ("Ele é loiro"), óculos redondos de armação fina, piercing na sobrancelha, camiseta vinho/bordô sob **sobretudo bege grande**, calça preta/jeans escuro e tênis. Mantendo fallback procedural em `SummonFighter.js` até reset da cota.
+
+### 3.11. Açougueiro — Marmita & Gigante da USP (Issue #30) — PENDENTE
+- [ ] **Açougueiro comendo a Marmita (`eat_marmita`) — PENDENTE (Issue #30):** produzir frames `128×128` (`originY: 122/128`, `baseScale: 0.62`, mesma silhueta/paleta do `public/characters/acougue_sheet.png`) e integrar em `src/data/characters.js` / `PlayerRenderer.js` / `ButcherSpecialVisuals.js` (atualmente usando fallback procedural com hook automático para `eat_marmita`).
+- **Gigante da USP:** decisão atual manter o sprite original `public/characters/acougue_sheet.png` com zoom/scale `4×` (sem folha separada por enquanto).
+
 ---
 
 ## 4. Histórico de Bloqueios de Cota / Capacidade (HTTP 429 / HTTP 503)
@@ -122,4 +142,6 @@ Mapeamento aprovado (híbrido: Phaser nativo para `scaleX/scaleY`, recolorizaç�
   - [x] **Tonegi Fiat Mobi cinza** (`public/characters/tonegi_mobi_sheet.png`, `512×256` — `EXTRA_SPRITESHEETS.tonegi_mobi` + `PlayerRenderer.js`)
   - **Pendências de spritesheet:** Nenhuma (apenas música + vídeo da bandeira do comunismo para o Super *Revolução* aguardam envio do criador).
 - *2026-12-02T12:32-03:00 (`2026-12-02T15:32:13Z`):* **Parada imediata na geração de `enemy_heavy_sheet.png` (Tank)** por esgotamento de cota (`HTTP 429 RESOURCE_EXHAUSTED`, reset em **3h36m39s**). `enemy_standard_sheet.png` e `enemy_agile_sheet.png` foram geradas, limpas e integradas com `EnemyPaletteSystem.js`.
+- *2026-12-02T19:40–19:53-03:00 (`2026-12-02T22:47:30Z`):* **Melissa Velha (`public/characters/melissa_old_sheet.png`, `7×4` = 28f) concluída e integrada** com sucesso (Blocos A, B, C e D gerados, limpos e alinhados 1:1 com `melissa_sheet.png`). Na 3ª tentativa opcional de recorte do Bloco D ocorreu `HTTP 429 RESOURCE_EXHAUSTED` (reset ~118h58m), parada imediata aplicada — sem impacto porque a linha 0 da tentativa 1 já continha os 4 frames perfeitos de `hurt`/`ko`.
+- *2026-12-02T20:28-03:00 (`2026-12-02T23:28:00Z`):* **Parada imediata na geração do spritesheet expandido do Tonegi Formiga (`tonegi_ant_block_a.png` → `public/characters/tonegi_ant_sheet.png`)** por esgotamento de cota (`HTTP 429 RESOURCE_EXHAUSTED`, reset em **4h13m15s**). Mantendo `public/characters/tonegi_ant.png` via `CssSpriteOverlay.js` até reset da cota.
 

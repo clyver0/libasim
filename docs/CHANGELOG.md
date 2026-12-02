@@ -7,6 +7,43 @@ O arquivo registra funcionalidades implementadas, modificações técnicas e cor
 
 ## [Unreleased]
 
+### Reformulação dos Especiais do Tonegi (Issue #8)
+- **Especial 1 — Pisa Ligeiro (`src/data/specials.js`, `src/systems/CharacterSpecialRuntime.js`, `src/scenes/controllers/DrinkEncounterController.js`):** movido para o Slot 1 (`1/6`), removida câmera lenta, mantida transformação em formiga (`ant_css`) com buff de `2x` velocidade de movimento e ataque por `5s` via `setSpecialModifiers` (`StatCalculator`) e exibido na HUD de buffs via `getActiveBuffs()`.
+- **Especial 2 — O que você faria nesta situação? (`src/data/specials.js`, `src/systems/CharacterSpecialRuntime.js`):** movido para o Slot 2 (`2/6`), mantém visual de queijo (`cheese_css`), aplica slow-motion `2x` menos devagar (`worldTimeScale: 0.2`, `playerTimeScale: 2/3`) por `5s`, aplica filtro preto e branco (`grayscale(100%)`) no canvas e emite rastro visual de velocidade (`dashAfterimage` + `streaks`) ao se movimentar.
+- **Super — Revolução Armada (`src/data/abilities.js`, `src/data/characters.js`, `src/systems/AbilityRuntime.js`, `src/systems/CharacterSpecialRuntime.js`):** renomeado de `"Revolução"` para `"Revolução Armada"`, escala o Tonegi dinamicamente para o `bodyScale` do Açougueiro durante o Super (restaurando ao término), encerra transformações ativas ao iniciar e bloqueia ativação dos slots `1/2/3` enquanto ativo sem consumir barra.
+- **Testes (`tests/specials_and_characters.test.js`, `tests/specials_and_kits.test.js`):** atualizada cobertura unitária para os novos slots, multiplicadores, slow-motion P&B, rastro visual, escala do Açougueiro e bloqueio de especiais.
+
+### Rebalanceamento dos Clones (Piri e Paque) e Especial 2 "Chamar Cipaquers" (Issue #7)
+- **Clones Piri e Paque (`src/systems/CharacterSpecialRuntime.js`, `src/entities/SummonFighter.js`, `src/systems/SummonManager.js`):** nomeados como `Piri` (verde atual `0x10b981` / tint `0xa7f3d0`) e `Paque` (verde mais claro `0x6ee7b7` / tint `0xd1fae5`), com velocidade de movimento e de ataque reduzidas em `2x` para todas as invocações (`SummonFighter`).
+- **Ganho de especial das invocações (`src/systems/SpecialMeterSystem.js`, `src/scenes/hooks/useMainSceneLifecycle.js`):** ajustado para exatamente `50%` do ganho do jogador principal (`SUMMON_GAIN_MULTIPLIER = 0.5`: `0.17` básico / `0.29` combo), repassando `isCombo` nos acertos das invocações.
+- **Especial 2 — Chamar Cipaquers (`src/data/specials.js`, `src/constants/styleguide.js`, `src/systems/CharacterSpecialRuntime.js`):** atualizado para `"Chamar Cipaquers"` (`id: 'chamar_cipaquers'`, `shortLabel: 'CPQ'`) com rotação sequencial em loop contínuo `Mary → Roger → Kiki → Tonegi` (`statRatio: 1.0`, `combatMode: 'mixed_combos'`, placeholders procedurais para Roger/Kiki e reutilização do spritesheet do Tonegi até entrega da Issue #21).
+- **Testes (`tests/piri_clones_and_cipaquers.test.js`, `tests/specials_and_characters.test.js`, `tests/specials_and_kits.test.js`):** adicionada cobertura unitária completa para os critérios de aceite da Issue #7.
+
+### Novos Especiais do Açougue — Etapa 4: Catálogo Final, Integração & Documentação (Issue #10)
+- **Catálogo oficial (`src/data/specials.js`):** atualizada a lista `CHARACTER_SPECIALS.acougue` com **Magicada** (`1/6`), **Marmita** (`2/6`) e **Gigante da USP** (`3/6`), preservando *Terça do Cantinho* (Super) e os efeitos legados `cobra_beam` / `pyrotechnics` no `ComboEffectRuntime`.
+- **Regressão e docs (`tests/butcher_specials.test.js`, `docs/GAME_DESIGN.md`, `docs/PROGRESS.md`):** adicionados testes de integração ponta a ponta dos 3 slots via `tryActivateSlot` + `SpecialMeterSystem`, preservação de *Terça do Cantinho* e documentação completa do kit.
+
+### Novos Especiais do Açougue — Etapa 3: Marmita & Pausa de Ação (Issue #10)
+- **Visual e hook de sprite (`src/systems/specials/ButcherSpecialVisuals.js`):** criada coreografia da Marmita com detecção automática de animação `eat_marmita` (preparada para issue #23) e fallback procedural de marmita com ketchup e mastigação escalado por `giantScale`.
+- **Pausa de ação e sinergia de cura (`src/systems/CharacterSpecialRuntime.js`, `src/scenes/MainScene.js`):** implementado `acougue_marmita` congelando o mundo e física por `1200ms` (`isActionPaused()`, `worldTimeScale: 0`), sem descontar o timer do *Gigante da USP*, aplicando cura de `50%` (normal) ou `75%` (`50% × 1.5` durante *Gigante da USP*) ao concluir a animação, além de exibir *Gigante da USP* em `getActiveBuffs()` na HUD.
+- **Testes (`tests/butcher_specials.test.js`):** adicionados testes para pausa global de `1200ms`, bloqueio de reativação durante a pausa, preservação do timer gigante e cura `50%` vs `75%`.
+
+### Novos Especiais do Açougue — Etapa 2: Magicada (Issue #10)
+- **Projétil perfurante e carta de Magic (`src/entities/PlayerProjectile.js`):** adicionados suporte a `piercing` (1 acerto por carta por inimigo via `hitTargets`), estilo procedural `visualStyle: 'magic_card'` com moldura/cor de mana, `cardScale` proporcional na hitbox/visual e fade-out rápido no final do trajeto.
+- **Registro de projéteis (`src/systems/ComboEffectRuntime.js`):** exposto `addProjectile()` para reutilizar o mesmo loop de update/colisão de projéteis do jogador.
+- **Runtime *Magicada* (`src/systems/CharacterSpecialRuntime.js`, `tests/butcher_specials.test.js`):** implementado `acougue_magicada` disparando 7 cartas em arco semicircular superior (`-180°` a `0°`), `ignoreGround: true`, `maxRange: 520` e escala `4×` durante *Gigante da USP* mantendo o mesmo dano base.
+
+### Novos Especiais do Açougue — Etapa 1: Base de Stats/Escala & Gigante da USP (Issue #10)
+- **Limites de modificadores (`src/constants/upgrades.js`):** ampliados `MIN_MOVE_SPEED_MULTIPLIER` (`0.45 → 0.15`), `MIN_ATTACK_SPEED_MULTIPLIER` (`0.45 → 0.25`) e `MAX_BODY_SCALE` (`2.0 → 6.5`) para suportar exatamente `4×` escala, `1/3` movimento e `1/2` velocidade de ataque do Açougueiro gigante.
+- **Canal dedicado de modificadores (`src/entities/PlayerState.js`):** adicionado `specialModifiers` / `setSpecialModifiers()` separado de `abilityModifiers`, permitindo coexistência de *Gigante da USP* com o Super *Terça do Cantinho*.
+- **Hitbox melee proporcional (`src/combat/CombatSystem.js`):** escalada a hitbox melee pelo fator de gigantismo (`currentBodyScale / baseBodyScale`) estendendo o alcance vertical até o nível dos pés do atacante para atingir inimigos no chão sem alterar dano base.
+- **Runtime *Gigante da USP* (`src/systems/CharacterSpecialRuntime.js`, `tests/butcher_specials.test.js`):** implementado `acougue_giant_usp` (`12s`, renovável sem empilhar escala, encerramento limpo ao expirar/morrer/resetar) e helpers `isButcherGiantActive()` / `getButcherGiantScale()`.
+
+### Spritesheet Completo da Melissa Velha (`7×4` — Super *Velha Barreira*)
+- **Spritesheet dedicado (`public/characters/melissa_old_sheet.png`):** criado sheet `7×4` (`512×896`, 28 frames `128×128`) fiel aos frames `30..31` de `melissa_sheet.png` (cabelo branco longo ondulado, rugas faciais de idosa e mesma roupa gótica), alinhado frame a frame com a mesma âncora (`centerX`, `bottomY`, `baseScale: 0.58`, `originY: 122/128`) das linhas `0..6` da Melissa normal (`idle`, `walk`, `jump`, `dash`, `light`, `heavy`, `special`, `hurt`, `ko`).
+- **Integração no runtime (`src/data/characters.js`, `src/entities/renderers/PlayerRenderer.js`):** registrado `EXTRA_SPRITESHEETS.melissa_old` (`sprite_melissa_old`, pré-carregado automaticamente pelos hooks da `MainScene`) e adicionada troca dinâmica na forma `old_melissa` para todas as animações, preservando o tint roxo (`0xd8b4fe`), a aura rosa/dourada e o fallback seguro para `old_idle`/`old_walk` quando a textura dedicada não estiver carregada.
+- **Testes (`tests/spritesheet_integration.test.js`):** adicionado teste cobrindo registro, alinhamento de configuração, troca dinâmica para `sprite_melissa_old`, tint `0xd8b4fe`, retorno para `sprite_melissa` e fallback.
+
 ### Spritesheets Base de Inimigos & Recolorização HSL (Issue #13)
 - **Spritesheets base (`public/enemies/enemy_standard_sheet.png`, `public/enemies/enemy_agile_sheet.png`):** geradas e processadas (`512×384`, `3×4` = 12 frames `128×128`) na proporção do Piri com corpo liso `#3d4252` e 2 olhos brancos luminosos. (`enemy_heavy_sheet.png` do Tank pausada por `HTTP 429`, mantendo fallback procedural).
 - **Recolorização HSL por arquétipo (`src/systems/EnemyPaletteSystem.js`, `src/scenes/MainScene.js`):** gera texturas cacheadas por arquétipo girando apenas o Hue do corpo (mantendo saturação/escuridão do `#3d4252`) e aplicando a cor viva do arquétipo nos olhos.
