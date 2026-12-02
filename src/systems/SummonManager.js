@@ -91,6 +91,7 @@ export class SummonManager {
       statRatio: config.statRatio ?? 0.5,
       combatMode: config.combatMode ?? 'basic_only',
       color: config.color ?? owner.state?.color ?? 0x10b981,
+      tintColor: config.tintColor ?? null,
       bodyScale: config.bodyScale ?? null,
       spritesheet: config.spritesheet ?? null,
       visualTypes: config.visualTypes ?? ['boxing_gloves'],

@@ -349,7 +349,10 @@ export function setupMainSceneWorld(scene) {
     platforms: scene.platforms,
     movingPlatforms: scene.movingPlatforms,
     onSummonHitEnemy: (target, hitInfo) => {
-      scene.specialMeter?.addHit({ fromSummon: true });
+      scene.specialMeter?.addHit({
+        fromSummon: true,
+        isCombo: Boolean(hitInfo?.attack?.isCombo),
+      });
       const orig = getEntityOrigin(target);
       scene.effects?.hit(orig, hitInfo, {
         color: scene.player?.state?.color ?? 0x10b981,

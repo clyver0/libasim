@@ -35,6 +35,7 @@ export class SummonFighter {
       statRatio = 0.5,
       combatMode = 'basic_only',
       color = 0x10b981,
+      tintColor = null,
       bodyScale = null,
       spritesheet = null,
       visualTypes = ['boxing_gloves'],
@@ -50,6 +51,7 @@ export class SummonFighter {
     this.statRatio = Math.max(0.1, Number(statRatio) || 0.5);
     this.combatMode = combatMode;
     this.color = color;
+    this.tintColor = tintColor;
     this.formationOffsetX = formationOffsetX;
     this.onDeath = onDeath;
 
@@ -72,11 +74,12 @@ export class SummonFighter {
       Math.round(ownerStats.strength * this.statRatio * 100) / 100
     );
     const inheritedMoveSpeed = Math.max(
-      140,
+      70,
       Math.round(
-        PHYSICS.PLAYER_MOVE_SPEED *
+        (PHYSICS.PLAYER_MOVE_SPEED *
           (ownerMods.moveSpeedMultiplier ?? 1) *
-          Math.max(0.9, Math.min(1.4, 0.9 + this.statRatio * 0.28))
+          Math.max(0.9, Math.min(1.4, 0.9 + this.statRatio * 0.28))) /
+          2
       )
     );
 
@@ -85,9 +88,10 @@ export class SummonFighter {
     this.strength = inheritedStrength;
     this.moveSpeed = inheritedMoveSpeed;
     this.attackSpeedMultiplier = Math.max(
-      0.85,
-      (ownerMods.attackSpeedMultiplier ?? 1) *
-        Math.min(1.4, 0.9 + this.statRatio * 0.18)
+      0.425,
+      ((ownerMods.attackSpeedMultiplier ?? 1) *
+        Math.min(1.4, 0.9 + this.statRatio * 0.18)) /
+        2
     );
     this.bodyScale =
       bodyScale ??
@@ -164,7 +168,18 @@ export class SummonFighter {
               fontFamily: 'sans-serif',
               fontSize: '11px',
               fontStyle: 'bold',
-              color: kind === 'mari' ? '#fbcfe8' : kind === 'perna' ? '#a7f3d0' : '#e2e8f0',
+              color:
+                kind === 'mary' || kind === 'mari'
+                  ? '#fbcfe8'
+                  : kind === 'roger'
+                    ? '#93c5fd'
+                    : kind === 'kiki'
+                      ? '#fde68a'
+                      : kind === 'tonegi'
+                        ? '#fca5a5'
+                        : kind === 'perna'
+                          ? '#a7f3d0'
+                          : '#e2e8f0',
               stroke: '#020617',
               strokeThickness: 3,
             })
@@ -519,13 +534,23 @@ export class SummonFighter {
     });
 
     const d = this.facing >= 0 ? 1 : -1;
-    if (this.kind === 'mari') {
-      // Cabelos longos castanhos e detalhe rosa característico da Mari
+    if (this.kind === 'mary' || this.kind === 'mari') {
+      // Cabelos longos castanhos e detalhe rosa característico da Mary
       g.fillStyle?.(0x5c3a21, 1);
       g.fillRoundedRect?.(-d * 9 - 6, -24, 14, 24, 5);
       g.fillCircle?.(0, -25, 8);
       g.fillStyle?.(0xf472b6, 0.95);
       g.fillCircle?.(-d * 5, -31, 3);
+    } else if (this.kind === 'roger') {
+      // Placeholder provisório do Roger (boné azul) até entrega da #21
+      g.fillStyle?.(0x2563eb, 1);
+      g.fillRoundedRect?.(-8, -32, 16, 6, 3);
+      g.fillRect?.(d > 0 ? 2 : -12, -28, 10, 3);
+    } else if (this.kind === 'kiki') {
+      // Placeholder provisório da Kiki (faixa amarela) até entrega da #21
+      g.fillStyle?.(0xf59e0b, 1);
+      g.fillRoundedRect?.(-9, -29, 18, 5, 2);
+      g.fillCircle?.(-d * 7, -27, 3);
     } else if (this.kind === 'perna') {
       // Cabelo cacheado preto volumoso, bigode e corrente prateada do Perna
       g.fillStyle?.(0x090d16, 1);
@@ -545,7 +570,8 @@ export class SummonFighter {
       this.visual.setFlipX?.(this.facing < 0);
       applySpriteFlashOrTint(this.visual, {
         flashActive: this.flashTimerMs > 0,
-        tintColor: this.kind === 'piri_clone' ? 0xa7f3d0 : null,
+        tintColor:
+          this.tintColor ?? (this.kind === 'piri_clone' ? 0xa7f3d0 : null),
       });
 
       const velocityX = this.body?.velocity?.x ?? 0;
@@ -566,7 +592,7 @@ export class SummonFighter {
         animName,
         { activeAnimKey: this._activeSpriteAnim }
       );
-      const isMari = this.kind === 'mari';
+      const isMari = this.kind === 'mary' || this.kind === 'mari';
       const walkPolish = applyWalkLocomotionPolish(this.visual, {
         isWalking: animName === 'walk',
         velocityX,

@@ -169,7 +169,7 @@ export const ABILITY_ICON_BY_ID = Object.freeze({
   gorfo_secreto_da_cobra: 'Zap',
   pirotecnia: 'Flame',
   piri_e_o_parque: 'Users',
-  uniao_pimary: 'Heart',
+  chamar_cipaquers: 'Users',
   chamar_perna: 'Swords',
   queijo_com_pelos: 'Sparkles',
   pisa_ligeiro_formiga: 'Clock',

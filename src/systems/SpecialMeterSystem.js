@@ -9,9 +9,12 @@
 
 export const SPECIAL_METER_CONFIG = Object.freeze({
   MAX_SEGMENTS: 6,
-  HIT_GAIN_BASIC: 0.34,
-  HIT_GAIN_COMBO: 0.58,
-  HIT_GAIN_SUMMON: 0.16,
+  CHARGE_DIVISOR: 3,
+  // Carga rebalanceada em 3x: requer 3x mais acertos que os valores originais (0.34 / 0.58 / 0.17)
+  HIT_GAIN_BASIC: 0.34 / 3,
+  HIT_GAIN_COMBO: 0.58 / 3,
+  HIT_GAIN_SUMMON: 0.17 / 3,
+  SUMMON_GAIN_MULTIPLIER: 0.5,
   COSTS: Object.freeze({
     1: 1,
     2: 2,
@@ -38,14 +41,16 @@ export class SpecialMeterSystem {
   }
 
   addHit({ isCombo = false, fromSummon = false, amount = null } = {}) {
+    const baseGain = isCombo
+      ? this.config.HIT_GAIN_COMBO
+      : this.config.HIT_GAIN_BASIC;
+    const summonMultiplier = this.config.SUMMON_GAIN_MULTIPLIER ?? 0.5;
     const gain =
       typeof amount === 'number' && Number.isFinite(amount)
         ? Math.max(0, amount)
         : fromSummon
-          ? this.config.HIT_GAIN_SUMMON
-          : isCombo
-            ? this.config.HIT_GAIN_COMBO
-            : this.config.HIT_GAIN_BASIC;
+          ? baseGain * summonMultiplier
+          : baseGain;
 
     if (gain <= 0) return this.value;
     this.value = Math.min(this.maxSegments, this.value + gain);
