@@ -7,6 +7,12 @@ O arquivo registra funcionalidades implementadas, modificações técnicas e cor
 
 ## [Unreleased]
 
+### Spritesheets em Pixel Art — Melissa v2 (Gótica), Paulo, Piri Completo & Mari
+- **Melissa v2 (`public/characters/melissa_sheet.png`, `public/characters/melissa.png`, `PlayerRenderer.js`):** refeita com visual gótico (pele mais branca, menos musculosa, mais bochechuda, batom preto e saia preta plissada) e todos os 32 frames completos (`idle`, `walk`, `jump`, `dash`, `light`, `heavy`, `special`, `hurt`, `ko`, `velha_drink` bebendo Velho Barreiro e `old_idle`/`old_walk` da forma velha).
+- **Piri Completo (`public/characters/piri_sheet.png`, `src/data/characters.js`):** adicionadas folhas C e D (`heavy`, `special` com aura verde, `hurt` e `ko`), totalizando os `28` frames completos.
+- **Paulo & Mari (`public/characters/paulo_sheet.png`, `public/characters/mari_sheet.png`, `EXTRA_SPRITESHEETS`, `MelissaSpecialVisuals.js`, `CharacterSpecialRuntime.js`):** integrados sprites reduzidos do Paulo (usado no Especial 2 *PAULISSA* da Melissa) e da Mari (usada em *União PiMary* do Piri), com pré-carregamento e registro automático na `MainScene` preservando fallback procedural em testes headless.
+- **Política e rastreador (`GEMINI.md`, `docs/SPRITESHEETS_TRACKER.md`):** registrada regra de até `3` tentativas em `HTTP 503` e parada imediata em `HTTP 429` (parada acionada na passada de refinamento da Mari; Perna gigante, Fit Car e extras do Tonegi preservados na fila).
+
 ### Documentação — Inventário Persistente de Spritesheets & Bloqueio de Capacidade
 - **`docs/SPRITESHEETS_TRACKER.md`**: criado registro versionado com especificações visuais, referências de fotos (incluindo Paulo, Melissa v2 gótica, Piri C/D, Mari e Perna gigante), status frame a frame e histórico de bloqueios (`HTTP 503 UNAVAILABLE` no modelo `gemini-3.1-flash-image` durante a tentativa de gerar Melissa v2 Sheet A).
 

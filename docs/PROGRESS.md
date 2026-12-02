@@ -615,10 +615,11 @@ Status: Implementada (aguardando execução de testes Vitest sob demanda pelo us
 
 ## Inventário Persistente de Spritesheets (`docs/SPRITESHEETS_TRACKER.md`)
 
-Status: Documentado e interrompido preventivamente por indisponibilidade do servidor de imagem (`HTTP 503`).
+Status: Melissa v2 (`32f`), Piri (`28f`), Paulo (`4f`) e Mari (`8f`) gerados e integrados; fila restante pausada por cota (`HTTP 429`).
 
-- [x] **Rastreador versionado (`docs/SPRITESHEETS_TRACKER.md`):** catalogadas todas as folhas concluídas (Açougueiro `28f`, Tonegi `32f`, Piri `16f`, Melissa v1 `16f`), pendentes e bloqueadas, com instruções completas para Melissa v2 gótica (mais bochechuda, menos musculosa, pele mais branca, batom preto e saia gótica), Paulo (`media_1796202022279_650c3d90.jpg`), Piri C/D, Mari, Perna gigante, Fit Car e extras do Tonegi.
-- [ ] **Geração de novas imagens:** tentativa de gerar `melissa_v2_sheet_a` interrompida imediatamente após retorno `HTTP 503 UNAVAILABLE` em `gemini-3.1-flash-image` (`2026-12-02T06:08:49-03:00`). Fila preservada para retomada assim que o serviço/cota normalizar.
+- [x] **Rastreador versionado (`docs/SPRITESHEETS_TRACKER.md`) e regra em `GEMINI.md`:** catalogadas todas as folhas e formalizada política de até 3 tentativas para `HTTP 503` e parada imediata para `HTTP 429`.
+- [x] **Spritesheets gerados e integrados:** **Melissa v2 gótica** (`32` frames incluindo `velha_drink` e `old_melissa` + portrait), **Piri completo** (`28` frames com `heavy`, `special`, `hurt` e `ko`), **Paulo** (`4` frames no *PAULISSA*) e **Mari** (`8` frames em *União PiMary*).
+- [ ] **Pendências após reset de cota (`HTTP 429`, reset ~4h41m):** **Perna gigante** (`perna_sheet.png`), **Fit Car** (`fit_car_sheet.png`), **Tonegi Ant/Mobi** e refinamento opcional da Mari — todos registrados com instruções completas em `docs/SPRITESHEETS_TRACKER.md`.
 
 ## Regras de atualização
 
