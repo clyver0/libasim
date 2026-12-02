@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { PHYSICS } from '../src/constants/physics.js';
-import { CHARACTERS, getCharacterById } from '../src/data/characters.js';
+import {
+  CHARACTERS,
+  EXTRA_SPRITESHEETS,
+  EXTRA_SPRITESHEET_LIST,
+  getCharacterById,
+} from '../src/data/characters.js';
 import { Player } from '../src/entities/Player.js';
 import {
   STANDARD_ANIM_NAMES,
@@ -85,11 +90,16 @@ function createSpriteMockScene({ loadedKeys = ['sprite_acougue'] } = {}) {
         return this;
       }),
       setAngle: vi.fn().mockReturnThis(),
+      setTint: vi.fn(function (c) {
+        this.tint = c;
+        return this;
+      }),
       setTintFill: vi.fn(function (c) {
         this.tintFill = c;
         return this;
       }),
       clearTint: vi.fn(function () {
+        this.tint = null;
         this.tintFill = null;
         return this;
       }),
@@ -300,5 +310,60 @@ describe('Spritesheet Integration (Açougueiro)', () => {
     player.destroy();
     expect(player.spriteUnderlay).toBeNull();
     expect(player.powerFx).toBeNull();
+  });
+
+  it('switches Melissa to dedicated full 7x4 old_melissa spritesheet while keeping tint, and falls back cleanly when absent', () => {
+    const melissaDef = getCharacterById('melissa');
+    const oldSpec = EXTRA_SPRITESHEETS.melissa_old?.spritesheet;
+    expect(oldSpec).toBeDefined();
+    expect(oldSpec.key).toBe('sprite_melissa_old');
+    expect(oldSpec.frameWidth).toBe(melissaDef.spritesheet.frameWidth);
+    expect(oldSpec.frameHeight).toBe(melissaDef.spritesheet.frameHeight);
+    expect(oldSpec.baseScale).toBe(melissaDef.spritesheet.baseScale);
+    expect(oldSpec.originX).toBe(melissaDef.spritesheet.originX);
+    expect(oldSpec.originY).toBe(melissaDef.spritesheet.originY);
+    for (const anim of STANDARD_ANIM_NAMES) {
+      expect(oldSpec.animations[anim]).toBeDefined();
+    }
+
+    const scene = createSpriteMockScene({
+      loadedKeys: ['sprite_melissa', 'sprite_melissa_old'],
+    });
+    registerSpritesheetAnimations(scene, [...CHARACTERS, ...EXTRA_SPRITESHEET_LIST]);
+
+    const melissa = new Player(scene, 200, 300, melissaDef, PHYSICS);
+    melissa.setAbilityState({ form: 'old_melissa' });
+    melissa._redrawVisual();
+    expect(melissa.visual.anims.play).toHaveBeenLastCalledWith('sprite_melissa_old:idle', true);
+    expect(melissa.visual.setTint).toHaveBeenLastCalledWith(0xd8b4fe);
+
+    // Attacks and hurt use dedicated old_melissa animations
+    melissa.setCombatPose('light', 0.5);
+    expect(melissa.visual.anims.play).toHaveBeenLastCalledWith('sprite_melissa_old:light', false);
+    melissa.setCombatPose('heavy', 0.5);
+    expect(melissa.visual.anims.play).toHaveBeenLastCalledWith('sprite_melissa_old:heavy', false);
+    melissa.setCombatPose('special', 0.5);
+    expect(melissa.visual.anims.play).toHaveBeenLastCalledWith('sprite_melissa_old:special', false);
+    melissa.setCombatPose('idle', 0.5);
+
+    // Leaving old_melissa returns smoothly to normal Melissa spritesheet
+    melissa.setAbilityState({ form: null });
+    melissa._redrawVisual();
+    expect(melissa.visual.anims.play).toHaveBeenLastCalledWith('sprite_melissa:idle', true);
+    melissa.destroy();
+
+    // Fallback: when sprite_melissa_old is not loaded, uses legacy old_idle/old_walk frames
+    const fallbackScene = createSpriteMockScene({
+      loadedKeys: ['sprite_melissa'],
+    });
+    registerSpritesheetAnimations(fallbackScene, CHARACTERS);
+    const fallbackMelissa = new Player(fallbackScene, 200, 300, melissaDef, PHYSICS);
+    fallbackMelissa.setAbilityState({ form: 'old_melissa' });
+    fallbackMelissa._redrawVisual();
+    expect(fallbackMelissa.visual.anims.play).toHaveBeenLastCalledWith(
+      'sprite_melissa:old_idle',
+      true
+    );
+    fallbackMelissa.destroy();
   });
 });

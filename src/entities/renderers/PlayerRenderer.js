@@ -57,14 +57,18 @@ export class PlayerRenderer {
   applyVisualScale() {
     const p = this.player;
     if (!p.visual?.setScale) return;
-    const charScale = p.state?.multipliers?.bodyScale ?? 1;
+    const baseCharScale = p.state?.multipliers?.bodyScale ?? 1;
+    const dynamicBodyScale =
+      p.state?.gameplayModifiers?.bodyScale ?? baseCharScale;
+    const abilityScale = p.abilityVisualScale ?? 1;
+    const charScale =
+      abilityScale !== 1 ? baseCharScale * abilityScale : dynamicBodyScale;
     const pulse = p.powerMode
       ? 1.1 + Math.sin(p.animTimeMs * 0.012) * 0.04
       : 1;
     const scale =
       (p.upgradeAppearance?.scale ?? 1) *
       charScale *
-      p.abilityVisualScale *
       pulse;
     const spriteBaseScale = p.useSpritesheet
       ? (p.spritesheetConfig?.baseScale ?? 1)
@@ -153,9 +157,13 @@ export class PlayerRenderer {
     g.clear();
 
     const grounded = p.isGrounded();
-    const charScale = p.state?.multipliers?.bodyScale ?? 1;
-    const scale =
-      (p.upgradeAppearance?.scale ?? 1) * charScale * p.abilityVisualScale;
+    const baseCharScale = p.state?.multipliers?.bodyScale ?? 1;
+    const dynamicBodyScale =
+      p.state?.gameplayModifiers?.bodyScale ?? baseCharScale;
+    const abilityScale = p.abilityVisualScale ?? 1;
+    const charScale =
+      abilityScale !== 1 ? baseCharScale * abilityScale : dynamicBodyScale;
+    const scale = (p.upgradeAppearance?.scale ?? 1) * charScale;
 
     drawGroundShadow(g, {
       grounded,
@@ -355,6 +363,17 @@ export class PlayerRenderer {
       currentAnim,
     });
 
+    // Forma Melissa Velha (Super Velha Barreira): usa spritesheet dedicado completo (7x4) quando carregado
+    const oldMelissaSpec = EXTRA_SPRITESHEETS.melissa_old?.spritesheet;
+    const useOldMelissaSheet = Boolean(
+      p.abilityForm === 'old_melissa' &&
+        oldMelissaSpec &&
+        p.scene?.textures?.exists?.(oldMelissaSpec.key)
+    );
+    const activeSpritesheetKey = useOldMelissaSheet
+      ? oldMelissaSpec.key
+      : p.spritesheetConfig?.key;
+
     // Tonegi Super Revolução: utiliza os sprites de martelo e foice da linha 7
     if (p.abilityForm === 'revolution' && !p.isDead()) {
       if (animName === 'light' || animName === 'heavy' || animName === 'special') {
@@ -372,6 +391,7 @@ export class PlayerRenderer {
       animName = 'velha_drink';
     } else if (
       p.abilityForm === 'old_melissa' &&
+      !useOldMelissaSheet &&
       !p.isDead() &&
       p.spritesheetConfig?.animations?.old_walk
     ) {
@@ -385,7 +405,7 @@ export class PlayerRenderer {
     p._activeSpriteAnim = playFighterSpriteAnim(
       p.scene,
       p.visual,
-      p.spritesheetConfig?.key,
+      activeSpritesheetKey,
       animName,
       {
         activeAnimKey: p._activeSpriteAnim,
