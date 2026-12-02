@@ -36,7 +36,16 @@ export const CHARACTERS = Object.freeze([
       originY: 122 / 128,
       animations: Object.freeze({
         idle: Object.freeze({ start: 0, end: 3, frameRate: 7, repeat: -1 }),
-        walk: Object.freeze({ start: 4, end: 7, frameRate: 10, repeat: -1 }),
+        walk: Object.freeze({
+          frames: Object.freeze([
+            Object.freeze({ frame: 4, duration: 0 }),
+            Object.freeze({ frame: 5, duration: 0 }),
+            Object.freeze({ frame: 6, duration: 0 }),
+            Object.freeze({ frame: 7, duration: 0 }),
+          ]),
+          frameRate: 7,
+          repeat: -1,
+        }),
         jump: Object.freeze({ start: 8, end: 9, frameRate: 8, repeat: 0 }),
         dash: Object.freeze({ start: 10, end: 11, frameRate: 12, repeat: -1 }),
         light: Object.freeze({ start: 12, end: 15, frameRate: 16, repeat: 0 }),
@@ -83,7 +92,16 @@ export const CHARACTERS = Object.freeze([
       originY: 122 / 128,
       animations: Object.freeze({
         idle: Object.freeze({ start: 0, end: 3, frameRate: 7, repeat: -1 }),
-        walk: Object.freeze({ start: 4, end: 7, frameRate: 10, repeat: -1 }),
+        walk: Object.freeze({
+          frames: Object.freeze([
+            Object.freeze({ frame: 4, duration: 0 }),
+            Object.freeze({ frame: 5, duration: 0 }),
+            Object.freeze({ frame: 6, duration: 0 }),
+            Object.freeze({ frame: 7, duration: 0 }),
+          ]),
+          frameRate: 8,
+          repeat: -1,
+        }),
         jump: Object.freeze({ start: 8, end: 9, frameRate: 8, repeat: 0 }),
         dash: Object.freeze({ start: 10, end: 11, frameRate: 12, repeat: -1 }),
         light: Object.freeze({ start: 12, end: 15, frameRate: 16, repeat: 0 }),
@@ -124,7 +142,16 @@ export const CHARACTERS = Object.freeze([
       originY: 122 / 128,
       animations: Object.freeze({
         idle: Object.freeze({ start: 0, end: 3, frameRate: 8, repeat: -1 }),
-        walk: Object.freeze({ start: 4, end: 7, frameRate: 12, repeat: -1 }),
+        walk: Object.freeze({
+          frames: Object.freeze([
+            Object.freeze({ frame: 4, duration: 0 }),
+            Object.freeze({ frame: 5, duration: 0 }),
+            Object.freeze({ frame: 6, duration: 0 }),
+            Object.freeze({ frame: 7, duration: 0 }),
+          ]),
+          frameRate: 9,
+          repeat: -1,
+        }),
         jump: Object.freeze({ start: 8, end: 9, frameRate: 8, repeat: 0 }),
         dash: Object.freeze({ start: 10, end: 11, frameRate: 14, repeat: -1 }),
         light: Object.freeze({ start: 12, end: 15, frameRate: 18, repeat: 0 }),
@@ -133,7 +160,14 @@ export const CHARACTERS = Object.freeze([
         hurt: Object.freeze({ start: 24, end: 25, frameRate: 10, repeat: 0 }),
         ko: Object.freeze({ start: 26, end: 27, frameRate: 6, repeat: 0 }),
         revolution_idle: Object.freeze({ start: 28, end: 29, frameRate: 8, repeat: -1 }),
-        revolution_walk: Object.freeze({ start: 29, end: 30, frameRate: 12, repeat: -1 }),
+        revolution_walk: Object.freeze({
+          frames: Object.freeze([
+            Object.freeze({ frame: 30, duration: 30 }),
+            Object.freeze({ frame: 29, duration: 0 }),
+          ]),
+          frameRate: 11,
+          repeat: -1,
+        }),
         revolution_attack: Object.freeze({ start: 30, end: 31, frameRate: 16, repeat: 0 }),
       }),
     }),
@@ -144,7 +178,7 @@ export const CHARACTERS = Object.freeze([
       maxHp: 0.85,
       strength: 1.6,
       drinkResistance: 0.45,
-      moveSpeed: 1.2,
+      moveSpeed: 1,
       attackSpeed: 1.35,
       bodyScale: 0.72,
     }),
@@ -169,7 +203,16 @@ export const CHARACTERS = Object.freeze([
       originY: 122 / 128,
       animations: Object.freeze({
         idle: Object.freeze({ start: 0, end: 3, frameRate: 7, repeat: -1 }),
-        walk: Object.freeze({ start: 4, end: 7, frameRate: 10, repeat: -1 }),
+        walk: Object.freeze({
+          frames: Object.freeze([
+            Object.freeze({ frame: 4, duration: 0 }),
+            Object.freeze({ frame: 5, duration: 0 }),
+            Object.freeze({ frame: 6, duration: 0 }),
+            Object.freeze({ frame: 7, duration: 0 }),
+          ]),
+          frameRate: 8,
+          repeat: -1,
+        }),
         jump: Object.freeze({ start: 8, end: 9, frameRate: 8, repeat: 0 }),
         dash: Object.freeze({ start: 10, end: 11, frameRate: 12, repeat: -1 }),
         light: Object.freeze({ start: 12, end: 15, frameRate: 16, repeat: 0 }),
@@ -179,7 +222,14 @@ export const CHARACTERS = Object.freeze([
         ko: Object.freeze({ start: 26, end: 27, frameRate: 6, repeat: 0 }),
         velha_drink: Object.freeze({ start: 28, end: 29, frameRate: 8, repeat: -1 }),
         old_idle: Object.freeze({ start: 30, end: 30, frameRate: 4, repeat: -1 }),
-        old_walk: Object.freeze({ start: 30, end: 31, frameRate: 10, repeat: -1 }),
+        old_walk: Object.freeze({
+          frames: Object.freeze([
+            Object.freeze({ frame: 30, duration: 35 }),
+            Object.freeze({ frame: 31, duration: 0 }),
+          ]),
+          frameRate: 9,
+          repeat: -1,
+        }),
       }),
     }),
     color: 0xec4899,
@@ -189,7 +239,7 @@ export const CHARACTERS = Object.freeze([
       maxHp: 1.05,
       strength: 1.25,
       drinkResistance: 1.35,
-      moveSpeed: 1.02,
+      moveSpeed: 0.8,
       bodyScale: 1.0,
     }),
     visualTypes: Object.freeze([]),
@@ -213,7 +263,14 @@ export const EXTRA_SPRITESHEETS = Object.freeze({
       originX: 0.5,
       originY: 122 / 128,
       animations: Object.freeze({
-        walk_gift: Object.freeze({ start: 0, end: 1, frameRate: 8, repeat: -1 }),
+        walk_gift: Object.freeze({
+          frames: Object.freeze([
+            Object.freeze({ frame: 0, duration: 40 }),
+            Object.freeze({ frame: 1, duration: 0 }),
+          ]),
+          frameRate: 9,
+          repeat: -1,
+        }),
         present_gift: Object.freeze({ start: 2, end: 3, frameRate: 6, repeat: 0 }),
       }),
     }),
@@ -230,7 +287,14 @@ export const EXTRA_SPRITESHEETS = Object.freeze({
       originY: 122 / 128,
       animations: Object.freeze({
         idle: Object.freeze({ start: 0, end: 1, frameRate: 6, repeat: -1 }),
-        walk: Object.freeze({ frames: [0, 2, 1, 3], frameRate: 8, repeat: -1 }),
+        walk: Object.freeze({
+          frames: Object.freeze([
+            Object.freeze({ frame: 2, duration: 40 }),
+            Object.freeze({ frame: 3, duration: 15 }),
+          ]),
+          frameRate: 9,
+          repeat: -1,
+        }),
         jump: Object.freeze({ frames: [2, 3], frameRate: 8, repeat: 0 }),
         dash: Object.freeze({ frames: [2, 3], frameRate: 12, repeat: -1 }),
         light: Object.freeze({ start: 4, end: 5, frameRate: 14, repeat: 0 }),
@@ -253,7 +317,15 @@ export const EXTRA_SPRITESHEETS = Object.freeze({
       originY: 122 / 128,
       animations: Object.freeze({
         idle: Object.freeze({ start: 0, end: 1, frameRate: 6, repeat: -1 }),
-        walk: Object.freeze({ frames: [2, 3], frameRate: 8, repeat: -1 }),
+        walk: Object.freeze({
+          frames: Object.freeze([
+            Object.freeze({ frame: 3, duration: 35 }),
+            Object.freeze({ frame: 1, duration: 0 }),
+            Object.freeze({ frame: 2, duration: 20 }),
+          ]),
+          frameRate: 10,
+          repeat: -1,
+        }),
         jump: Object.freeze({ frames: [2, 3], frameRate: 8, repeat: 0 }),
         dash: Object.freeze({ frames: [2, 3], frameRate: 12, repeat: -1 }),
         light: Object.freeze({ start: 4, end: 5, frameRate: 14, repeat: 0 }),

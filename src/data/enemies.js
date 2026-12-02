@@ -3,7 +3,16 @@ import { ASSET_BASE } from "../utils/assetUrl.js";
 
 const ENEMY_SHEET_ANIMS = Object.freeze({
   idle: Object.freeze({ start: 0, end: 1, frameRate: 6, repeat: -1 }),
-  walk: Object.freeze({ start: 2, end: 3, frameRate: 8, repeat: -1 }),
+  walk: Object.freeze({
+    frames: Object.freeze([
+      Object.freeze({ frame: 2, duration: 40 }),
+      Object.freeze({ frame: 4, duration: 0 }),
+      Object.freeze({ frame: 3, duration: 40 }),
+      Object.freeze({ frame: 4, duration: 0 }),
+    ]),
+    frameRate: 9,
+    repeat: -1,
+  }),
   jump: Object.freeze({ start: 4, end: 5, frameRate: 8, repeat: 0 }),
   dash: Object.freeze({ start: 4, end: 5, frameRate: 12, repeat: -1 }),
   light: Object.freeze({ start: 6, end: 7, frameRate: 14, repeat: 0 }),
@@ -11,6 +20,18 @@ const ENEMY_SHEET_ANIMS = Object.freeze({
   special: Object.freeze({ start: 8, end: 9, frameRate: 12, repeat: 0 }),
   hurt: Object.freeze({ frames: [10], frameRate: 10, repeat: 0 }),
   ko: Object.freeze({ frames: [11], frameRate: 6, repeat: 0 }),
+});
+
+const ENEMY_AGILE_SHEET_ANIMS = Object.freeze({
+  ...ENEMY_SHEET_ANIMS,
+  walk: Object.freeze({
+    frames: Object.freeze([
+      Object.freeze({ frame: 2, duration: 30 }),
+      Object.freeze({ frame: 3, duration: 20 }),
+    ]),
+    frameRate: 10,
+    repeat: -1,
+  }),
 });
 
 export const ENEMY_BASE_SPRITESHEETS = Object.freeze([
@@ -52,7 +73,10 @@ function createEnemySpritesheetConfig(key, baseKey) {
     baseScale: 0.58,
     originX: 0.5,
     originY: 122 / 128,
-    animations: ENEMY_SHEET_ANIMS,
+    animations:
+      baseKey === "enemy_agile_base"
+        ? ENEMY_AGILE_SHEET_ANIMS
+        : ENEMY_SHEET_ANIMS,
   });
 }
 
