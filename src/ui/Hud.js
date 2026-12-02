@@ -70,7 +70,7 @@ export class Hud {
     });
     this.rightColumn = new HudRightColumn(scene, {
       screenW,
-      width: 264,
+      width: 232,
       topY: 48,
     });
     this.bossBar = new BossHealthBar(scene, {

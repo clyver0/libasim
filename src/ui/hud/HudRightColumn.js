@@ -43,11 +43,11 @@ export function formatAcquiredUpgradesList(upgrades = []) {
 export class HudRightColumn {
   constructor(
     scene,
-    { screenW = GAMEPLAY.SCREEN_WIDTH, width = 264, topY = 48 } = {}
+    { screenW = GAMEPLAY.SCREEN_WIDTH, width = 232, topY = 48 } = {}
   ) {
     this.scene = scene;
     this.width = width;
-    this.x = screenW - width - 14;
+    this.x = screenW - width - 78;
     this.topY = topY;
     this.effectsPanelHeight = 0;
     this.upgradesY = topY;

@@ -6,7 +6,14 @@
 /** Carro grande estilizado (Honda Fit): versão vazio ou lotado de pessoas dentro. */
 export function drawCar(
   graphics,
-  { color = 0x22c55e, facing = 1, timeMs = 0, footOffset = 28, passengersCount = 0 } = {}
+  {
+    color = 0x22c55e,
+    facing = 1,
+    timeMs = 0,
+    footOffset = 28,
+    passengersCount = 0,
+    overheat = false,
+  } = {}
 ) {
   if (!graphics) return;
   graphics.clear();
@@ -15,6 +22,8 @@ export function drawCar(
   const bottom = footOffset;
   const loaded = passengersCount > 0;
   const bounce = loaded ? Math.sin(timeMs * 0.03) * 2.2 : 0;
+  const bodyColor =
+    overheat && Math.floor(timeMs / 90) % 2 === 0 ? 0xf97316 : color;
 
   // Linhas de velocidade atrás do carro
   graphics.lineStyle(2, 0xffffff, 0.55);
@@ -31,10 +40,10 @@ export function drawCar(
   // Carroceria grande (Honda Fit)
   graphics.fillStyle(0x052e16, 1);
   graphics.fillRoundedRect(-42, bottom - 26 + bounce, 84, 21, 7);
-  graphics.fillStyle(color, 1);
+  graphics.fillStyle(bodyColor, 1);
   graphics.fillRoundedRect(-40, bottom - 25 + bounce, 80, 17, 6);
   // Cabine e janelas amplas
-  graphics.fillStyle(color, 1);
+  graphics.fillStyle(bodyColor, 1);
   graphics.fillRoundedRect(-26, bottom - 42 + bounce, 52, 18, 6);
   graphics.fillStyle(loaded ? 0xe0f2fe : 0x334155, 0.95);
   graphics.fillRoundedRect(-22, bottom - 39 + bounce, 44, 12, 4);

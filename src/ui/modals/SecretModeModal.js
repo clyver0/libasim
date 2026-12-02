@@ -84,15 +84,28 @@ export class SecretModeModal {
       .setOrigin(0.5);
 
     const cheatBtn = scene.add
-      .rectangle(cx, cy - 123, 270, 28, 0x1e293b, 1)
+      .rectangle(cx - 134, cy - 123, 244, 28, 0x1e293b, 1)
       .setStrokeStyle(1.5, 0xfacc15)
       .setInteractive({ useHandCursor: true });
     const cheatBtnText = scene.add
-      .text(cx, cy - 123, '', {
+      .text(cx - 134, cy - 123, '', {
         fontFamily: TYPOGRAPHY.UI,
         fontSize: '12px',
         fontStyle: 'bold',
         color: '#f8fafc',
+      })
+      .setOrigin(0.5);
+
+    const fillMeterBtn = scene.add
+      .rectangle(cx + 134, cy - 123, 244, 28, 0x14532d, 1)
+      .setStrokeStyle(1.5, 0xb8ff2c)
+      .setInteractive({ useHandCursor: true });
+    const fillMeterBtnText = scene.add
+      .text(cx + 134, cy - 123, 'ENCHER BARRA ESPECIAL (6/6)', {
+        fontFamily: TYPOGRAPHY.UI,
+        fontSize: '11.5px',
+        fontStyle: 'bold',
+        color: '#b8ff2c',
       })
       .setOrigin(0.5);
 
@@ -241,6 +254,15 @@ export class SecretModeModal {
       scene.audio?.play(SOUND_KEYS.ABILITY_ACTIVATE);
       this.refresh();
     };
+    const triggerFillMeter = () => {
+      if (!scene.specialMeter) return;
+      scene.specialMeter.fill(6);
+      scene.specialMeterHud?.update?.(scene.specialMeter.getSnapshot(), {
+        superActive: Boolean(scene.abilityRuntime?.isActive?.()),
+      });
+      scene.audio?.play(SOUND_KEYS.ABILITY_ACTIVATE);
+      this.refresh();
+    };
     const triggerNextPhase = () => {
       if (!scene.devToolsController?.getSnapshot().canAdvance) return;
       scene.audio?.play(SOUND_KEYS.UPGRADE_PICK);
@@ -269,6 +291,7 @@ export class SecretModeModal {
     };
 
     cheatBtn.on('pointerup', triggerCheatToggle);
+    fillMeterBtn.on('pointerup', triggerFillMeter);
     nextBtn.on('pointerup', triggerNextPhase);
     autoBtn.on('pointerup', triggerAutoToggle);
     miniBossBtn.on('pointerup', () => triggerGoToBoss('mini'));
@@ -288,6 +311,7 @@ export class SecretModeModal {
       () => triggerGoToBoss('mini'),
       () => triggerGoToBoss('final'),
       triggerCheatToggle,
+      triggerFillMeter,
       () => this.close(),
     ];
     this.focusIndex = Math.min(
@@ -374,15 +398,24 @@ export class SecretModeModal {
         finalBossFocused ? focusColor : 0xf87171
       );
 
-      const closeFocused = focusIdx === phaseButtons.length + 5;
+      const closeFocused = focusIdx === phaseButtons.length + 6;
+      const fillFocused = focusIdx === phaseButtons.length + 5;
+      fillMeterBtn.setStrokeStyle?.(
+        fillFocused ? 2.5 : 1.5,
+        fillFocused ? focusColor : 0xb8ff2c
+      );
       button.setStrokeStyle?.(
         closeFocused ? 2.5 : 1.5,
         closeFocused ? focusColor : 0x7dd3fc
       );
 
+      const meterSnap = scene.specialMeter?.getSnapshot?.();
+      const meterTxt = meterSnap
+        ? `${meterSnap.value.toFixed(1)}/${meterSnap.max}`
+        : '-';
       statusSummary.setText?.(
         `${curPhase?.name ?? 'FASE 1'} (${curPhase?.subtitle ?? ''}) · Visitas Loja: ${scene.difficultySystem?.officialShopVisits ?? 0}\n` +
-          `Abates: ${scene.spawnSystem?.defeatedCount ?? 0} · Upgrades ativos: ${upgradesCount} · Bebidas ativas: ${drinksCount}`
+          `Abates: ${scene.spawnSystem?.defeatedCount ?? 0} · Upgrades: ${upgradesCount} · Bebidas: ${drinksCount} · Barra: ${meterTxt}`
       );
     };
 
@@ -393,6 +426,8 @@ export class SecretModeModal {
       title,
       cheatBtn,
       cheatBtnText,
+      fillMeterBtn,
+      fillMeterBtnText,
       sectionTitle,
       ...phaseButtons.flatMap((b) => [b.rect, b.label]),
       nextBtn,

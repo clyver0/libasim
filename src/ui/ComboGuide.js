@@ -8,15 +8,21 @@ import {
 } from '../constants/styleguide.js';
 import { TYPOGRAPHY } from '../constants/typography.js';
 import { BASIC_ATTACKS, COMBOS } from '../data/attacks.js';
+import { getSpecialsForCharacter } from '../data/specials.js';
 import { createIconImage } from './IconFactory.js';
 import { drawRoundedSurface } from './UiSurface.js';
 
 /**
- * Painel de interface com o guia de golpes individuais (Z/X/C), dash, Super (60s) e combos.
- * Mantém todos os combos do catálogo sem tags de dificuldade/personagem e com nomes destacados em branco.
+ * Painel de interface com golpes individuais (Z/X/C), Especiais por acorde (Z/X/C + F),
+ * Super (Z+X+C) e combos simples.
  */
 export class ComboGuide {
-  constructor(scene, controls = CONTROLS, combos = COMBOS) {
+  constructor(
+    scene,
+    controls = CONTROLS,
+    combos = COMBOS,
+    { characterId = 'acougue', superDef = null } = {}
+  ) {
     this.scene = scene;
     this.visible = false;
 
@@ -67,7 +73,7 @@ export class ComboGuide {
     }
 
     const title = scene.add
-      .text(12, -panelHeight / 2 + 24, 'GUIA DE COMBATE, COMBOS & SUPER (60s)', {
+      .text(12, -panelHeight / 2 + 24, 'GUIA DE COMBATE, COMBOS & ESPECIAIS', {
         fontFamily: TYPOGRAPHY.DISPLAY,
         fontSize: '20px',
         fontStyle: 'bold',
@@ -91,35 +97,100 @@ export class ComboGuide {
     };
 
     const leftX = -panelWidth / 2 + 26;
-    const startY = -panelHeight / 2 + 60;
+    const startY = -panelHeight / 2 + 56;
 
     const basicsText = scene.add
       .text(
         leftX,
         startY,
-        `[Z/J] ${BASIC_ATTACKS.LIGHT.name}  •  [X/K] ${BASIC_ATTACKS.HEAVY.name}  •  [C/L] ${BASIC_ATTACKS.SPECIAL.name} (Ranged)  •  [${keyLabels.DASH}] Dash  •  [E/Q] Super (60s)`,
+        `[Z/J] ${BASIC_ATTACKS.LIGHT.name}  •  [X/K] ${BASIC_ATTACKS.HEAVY.name}  •  [C/L] ${BASIC_ATTACKS.SPECIAL.name} (Ranged)  •  [${keyLabels.DASH}] Dash  •  [Z+X+C] Super (6/6)`,
         {
           fontFamily: TYPOGRAPHY.UI,
-          fontSize: '12.5px',
+          fontSize: '12px',
           color: '#cbd5e1',
           wordWrap: { width: panelWidth - 52 },
         }
       )
       .setOrigin(0, 0);
 
-    const sectionTitle = scene.add
-      .text(leftX, startY + 28, 'Combos & Especiais', {
+    const specialsTitle = scene.add
+      .text(leftX, startY + 26, 'Especiais do Personagem (Acorde + Barra de Hits)', {
         fontFamily: TYPOGRAPHY.DISPLAY,
-        fontSize: '16px',
+        fontSize: '15.5px',
+        fontStyle: 'bold',
+        color: '#b8ff2c',
+      })
+      .setOrigin(0, 0);
+
+    const specialNodes = [];
+    const specials = getSpecialsForCharacter(characterId);
+    const slotKeyHint = { 1: 'Z + F', 2: 'X + F', 3: 'C + F' };
+    let cursorY = startY + 50;
+
+    specials.forEach((sp) => {
+      const cmd = `[${slotKeyHint[sp.slot] ?? `${sp.slot}+F`}] (${sp.costSegments}/6)`;
+      const cmdNode = scene.add
+        .text(leftX + 6, cursorY, cmd, {
+          fontFamily: TYPOGRAPHY.UI,
+          fontSize: '12px',
+          fontStyle: 'bold',
+          color: '#b8ff2c',
+        })
+        .setOrigin(0, 0);
+      const spName = scene.add
+        .text(leftX + 106, cursorY, `${sp.name}:`, {
+          fontFamily: TYPOGRAPHY.UI,
+          fontSize: '12.5px',
+          fontStyle: 'bold',
+          color: '#ffffff',
+        })
+        .setOrigin(0, 0);
+      const spDesc = scene.add
+        .text(leftX + 106, cursorY + 15, sp.description ?? '', {
+          fontFamily: TYPOGRAPHY.UI,
+          fontSize: '11px',
+          color: '#94a3b8',
+          wordWrap: { width: panelWidth - 140 },
+        })
+        .setOrigin(0, 0);
+      specialNodes.push(cmdNode, spName, spDesc);
+      cursorY += Math.max(36, 18 + (spDesc.height || 14));
+    });
+
+    if (superDef) {
+      const superCmd = scene.add
+        .text(leftX + 6, cursorY, '[Z+X+C] (6/6)', {
+          fontFamily: TYPOGRAPHY.UI,
+          fontSize: '12px',
+          fontStyle: 'bold',
+          color: '#facc15',
+        })
+        .setOrigin(0, 0);
+      const superName = scene.add
+        .text(leftX + 106, cursorY, `★ SUPER: ${superDef.name}`, {
+          fontFamily: TYPOGRAPHY.UI,
+          fontSize: '12.5px',
+          fontStyle: 'bold',
+          color: '#fef08a',
+        })
+        .setOrigin(0, 0);
+      specialNodes.push(superCmd, superName);
+      cursorY += 26;
+    }
+
+    const sectionTitle = scene.add
+      .text(leftX, cursorY + 4, 'Combos Rápidos', {
+        fontFamily: TYPOGRAPHY.DISPLAY,
+        fontSize: '15.5px',
         fontStyle: 'bold',
         color: '#ffffff',
       })
       .setOrigin(0, 0);
 
-    // Lista todos os combos sem tags ([Simples]/[Difícil]/[Extremo]/[Personagem]) e com nome destacado em branco
     const comboNodes = [];
-    const listTopY = startY + 54;
-    const rowStep = Math.min(26, Math.floor((panelHeight - 160) / Math.max(1, combos.length)));
+    const listTopY = cursorY + 28;
+    const remainingH = Math.max(60, panelHeight / 2 - 36 - listTopY);
+    const rowStep = Math.min(24, Math.floor(remainingH / Math.max(1, combos.length)));
 
     combos.forEach((combo, idx) => {
       const rowY = listTopY + idx * rowStep;
@@ -175,6 +246,8 @@ export class ComboGuide {
       ...(titleIcon ? [titleIcon] : []),
       title,
       basicsText,
+      specialsTitle,
+      ...specialNodes,
       sectionTitle,
       ...comboNodes,
       footer,

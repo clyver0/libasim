@@ -468,10 +468,15 @@ export class CharacterGlassCard {
       statusLabel = `ATIVA  ${(snapshot.remainingMs / 1000).toFixed(1)}s`;
       barColor = 0xfacc15;
     } else if (snapshot.state === 'ready') {
-      statusLabel = '[E] PRONTA!';
-      barColor = 0x4ade80;
+      statusLabel =
+        snapshot.chargeType === 'meter' ? '[Z+X+C] PRONTA!' : '[E] PRONTA!';
+      barColor = snapshot.chargeType === 'meter' ? 0xb8ff2c : 0x4ade80;
     } else if (snapshot.chargeType === 'kills') {
       statusLabel = `Carga: ${snapshot.kills}/${snapshot.killsRequired}`;
+    } else if (snapshot.chargeType === 'meter') {
+      const segs = Math.floor(snapshot.meterSegments ?? 0);
+      const req = snapshot.meterRequired ?? 6;
+      statusLabel = `Hits: ${segs}/${req}`;
     }
 
     this.abilityTitle?.setText(snapshot.name ?? 'Especial');

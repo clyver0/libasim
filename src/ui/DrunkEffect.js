@@ -68,6 +68,7 @@ export class DrunkEffect {
     );
     this.active = false;
     this.intensity = 0;
+    this.overrideIntensity = null;
     this.suppressed = false;
     this.timeSec = 0;
     this.warp = null;
@@ -171,6 +172,15 @@ export class DrunkEffect {
     return scale <= 0 ? 'OFF' : `${Math.round(scale * 100)}%`;
   }
 
+  setOverrideIntensity(value = null) {
+    if (value === null || value === undefined) {
+      this.overrideIntensity = null;
+      return null;
+    }
+    this.overrideIntensity = Math.max(0, Math.min(3.4, Number(value) || 0));
+    return this.overrideIntensity;
+  }
+
   setSuppressed(suppressed) {
     const next = Boolean(suppressed);
     if (this.suppressed === next) return;
@@ -246,15 +256,20 @@ export class DrunkEffect {
     this.bloom = null;
     this.active = false;
     this.intensity = 0;
+    this.overrideIntensity = null;
   }
 
   update(deltaMs, target = 0) {
     if (!this.supported || this.suppressed) return 0;
+    const effectiveTarget =
+      this.overrideIntensity !== null
+        ? Math.max(target, this.overrideIntensity)
+        : target;
     const dt = Math.max(0, deltaMs) / 1000;
     const smooth = 1 - Math.exp(-this.config.SMOOTHING_PER_SECOND * dt);
-    this.intensity += (target - this.intensity) * smooth;
+    this.intensity += (effectiveTarget - this.intensity) * smooth;
 
-    if (this.intensity < 0.004 && target <= 0) {
+    if (this.intensity < 0.004 && effectiveTarget <= 0) {
       if (this.active) this.teardown();
       return 0;
     }

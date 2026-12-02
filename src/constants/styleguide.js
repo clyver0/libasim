@@ -163,6 +163,20 @@ export const ABILITY_ICON_BY_ID = Object.freeze({
   terca_do_cantinho: 'Wine',
   o_fit_se_calou: 'CarFront',
   pisa_ligeiro: 'Bug',
+  revolucao: 'Flame',
+  velha_barreira: 'Beer',
+  marmitao_coffee_corner: 'Utensils',
+  gorfo_secreto_da_cobra: 'Zap',
+  pirotecnia: 'Flame',
+  piri_e_o_parque: 'Users',
+  uniao_pimary: 'Heart',
+  chamar_perna: 'Swords',
+  queijo_com_pelos: 'Sparkles',
+  pisa_ligeiro_formiga: 'Clock',
+  mobizilla: 'CarFront',
+  milo_hoje: 'Music',
+  paulissa: 'Gift',
+  privilegio_woke: 'Crown',
 });
 
 export const UI_ICONS = Object.freeze({
