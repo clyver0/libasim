@@ -7,6 +7,9 @@ O arquivo registra funcionalidades implementadas, modificações técnicas e cor
 
 ## [Unreleased]
 
+### Documentação — Inventário Persistente de Spritesheets & Bloqueio de Capacidade
+- **`docs/SPRITESHEETS_TRACKER.md`**: criado registro versionado com especificações visuais, referências de fotos (incluindo Paulo, Melissa v2 gótica, Piri C/D, Mari e Perna gigante), status frame a frame e histórico de bloqueios (`HTTP 503 UNAVAILABLE` no modelo `gemini-3.1-flash-image` durante a tentativa de gerar Melissa v2 Sheet A).
+
 ### Refatoração Arquitetural — Etapa 6 (Componentização e Hooks de `MainScene` e `Player`)
 - **Componentização de `Player.js` (`src/entities/components/PlayerLocomotionComponent.js`, `src/entities/components/PlayerDamageHazardComponent.js`)**: separados locomoção/pulo/dash/gravidade assimétrica e dano/knockdown/agarrão/queda em buraco/escala corporal em componentes dedicados (`src/entities/Player.js`: `1.138 → 471` linhas; `-66,8%` acumulado desde `1.419`).
 - **Hooks da `MainScene` (`src/scenes/hooks/useMainSceneAssets.js`, `src/scenes/hooks/useMainSceneLifecycle.js`, `src/scenes/hooks/useMainSceneCombatStep.js`)**: extraídos pré-carregamento de assets, bootstrap/atalhos/shutdown dos subsistemas e pipeline por frame de combate/especiais/Super/cortes visuais.

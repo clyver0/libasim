@@ -613,6 +613,13 @@ Status: Implementada (aguardando execução de testes Vitest sob demanda pelo us
 - **Problemas conhecidos:** nenhum identificado na revisão estática; testes Vitest não executados automaticamente conforme regra global.
 - **Próxima tarefa:** validação opcional com Vitest pelo usuário.
 
+## Inventário Persistente de Spritesheets (`docs/SPRITESHEETS_TRACKER.md`)
+
+Status: Documentado e interrompido preventivamente por indisponibilidade do servidor de imagem (`HTTP 503`).
+
+- [x] **Rastreador versionado (`docs/SPRITESHEETS_TRACKER.md`):** catalogadas todas as folhas concluídas (Açougueiro `28f`, Tonegi `32f`, Piri `16f`, Melissa v1 `16f`), pendentes e bloqueadas, com instruções completas para Melissa v2 gótica (mais bochechuda, menos musculosa, pele mais branca, batom preto e saia gótica), Paulo (`media_1796202022279_650c3d90.jpg`), Piri C/D, Mari, Perna gigante, Fit Car e extras do Tonegi.
+- [ ] **Geração de novas imagens:** tentativa de gerar `melissa_v2_sheet_a` interrompida imediatamente após retorno `HTTP 503 UNAVAILABLE` em `gemini-3.1-flash-image` (`2026-12-02T06:08:49-03:00`). Fila preservada para retomada assim que o serviço/cota normalizar.
+
 ## Regras de atualização
 
 Ao finalizar uma tarefa:
