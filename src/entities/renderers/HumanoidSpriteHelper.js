@@ -24,6 +24,67 @@ export function applySpriteFlashOrTint(
   sprite.clearTint?.();
 }
 
+export function extractAnimName(activeAnimKey) {
+  return typeof activeAnimKey === 'string' && activeAnimKey.includes(':')
+    ? activeAnimKey.split(':').pop()
+    : 'idle';
+}
+
+export function applyWalkLocomotionPolish(
+  sprite,
+  {
+    isWalking = false,
+    velocityX = 0,
+    maxWalkSpeed = 240,
+    facing = 1,
+    animTimeMs = 0,
+    minTimeScale = 0.65,
+    maxTimeScale = 1.25,
+    tiltRad = 0.035,
+    tiltLerp = 0.2,
+    bobPx = 3,
+    bobFreq = 0.015,
+    squashAmp = 0.035,
+  } = {}
+) {
+  const safeMaxSpeed = Math.max(1, maxWalkSpeed);
+  const speedRatio = Math.abs(velocityX) / safeMaxSpeed;
+  const clampFn = globalThis.Phaser?.Math?.Clamp;
+  const linearFn = globalThis.Phaser?.Math?.Linear;
+  const clamp = (v, min, max) =>
+    typeof clampFn === 'function'
+      ? clampFn(v, min, max)
+      : Math.min(max, Math.max(min, v));
+  const lerp = (a, b, t) =>
+    typeof linearFn === 'function' ? linearFn(a, b, t) : a + (b - a) * t;
+
+  if (sprite?.anims) {
+    sprite.anims.timeScale = isWalking
+      ? clamp(speedRatio, minTimeScale, maxTimeScale)
+      : 1;
+  }
+
+  if (sprite && typeof sprite.rotation === 'number') {
+    const dir =
+      velocityX !== 0 ? Math.sign(velocityX) : facing >= 0 ? 1 : -1;
+    const targetRotation = isWalking ? dir * tiltRad : 0;
+    sprite.rotation = lerp(sprite.rotation, targetRotation, tiltLerp);
+  }
+
+  if (!isWalking) {
+    return { walkBobY: 0, walkScaleX: 1, walkScaleY: 1 };
+  }
+
+  const amp = clamp(speedRatio, 0.35, 1.15);
+  const wave = Math.abs(Math.sin(animTimeMs * bobFreq));
+  const signed = (wave - 0.45) * 2;
+  return {
+    walkBobY: wave * bobPx * amp,
+    walkScaleX: 1 - signed * squashAmp * 0.55 * amp,
+    walkScaleY: 1 + signed * squashAmp * 0.8 * amp,
+  };
+}
+
 export function playFighterSpriteAnim(
   scene,
   sprite,
