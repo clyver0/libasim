@@ -2,7 +2,7 @@ import { TYPOGRAPHY } from '../../constants/typography.js';
 
 /**
  * Encapsula as coreografias e NPCs visuais temporários dos Especiais e Super da Melissa:
- * - MILO HOJE: dança + balsa atravessando a cena + onda de sono ao concluir
+ * - MILO HOJE: dança em clima de balada (overlay noturno, holofotes coloridos, globo espelhado e notas) + onda de sono ao concluir
  * - PAULISSA: aparição do Paulo entregando caixa de upgrade raro
  * - PRIVILÉGIO WOKE: inimigo próximo entregando bebida rara em arco até a Melissa
  * - Velha Barreira: arremesso de garrafa de Velho Barreiro a cada dose
@@ -11,6 +11,7 @@ export class MelissaSpecialVisuals {
   constructor(scene) {
     this.scene = scene;
     this.activeNodes = new Set();
+    this.activeBalada = null;
   }
 
   _track(node) {
@@ -24,89 +25,208 @@ export class MelissaSpecialVisuals {
     node.destroy?.();
   }
 
-  playMiloFerryAndDance({ player, effects, onComplete = null } = {}) {
+  playMiloBaladaAndDance({ player, durationMs = 2200, effects } = {}) {
+    this.stopMiloBalada();
+
+    const totalMs = Math.max(100, durationMs);
     if (player?.playSpecialPose) {
-      player.playSpecialPose('special', 950);
+      player.playSpecialPose('special', totalMs);
     }
 
-    if (!this.scene?.add?.graphics || !this.scene?.tweens?.add) {
-      onComplete?.();
-      return;
-    }
-
-    // Notas musicais da dança da Melissa
+    const w = this.scene?.logicalWidth ?? 960;
+    const h = this.scene?.logicalHeight ?? 540;
     const pOrig = player?.getCombatOrigin?.() ?? { x: 240, y: 360 };
-    if (this.scene.add?.text) {
-      ['♪', '♫', '♪'].forEach((note, idx) => {
-        const txt = this._track(
-          this.scene.add
-            .text(pOrig.x + (idx - 1) * 20, pOrig.y - 42, note, {
-              fontFamily: TYPOGRAPHY.DISPLAY,
-              fontSize: '18px',
-              fontStyle: 'bold',
-              color: idx % 2 === 0 ? '#f472b6' : '#facc15',
-              stroke: '#020617',
-              strokeThickness: 3,
-            })
-            .setOrigin(0.5)
-            .setDepth(54)
-        );
-        this.scene.tweens.add({
-          targets: txt,
-          y: txt.y - 44,
-          x: txt.x + (idx - 1) * 14,
-          alpha: 0,
-          delay: idx * 140,
-          duration: 720,
-          onComplete: () => this._disposeNode(txt),
-        });
-      });
+
+    const baladaNodes = [];
+    let lightsGfx = null;
+    let overlayGfx = null;
+
+    if (this.scene?.add?.graphics) {
+      overlayGfx = this._track(this.scene.add.graphics().setDepth(14));
+      overlayGfx.setScrollFactor?.(0);
+      overlayGfx.fillStyle(0x0f0524, 0.56);
+      overlayGfx.fillRect?.(0, 0, w, h);
+      baladaNodes.push(overlayGfx);
+
+      lightsGfx = this._track(this.scene.add.graphics().setDepth(48));
+      lightsGfx.setScrollFactor?.(0);
+      baladaNodes.push(lightsGfx);
     }
 
-    // Balsa iluminada cruzando a tela
-    const cam = this.scene.cameras?.main;
-    const scrollX = cam?.scrollX ?? 0;
-    const w = this.scene.logicalWidth ?? 960;
-    const h = this.scene.logicalHeight ?? 540;
-    const ferry = this._track(this.scene.add.graphics().setDepth(16));
-    ferry.setPosition(scrollX - 180, h - 108);
+    const savedPlayerPose = player
+      ? {
+          rotation: player.rotation ?? 0,
+          scaleX: player.scaleX ?? 1,
+          scaleY: player.scaleY ?? 1,
+        }
+      : null;
 
-    // Espuma d'água + casco + cabine iluminada
-    ferry.fillStyle(0x0ea5e9, 0.4);
-    ferry.fillRoundedRect?.(-110, 10, 220, 12, 6);
-    ferry.fillStyle(0x78350f, 0.96);
-    ferry.fillRoundedRect?.(-95, -18, 190, 32, 8);
-    ferry.fillStyle(0xf8fafc, 0.96);
-    ferry.fillRoundedRect?.(-62, -46, 124, 30, 6);
-    ferry.fillStyle(0xec4899, 0.92);
-    ferry.fillRect?.(-62, -20, 124, 4);
-    ferry.fillStyle(0x38bdf8, 0.9);
-    for (const wx of [-46, -12, 22]) {
-      ferry.fillRect?.(wx, -39, 24, 15);
-    }
+    const sparkles = Array.from({ length: 18 }, (_, i) => ({
+      x: ((i * 137 + 53) % Math.max(1, w - 60)) + 30,
+      y: ((i * 97 + 41) % Math.max(1, h - 120)) + 40,
+      phase: i * 0.85,
+      color: [0xec4899, 0x22d3ee, 0xa855f7, 0xfacc15, 0xf472b6][i % 5],
+      radius: 3 + (i % 3) * 1.5,
+    }));
 
-    let finished = false;
-    const finishOnce = () => {
-      if (finished) return;
-      finished = true;
-      this._disposeNode(ferry);
-      onComplete?.();
+    this.activeBalada = {
+      player,
+      effects,
+      elapsedMs: 0,
+      durationMs: totalMs,
+      nextNoteMs: 0,
+      noteIndex: 0,
+      w,
+      h,
+      overlayGfx,
+      lightsGfx,
+      nodes: baladaNodes,
+      sparkles,
+      savedPlayerPose,
     };
 
+    this._renderMiloBaladaFrame(0);
+    this._spawnMiloMusicNote(pOrig, 0);
+    effects?.sparks?.(pOrig.x, pOrig.y, 0xec4899, 16, {
+      speed: [50, 160],
+      lifespan: 500,
+    });
+  }
+
+  _spawnMiloMusicNote(origin, idx) {
+    if (!this.scene?.add?.text || !this.scene?.tweens?.add) return;
+    const notes = ['♪', '♫', '♪', '♬'];
+    const colors = ['#f472b6', '#22d3ee', '#facc15', '#c084fc'];
+    const offsetSlot = (idx % 3) - 1;
+    const txt = this._track(
+      this.scene.add
+        .text(origin.x + offsetSlot * 24, origin.y - 44, notes[idx % notes.length], {
+          fontFamily: TYPOGRAPHY.DISPLAY,
+          fontSize: '20px',
+          fontStyle: 'bold',
+          color: colors[idx % colors.length],
+          stroke: '#020617',
+          strokeThickness: 3,
+        })
+        .setOrigin(0.5)
+        .setDepth(54)
+    );
     this.scene.tweens.add({
-      targets: ferry,
-      x: scrollX + w + 220,
-      duration: 950,
-      ease: 'Sine.InOut',
-      onComplete: finishOnce,
+      targets: txt,
+      y: txt.y - 52,
+      x: txt.x + offsetSlot * 16,
+      alpha: 0,
+      duration: 680,
+      onComplete: () => this._disposeNode(txt),
     });
-    if (this.scene.time?.delayedCall) {
-      this.scene.time.delayedCall(1000, finishOnce);
+  }
+
+  _renderMiloBaladaFrame(elapsedMs) {
+    const state = this.activeBalada;
+    if (!state?.lightsGfx) return;
+    const { lightsGfx, w, h, sparkles } = state;
+    const t = elapsedMs * 0.001;
+
+    lightsGfx.clear?.();
+
+    // 4 feixes de holofotes coloridos varrendo a pista
+    const beams = [
+      { originX: w * 0.14, color: 0xec4899, baseAngle: 0.32, sweep: 0.48, speed: 2.6, phase: 0 },
+      { originX: w * 0.38, color: 0x22d3ee, baseAngle: 0.08, sweep: 0.52, speed: 3.1, phase: 1.4 },
+      { originX: w * 0.62, color: 0xa855f7, baseAngle: -0.08, sweep: 0.52, speed: 2.9, phase: 2.7 },
+      { originX: w * 0.86, color: 0xfacc15, baseAngle: -0.32, sweep: 0.48, speed: 2.4, phase: 4.1 },
+    ];
+
+    const beamLength = h * 1.18;
+    const halfSpread = 0.14;
+    for (const beam of beams) {
+      const angle = Math.PI / 2 + beam.baseAngle + Math.sin(t * beam.speed + beam.phase) * beam.sweep;
+      const x1 = beam.originX + Math.cos(angle - halfSpread) * beamLength;
+      const y1 = Math.sin(angle - halfSpread) * beamLength;
+      const x2 = beam.originX + Math.cos(angle + halfSpread) * beamLength;
+      const y2 = Math.sin(angle + halfSpread) * beamLength;
+
+      lightsGfx.fillStyle(beam.color, 0.22);
+      lightsGfx.fillTriangle?.(beam.originX, -10, x1, y1, x2, y2);
     }
-    effects?.sparks?.(pOrig.x, pOrig.y, 0xec4899, 14, {
-      speed: [50, 150],
-      lifespan: 450,
-    });
+
+    // Globo espelhado no topo central
+    const ballX = w * 0.5;
+    const ballY = 46;
+    lightsGfx.lineStyle?.(2, 0xcbd5e1, 0.85);
+    lightsGfx.lineBetween?.(ballX, 0, ballX, ballY - 22);
+    lightsGfx.fillStyle(0xe2e8f0, 0.95);
+    lightsGfx.fillCircle?.(ballX, ballY, 22);
+    lightsGfx.fillStyle(0x94a3b8, 0.55);
+    for (let row = -12; row <= 12; row += 8) {
+      for (let col = -12; col <= 12; col += 8) {
+        if (row * row + col * col <= 17 * 17) {
+          const shift = Math.sin(t * 7 + row + col) > 0 ? 0xfef08a : 0x64748b;
+          lightsGfx.fillStyle(shift, 0.78);
+          lightsGfx.fillRect?.(ballX + col - 2, ballY + row - 2, 4, 4);
+        }
+      }
+    }
+
+    // Pontos de luz pulsantes pela arena
+    for (const sp of sparkles) {
+      const pulse = 0.35 + 0.65 * Math.abs(Math.sin(t * 5.2 + sp.phase));
+      lightsGfx.fillStyle(sp.color, pulse * 0.75);
+      lightsGfx.fillCircle?.(sp.x, sp.y, sp.radius * (0.7 + pulse * 0.6));
+    }
+  }
+
+  updateMiloBalada(deltaMs) {
+    const state = this.activeBalada;
+    if (!state) return;
+
+    state.elapsedMs += Math.max(0, deltaMs);
+    this._renderMiloBaladaFrame(state.elapsedMs);
+
+    // Leve balanço ritmado de dança na Melissa
+    const { player, savedPlayerPose } = state;
+    if (player && savedPlayerPose) {
+      const beat = state.elapsedMs * 0.015;
+      if (typeof player.setRotation === 'function') {
+        player.setRotation(savedPlayerPose.rotation + Math.sin(beat) * 0.07);
+      } else {
+        player.rotation = savedPlayerPose.rotation + Math.sin(beat) * 0.07;
+      }
+      if (typeof player.setScale === 'function') {
+        const bounce = 1 + Math.abs(Math.sin(beat)) * 0.04;
+        player.setScale(savedPlayerPose.scaleX, savedPlayerPose.scaleY * bounce);
+      }
+    }
+
+    // Notas musicais periódicas durante a dança
+    state.nextNoteMs -= Math.max(0, deltaMs);
+    if (state.nextNoteMs <= 0) {
+      state.nextNoteMs = 280;
+      state.noteIndex += 1;
+      const pOrig = player?.getCombatOrigin?.() ?? { x: 240, y: 360 };
+      this._spawnMiloMusicNote(pOrig, state.noteIndex);
+    }
+  }
+
+  stopMiloBalada() {
+    const state = this.activeBalada;
+    if (!state) return;
+    this.activeBalada = null;
+
+    if (state.player && state.savedPlayerPose) {
+      if (typeof state.player.setRotation === 'function') {
+        state.player.setRotation(state.savedPlayerPose.rotation);
+      } else {
+        state.player.rotation = state.savedPlayerPose.rotation;
+      }
+      if (typeof state.player.setScale === 'function') {
+        state.player.setScale(state.savedPlayerPose.scaleX, state.savedPlayerPose.scaleY);
+      }
+    }
+
+    for (const node of state.nodes) {
+      this._disposeNode(node);
+    }
   }
 
   playPauloGift({ player, giftName = 'Upgrade Raro', effects } = {}) {
@@ -305,6 +425,7 @@ export class MelissaSpecialVisuals {
   }
 
   clear() {
+    this.stopMiloBalada();
     for (const node of [...this.activeNodes]) {
       node?.destroy?.();
     }

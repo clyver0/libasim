@@ -146,10 +146,11 @@ export class DrinkEncounterController {
     scene.acougueHeatOverlay?.setAlpha(powerStacks * 0.042);
     scene.acougueHeatOverlay?.setVisible(powerStacks > 0);
     scene.lastPlayerHp = scene.player.state.currentHp;
+    const specialBuffs = scene.characterSpecialRuntime?.getActiveBuffs?.() ?? [];
     scene.hud.update(
       scene.player.state.getSnapshot(),
       scene.spawnSystem.getSnapshot(),
-      activeEffects,
+      [...activeEffects, ...specialBuffs],
       {
         bossSnapshot: scene.boss ? scene.boss.state.getSnapshot() : null,
       }

@@ -58,7 +58,7 @@ export const ABILITIES = {
   },
   revolucao: {
     id: 'revolucao',
-    name: 'Revolução',
+    name: 'Revolução Armada',
     chargeType: 'meter',
     meterCostSegments: 6,
     cooldownMs: SUPER_COOLDOWN_MS,
@@ -68,6 +68,8 @@ export const ABILITIES = {
     invulnerable: true,
     moveSpeedMultiplier: 1.5,
     attackSpeedMultiplier: 1.5,
+    targetBodyScaleCharacterId: 'acougue',
+    blocksSpecialSlots: true,
     videoKey: 'tonegi_revolucao_video',
     musicKey: 'tonegi_revolucao_music',
     color: 0xdc2626,

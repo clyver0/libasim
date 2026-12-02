@@ -120,6 +120,64 @@ export function stepCameraImpactState(
   return next;
 }
 
+export function resolveSpecialFocusProfile(
+  isSuper = false,
+  config = CINEMATIC_CONFIG.SPECIAL_ACTIVATION
+) {
+  const cfg = config ?? CINEMATIC_CONFIG.SPECIAL_ACTIVATION ?? {};
+  const fallback = isSuper
+    ? {
+        pauseMs: 2000,
+        zoom: 1.75,
+        rotationRad: 0.026,
+        holdAfterPauseMs: 420,
+        zoomInLerp: 0.14,
+        zoomOutLerp: 0.08,
+        focusBlendX: 0.95,
+        focusBlendY: 0.82,
+      }
+    : {
+        pauseMs: 1200,
+        zoom: 1.45,
+        rotationRad: 0.016,
+        holdAfterPauseMs: 260,
+        zoomInLerp: 0.16,
+        zoomOutLerp: 0.1,
+        focusBlendX: 0.85,
+        focusBlendY: 0.72,
+      };
+  const chosen = isSuper ? cfg.SUPER : cfg.NORMAL;
+  return { ...fallback, ...(chosen ?? {}), isSuper: Boolean(isSuper) };
+}
+
+export function stepSpecialFocusState(state, deltaMs = 16.67) {
+  if (!state) {
+    return { state: null, completed: false };
+  }
+  const dt = Math.max(0, Number(deltaMs) || 0);
+  const frames = Math.min(3, dt / 16.67);
+  const zoomRate = state.zoomInLerp ?? 0.16;
+  const zoomLerp = 1 - Math.pow(1 - zoomRate, frames);
+  const rotLerp = 1 - Math.pow(1 - 0.16, frames);
+
+  const nextZoom =
+    state.currentZoom + (state.targetZoom - state.currentZoom) * zoomLerp;
+  const nextRot =
+    state.currentRotation +
+    (state.targetRotation - state.currentRotation) * rotLerp;
+  const remainingMs = Math.max(0, (state.remainingMs ?? 0) - dt);
+
+  return {
+    state: {
+      ...state,
+      currentZoom: nextZoom,
+      currentRotation: nextRot,
+      remainingMs,
+    },
+    completed: remainingMs <= 0,
+  };
+}
+
 /**
  * Executa 1 passo de hitstop (enfileirando inputs sem perder comandos) e retorna
  * `true` se o frame atual ainda estiver pausado em hitstop.
@@ -217,6 +275,130 @@ export class CameraDirector {
     scene.physics?.world?.pause?.();
   }
 
+  isSpecialFreezeActive() {
+    return Boolean(
+      this.scene?._specialFreeze && this.scene._specialFreeze.remainingMs > 0
+    );
+  }
+
+  triggerSpecialDramaticFocus({
+    isSuper = false,
+    direction = 1,
+    onComplete = null,
+    config = CINEMATIC_CONFIG.SPECIAL_ACTIVATION,
+  } = {}) {
+    const scene = this.scene;
+    if (!scene || scene.runEnded || scene.pauseMenuOpen) {
+      onComplete?.();
+      return false;
+    }
+
+    const profile = resolveSpecialFocusProfile(isSuper, config);
+    const dir = direction < 0 ? -1 : 1;
+    const cam = scene.cameras?.main;
+    const currentZoom =
+      scene._specialFreeze?.currentZoom ??
+      scene._cameraImpact?.currentZoom ??
+      cam?.zoom ??
+      CINEMATIC_CONFIG.COMBO_IMPACT?.DEFAULT_ZOOM ??
+      1.0;
+    const currentRotation =
+      scene._specialFreeze?.currentRotation ??
+      scene._cameraImpact?.currentRotation ??
+      0;
+
+    scene._specialFreeze = {
+      isSuper: profile.isSuper,
+      remainingMs: profile.pauseMs,
+      totalMs: profile.pauseMs,
+      currentZoom,
+      targetZoom: profile.zoom,
+      currentRotation,
+      targetRotation: dir * profile.rotationRad,
+      holdAfterPauseMs: profile.holdAfterPauseMs,
+      zoomInLerp: profile.zoomInLerp,
+      zoomOutLerp: profile.zoomOutLerp,
+      focusBlendX: profile.focusBlendX,
+      focusBlendY: profile.focusBlendY,
+      baseScrollX: cam?.scrollX ?? 0,
+      onComplete,
+    };
+
+    scene.physics?.world?.pause?.();
+    return true;
+  }
+
+  stepSpecialFreeze(delta = 16.67) {
+    const scene = this.scene;
+    if (!scene?._specialFreeze) return false;
+
+    const { state: next, completed } = stepSpecialFocusState(
+      scene._specialFreeze,
+      delta
+    );
+    scene._specialFreeze = next;
+
+    const cam = scene.cameras?.main;
+    if (cam) {
+      const playerOrigin = scene.player?.getCombatOrigin?.() ?? {
+        x: scene.player?.x ?? (scene.logicalWidth ?? 960) / 2,
+        y: scene.player?.y ?? (scene.logicalHeight ?? 540) / 2,
+      };
+      const logicalW = scene.logicalWidth ?? 960;
+      const logicalH = scene.logicalHeight ?? 540;
+      const zoomDenom = Math.max(0.01, next.targetZoom - 1);
+      const zoomBlend = Math.max(
+        0,
+        Math.min(1, (next.currentZoom - 1) / zoomDenom)
+      );
+      const targetScrollX = Math.max(0, playerOrigin.x - logicalW / 2);
+      const baseScrollX = next.baseScrollX ?? cam.scrollX ?? 0;
+      const focusScrollX =
+        baseScrollX +
+        (targetScrollX - baseScrollX) * (zoomBlend * (next.focusBlendX ?? 0.85));
+      const focusScrollY =
+        (playerOrigin.y - logicalH / 2) * (zoomBlend * (next.focusBlendY ?? 0.72));
+
+      cam.setZoom?.(next.currentZoom);
+      cam.setScroll?.(focusScrollX, focusScrollY);
+      cam.setRotation?.(next.currentRotation);
+    }
+
+    if (completed) {
+      const doneState = scene._specialFreeze;
+      scene._specialFreeze = null;
+
+      // Transfere o estado atual da câmera para _cameraImpact para retorno suave à câmera padrão (1.0x)
+      scene._cameraImpact = {
+        currentZoom: doneState.currentZoom,
+        targetZoom: doneState.currentZoom,
+        currentRotation: doneState.currentRotation,
+        targetRotation: doneState.currentRotation,
+        holdTimerMs: doneState.holdAfterPauseMs ?? 260,
+        lastStep: doneState.isSuper ? 4 : 3,
+      };
+
+      if (
+        !scene.shopSystem?.isOpen?.() &&
+        !scene.pauseMenuOpen &&
+        !scene.runEnded &&
+        !(scene.hitstopTimerMs > 0)
+      ) {
+        scene.physics?.world?.resume?.();
+      }
+
+      doneState.onComplete?.();
+    }
+
+    return true;
+  }
+
+  clearSpecialFreeze() {
+    if (this.scene?._specialFreeze) {
+      this.scene._specialFreeze = null;
+    }
+  }
+
   triggerCameraImpact(profile, direction = 1) {
     const scene = this.scene;
     if (!profile) return;
@@ -279,8 +461,11 @@ export class CameraDirector {
 
     scene._cameraImpact = stepCameraImpactState(scene._cameraImpact, delta);
     const impactZoom = scene._cameraImpact.currentZoom ?? 1;
-    const maxImpactZoom =
-      CINEMATIC_CONFIG.COMBO_IMPACT?.ZOOM_BY_STEP?.[3] ?? 1.6;
+    const maxImpactZoom = Math.max(
+      CINEMATIC_CONFIG.COMBO_IMPACT?.ZOOM_BY_STEP?.[3] ?? 1.24,
+      scene._cameraImpact.targetZoom ?? 1,
+      impactZoom
+    );
     const zoomBlend =
       maxImpactZoom > 1
         ? Math.max(0, Math.min(1, (impactZoom - 1) / (maxImpactZoom - 1)))
@@ -344,6 +529,7 @@ export class CameraDirector {
   }
 
   destroy() {
+    this.clearSpecialFreeze();
     if (this._syncUiCameraHandler) {
       this.scene?.events?.off?.('postupdate', this._syncUiCameraHandler);
       this._syncUiCameraHandler = null;

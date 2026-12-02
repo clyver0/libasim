@@ -176,4 +176,26 @@ export const CINEMATIC_CONFIG = {
     ROTATION_LERP: 0.2,
     DEFAULT_ZOOM: 1.0,
   },
+  SPECIAL_ACTIVATION: {
+    NORMAL: {
+      pauseMs: 1200,
+      zoom: 1.45,
+      rotationRad: 0.016,
+      holdAfterPauseMs: 260,
+      zoomInLerp: 0.16,
+      zoomOutLerp: 0.1,
+      focusBlendX: 0.85,
+      focusBlendY: 0.72,
+    },
+    SUPER: {
+      pauseMs: 2000,
+      zoom: 1.75,
+      rotationRad: 0.026,
+      holdAfterPauseMs: 420,
+      zoomInLerp: 0.14,
+      zoomOutLerp: 0.08,
+      focusBlendX: 0.95,
+      focusBlendY: 0.82,
+    },
+  },
 };

@@ -328,12 +328,12 @@ describe('Piri — Clones, Formação, Mari, Perna e Super O Fit se Calou', () =
     const nextPos = computeFormationSpawnX(400, [clone1, clone2], { spacing: 54, facing: 1 });
     expect(nextPos.x).toBeLessThan(clone2.getCombatOrigin().x);
 
-    // Especial 2: União PiMary -> 100% dos stats
+    // Especial 2: Chamar Cipaquers (1ª ativação: Mary) -> 100% dos stats
     expect(specialRuntime.tryActivateSlot(2)).toBe(true);
-    const mari = summonManager.getActiveSummons().find((s) => s.kind === 'mari');
-    expect(mari).toBeDefined();
-    expect(mari.maxHp).toBe(piri.state.effectiveStats.maxHp);
-    expect(mari.combatMode).toBe('mixed_combos');
+    const mary = summonManager.getActiveSummons().find((s) => s.kind === 'mary');
+    expect(mary).toBeDefined();
+    expect(mary.maxHp).toBe(piri.state.effectiveStats.maxHp);
+    expect(mary.combatMode).toBe('mixed_combos');
 
     // Especial 3: Chamar Perna -> 125% dos stats, só combos
     expect(specialRuntime.tryActivateSlot(3)).toBe(true);
@@ -362,22 +362,32 @@ describe('Piri — Clones, Formação, Mari, Perna e Super O Fit se Calou', () =
   });
 });
 
-describe('Tonegi — Velocidade de Ataque, Queijo CSS, Pisa Ligeiro (Slow-Mo), MOBIZILLA e Revolução', () => {
-  it('increases Tonegi base attackSpeed while keeping moveSpeed at 1.2x', () => {
+describe('Tonegi — Pisa Ligeiro (2x), O que você faria (Slow-Mo P&B), MOBIZILLA e Revolução Armada', () => {
+  it('increases Tonegi base attackSpeed while keeping moveSpeed at base multiplier', () => {
     const tonegiData = getCharacterById('tonegi');
     const mods = StatCalculator.calculateGameplayModifiers({
       characterMultipliers: tonegiData.multipliers,
     });
-    expect(mods.moveSpeedMultiplier).toBeCloseTo(1.2, 2);
+    expect(mods.moveSpeedMultiplier).toBeCloseTo(tonegiData.multipliers.moveSpeed, 2);
     expect(mods.attackSpeedMultiplier).toBeGreaterThan(1.2);
   });
 
-  it('activates cheese CSS (5s), Pisa Ligeiro (3x slower Tonegi + slower world), MOBIZILLA AoE and Revolução (10s 1.5x)', () => {
+  it('activates Pisa Ligeiro (Slot 1: ant + 2x speed buff, 5s, no slow-mo), Queijo Slow-Mo B&W (Slot 2: 0.2 / 2/3 + trail), MOBIZILLA and Revolução Armada (Butcher scale + special block)', () => {
     const scene = createMockScene();
+    scene.game = { canvas: { style: { filter: '' } } };
     registerSpritesheetAnimations(scene, CHARACTERS);
     const tonegi = new Player(scene, 200, 300, getCharacterById('tonegi'), PHYSICS);
     const meter = new SpecialMeterSystem();
     const cssOverlay = { show: vi.fn(), sync: vi.fn(), hide: vi.fn() };
+    const effects = {
+      announce: vi.fn(),
+      sparks: vi.fn(),
+      flash: vi.fn(),
+      ring: vi.fn(),
+      shockwave: vi.fn(),
+      streaks: vi.fn(),
+      dashAfterimage: vi.fn(),
+    };
     const dummyEnemy = {
       id: 'e1',
       destroyed: false,
@@ -390,50 +400,81 @@ describe('Tonegi — Velocidade de Ataque, Queijo CSS, Pisa Ligeiro (Slow-Mo), M
       scene,
       player: tonegi,
       meter,
+      effects,
       cssOverlay,
       getTargets: () => [dummyEnemy],
     });
+    scene.characterSpecialRuntime = specialRuntime;
 
-    // Especial 1: Queijo com Pelos (5s) + estilo CSS
+    const baseMove = tonegi.state.gameplayModifiers.moveSpeedMultiplier;
+    const baseAtk = tonegi.state.gameplayModifiers.attackSpeedMultiplier;
+    const baseScale = tonegi.state.gameplayModifiers.bodyScale;
+    const butcherScale = getCharacterById('acougue').multipliers.bodyScale;
+
+    // Especial 1: Pisa Ligeiro (5s) -> formiga CSS + 2x velocidade (sem slow-mo) + buff na HUD
     meter.fill(6);
     expect(specialRuntime.tryActivateSlot(1)).toBe(true);
-    expect(tonegi.abilityForm).toBe('cheese_css');
+    expect(tonegi.abilityForm).toBe('ant_css');
     expect(cssOverlay.show).toHaveBeenCalled();
+    expect(specialRuntime.getTimeScales()).toEqual({ worldTimeScale: 1, playerTimeScale: 1 });
+    expect(tonegi.state.gameplayModifiers.moveSpeedMultiplier).toBeCloseTo(baseMove * 2, 2);
+    expect(tonegi.state.gameplayModifiers.attackSpeedMultiplier).toBeGreaterThan(baseAtk);
+    expect(specialRuntime.getActiveBuffs()).toHaveLength(1);
+    expect(specialRuntime.getActiveBuffs()[0].name).toBe('Pisa Ligeiro');
+    specialRuntime.update(5100);
+    expect(cssOverlay.hide).toHaveBeenCalled();
+    expect(tonegi.state.gameplayModifiers.moveSpeedMultiplier).toBeCloseTo(baseMove, 2);
+    expect(specialRuntime.getActiveBuffs()).toHaveLength(0);
+
+    // Especial 2: O que você faria nesta situação? -> queijo CSS + slow-mo 2x menos devagar + filtro P&B + rastro visual
+    expect(specialRuntime.tryActivateSlot(2)).toBe(true);
+    expect(tonegi.abilityForm).toBe('cheese_css');
     const cssAtk = computeCssActionStyle({ pose: 'light', facing: 1 });
     expect(cssAtk.transform).toContain('scaleX');
     expect(cssAtk.filter).toContain('brightness');
-    specialRuntime.update(5100);
-    expect(cssOverlay.hide).toHaveBeenCalled();
-
-    // Especial 2: Pisa Ligeiro -> Tonegi 3x mais lento e mundo ainda mais lento
-    expect(specialRuntime.tryActivateSlot(2)).toBe(true);
     const scales = specialRuntime.getTimeScales();
-    expect(scales.playerTimeScale).toBeCloseTo(1 / 3, 3);
-    expect(scales.worldTimeScale).toBeLessThan(scales.playerTimeScale);
+    expect(scales.worldTimeScale).toBeCloseTo(0.2, 3);
+    expect(scales.playerTimeScale).toBeCloseTo(2 / 3, 3);
+    expect(scene.game.canvas.style.filter).toContain('grayscale(100%)');
+    tonegi.body.velocity.x = 180;
+    specialRuntime.update(50);
+    expect(effects.dashAfterimage).toHaveBeenCalled();
 
-    // Especial 3: MOBIZILLA -> ultra dash linear com dano AoE
+    // Especial 3: MOBIZILLA -> encerra queijo/filtro P&B e dispara ultra dash linear AoE
     expect(specialRuntime.tryActivateSlot(3)).toBe(true);
+    expect(scene.game.canvas.style.filter).toBe('');
     expect(tonegi.abilityForm).toBe('mobi_dash');
     specialRuntime.update(40);
     expect(dummyEnemy.onHit).toHaveBeenCalled();
 
-    // Super: Revolução (10s invulnerável + 1.5x move + 1.5x attack speed)
+    // Super: Revolução Armada (escala do Açougueiro, cancela especiais ativos e bloqueia slots 1/2/3)
     meter.fill(6);
     const abilityRuntime = new AbilityRuntime({
       scene,
       player: tonegi,
       meter,
     });
-    const baseMove = tonegi.state.gameplayModifiers.moveSpeedMultiplier;
-    const baseAtk = tonegi.state.gameplayModifiers.attackSpeedMultiplier;
+    scene.abilityRuntime = abilityRuntime;
+    expect(abilityRuntime.definition.name).toBe('Revolução Armada');
     expect(abilityRuntime.tryActivate()).toBe(true);
     expect(tonegi.isInvulnerable()).toBe(true);
     expect(tonegi.abilityForm).toBe('revolution');
     expect(tonegi.state.gameplayModifiers.moveSpeedMultiplier).toBeCloseTo(baseMove * 1.5, 2);
     expect(tonegi.state.gameplayModifiers.attackSpeedMultiplier).toBeCloseTo(baseAtk * 1.5, 2);
+    expect(tonegi.state.gameplayModifiers.bodyScale).toBeCloseTo(butcherScale, 2);
+
+    // Bloqueio de especiais durante Revolução Armada (sem gastar barra)
+    meter.fill(6);
+    const meterBefore = meter.value;
+    expect(specialRuntime.tryActivateSlot(1)).toBe(false);
+    expect(specialRuntime.tryActivateSlot(2)).toBe(false);
+    expect(specialRuntime.tryActivateSlot(3)).toBe(false);
+    expect(meter.value).toBe(meterBefore);
+
     abilityRuntime.update(10100);
     expect(abilityRuntime.isActive()).toBe(false);
     expect(tonegi.abilityForm).toBeNull();
+    expect(tonegi.state.gameplayModifiers.bodyScale).toBeCloseTo(baseScale, 2);
   });
 });
 

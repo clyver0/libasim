@@ -1,5 +1,6 @@
 import { ANT_CONFIG } from '../constants/expansion.js';
 import { PHYSICS } from '../constants/physics.js';
+import { CHARACTER_BODY_SCALE } from '../data/characters.js';
 import { CharacterAppearanceSystem } from '../systems/CharacterAppearanceSystem.js';
 
 /**
@@ -173,7 +174,7 @@ export class Ant {
     this._isTonegiClone = variant === 'mini_tonegi';
     this._isPlayerStyleAlly =
       variant === 'perna' || variant === 'bruno' || this._isTonegiClone;
-    this.bodyScale = bodyScale ?? (this._isTonegiClone ? 0.72 : 1);
+    this.bodyScale = bodyScale ?? (this._isTonegiClone ? CHARACTER_BODY_SCALE.SMALL : 1);
     this.baseVisualTypes =
       visualTypes ??
       (this._isTonegiClone

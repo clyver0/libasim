@@ -1,7 +1,49 @@
 import { DamageCalculator } from '../combat/DamageCalculator.js';
-import { EXTRA_SPRITESHEETS } from '../data/characters.js';
+import { EXTRA_SPRITESHEETS, getCharacterById } from '../data/characters.js';
 import { getSpecialForSlot } from '../data/specials.js';
+import { PlayerProjectile } from '../entities/PlayerProjectile.js';
+import { ButcherSpecialVisuals } from './specials/ButcherSpecialVisuals.js';
 import { MelissaSpecialVisuals } from './specials/MelissaSpecialVisuals.js';
+
+const PIRI_CLONE_VARIANTS = Object.freeze([
+  Object.freeze({ name: 'Piri', color: 0x10b981, tintColor: 0xa7f3d0 }),
+  Object.freeze({ name: 'Paque', color: 0x6ee7b7, tintColor: 0xd1fae5 }),
+]);
+
+const CIPAQUERS_ROSTER = Object.freeze([
+  Object.freeze({
+    kind: 'mary',
+    name: 'Mary',
+    color: 0xf472b6,
+    colorHex: '#f472b6',
+    getSpritesheet: () => EXTRA_SPRITESHEETS.mari?.spritesheet ?? null,
+    visualTypes: ['hero_cape'],
+  }),
+  Object.freeze({
+    kind: 'roger',
+    name: 'Roger',
+    color: 0x3b82f6,
+    colorHex: '#3b82f6',
+    getSpritesheet: () => EXTRA_SPRITESHEETS.roger?.spritesheet ?? null,
+    visualTypes: ['boxing_gloves'],
+  }),
+  Object.freeze({
+    kind: 'kiki',
+    name: 'Kiki',
+    color: 0xf59e0b,
+    colorHex: '#f59e0b',
+    getSpritesheet: () => null,
+    visualTypes: ['ninja_headband'],
+  }),
+  Object.freeze({
+    kind: 'tonegi',
+    name: 'Tonegi',
+    color: 0xef4444,
+    colorHex: '#ef4444',
+    getSpritesheet: () => getCharacterById('tonegi')?.spritesheet ?? null,
+    visualTypes: ['boxing_gloves'],
+  }),
+]);
 
 /**
  * Runtime centralizado dos Especiais 1, 2 e 3 de todos os personagens
@@ -23,6 +65,7 @@ export class CharacterSpecialRuntime {
     onHitTarget = null,
     onGrantDrink = null,
     onUpgradesUpdated = null,
+    isSpecialBlocked = null,
   } = {}) {
     this.scene = scene;
     this.player = player;
@@ -38,11 +81,15 @@ export class CharacterSpecialRuntime {
     this.onHitTarget = onHitTarget;
     this.onGrantDrink = onGrantDrink;
     this.onUpgradesUpdated = onUpgradesUpdated;
+    this.isSpecialBlocked = isSpecialBlocked;
 
-    // Estados ativos temporários (Tonegi: Queijo, Pisa Ligeiro, MOBIZILLA)
+    // Estados ativos temporários (Tonegi: Queijo, Pisa Ligeiro, MOBIZILLA | Açougue: Gigante da USP, Marmita)
     this.activeTransform = null; // { type, remainingMs, worldTimeScale, playerTimeScale }
     this.activeMobiDash = null; // { remainingMs, dir, speed, aoeRadius, baseDamage, knockback, hitIds, trailTimerMs }
+    this.activeGiant = null; // { remainingMs, durationMs, scaleMultiplier, moveSpeedMultiplier, attackSpeedMultiplier }
+    this.activeActionPause = null; // { type, remainingMs, durationMs, onComplete }
     this.slowmoOverlay = null;
+    this._prevCanvasFilter = null;
 
     // Acúmulos de fase da Melissa (duram até o fim da fase ou fim da Velha Barreira)
     this.phaseStacks = {
@@ -52,17 +99,67 @@ export class CharacterSpecialRuntime {
     };
 
     this.melissaVisuals = new MelissaSpecialVisuals(scene);
+    this.butcherVisuals = new ButcherSpecialVisuals(scene);
     this._tempVisuals = [];
+    this.cipaquerIndex = 0;
+  }
+
+  isActionPaused() {
+    return Boolean(this.activeActionPause && this.activeActionPause.remainingMs > 0);
   }
 
   getTimeScales() {
-    if (this.activeTransform?.type === 'tonegi_ant_slowmo') {
+    if (this.isActionPaused()) {
+      return { worldTimeScale: 0, playerTimeScale: 0 };
+    }
+    if (this.activeTransform?.type === 'tonegi_cheese_slowmo') {
       return {
-        worldTimeScale: this.activeTransform.worldTimeScale ?? 0.16,
-        playerTimeScale: this.activeTransform.playerTimeScale ?? 1 / 3,
+        worldTimeScale: this.activeTransform.worldTimeScale ?? 0.2,
+        playerTimeScale: this.activeTransform.playerTimeScale ?? 2 / 3,
       };
     }
     return { worldTimeScale: 1, playerTimeScale: 1 };
+  }
+
+  /** Retorna buffs temporários de especiais ativos no formato consumido pela HUD. */
+  getActiveBuffs() {
+    const buffs = [];
+    if (
+      this.activeTransform?.type === 'tonegi_pisa_ligeiro' &&
+      this.activeTransform.remainingMs > 0
+    ) {
+      buffs.push({
+        id: 'pisa_ligeiro_formiga',
+        name: this.activeTransform.name ?? 'Pisa Ligeiro',
+        remainingMs: this.activeTransform.remainingMs,
+        durationMs: this.activeTransform.durationMs ?? 5000,
+        color: this.activeTransform.color ?? 0xf59e0b,
+        colorHex: this.activeTransform.colorHex ?? '#f59e0b',
+        summary: '+100% VEL. / ATQ.',
+      });
+    }
+    if (this.isButcherGiantActive()) {
+      buffs.push({
+        id: 'gigante_da_usp',
+        name: 'Gigante da USP',
+        remainingMs: this.activeGiant.remainingMs,
+        durationMs: this.activeGiant.durationMs ?? 12000,
+        color: 0xef4444,
+        colorHex: '#ef4444',
+        summary: '4× TAMANHO | 1/3 VEL. | 1/2 ATQ.',
+      });
+    }
+    return buffs;
+  }
+
+  isButcherGiantActive() {
+    return Boolean(this.activeGiant && this.activeGiant.remainingMs > 0);
+  }
+
+  getButcherGiantScale() {
+    return this.isButcherGiantActive()
+      ? (this.activeGiant.scaleMultiplier ?? 4)
+      : 1;
   }
 
   getEnemySlowMultiplier() {
@@ -85,8 +182,16 @@ export class CharacterSpecialRuntime {
     this.goldenScheduler?.resetPhaseModifiers?.();
   }
 
+  _isSpecialBlocked() {
+    if (typeof this.isSpecialBlocked === 'function' && this.isSpecialBlocked()) {
+      return true;
+    }
+    return Boolean(this.scene?.abilityRuntime?.blocksSpecialSlots?.());
+  }
+
   tryActivateSlot(slot) {
-    if (!this.player || this.player.isDead?.()) return false;
+    if (!this.player || this.player.isDead?.() || this.isActionPaused()) return false;
+    if (this._isSpecialBlocked()) return false;
     const characterId = this.player.state?.characterId;
     const spec = getSpecialForSlot(characterId, slot);
     if (!spec) return false;
@@ -105,6 +210,124 @@ export class CharacterSpecialRuntime {
 
     switch (spec.effectType) {
       // ---- Açougue ----------------------------------------------------------------------
+      case 'acougue_magicada': {
+        const giantScale = this.isButcherGiantActive()
+          ? (spec.giantScaleMultiplier ?? this.getButcherGiantScale())
+          : 1;
+        const count = Math.max(1, spec.cardCount ?? 7);
+        const speed = spec.speed ?? 860;
+        const maxRange = spec.maxRange ?? 520;
+        const lifetimeMs = spec.lifetimeMs ?? 650;
+        const baseRadius = spec.baseRadius ?? 14;
+        const manaPalette = [0xfef08a, 0x38bdf8, 0xa855f7, 0xef4444, 0x22c55e];
+        const cardAttack = {
+          id: spec.id ?? 'magicada',
+          type: 'SPECIAL',
+          name: spec.name ?? 'Magicada',
+          isCombo: false,
+          isRanged: true,
+          isCharacterSpecial: true,
+          baseDamage: spec.baseDamage ?? 24,
+          knockback: spec.knockback ?? 26,
+          knockbackY: -90,
+          hitstunMs: 190,
+          color: spec.color ?? 0xf59e0b,
+        };
+
+        const hitHandler = this.onHitTarget
+          ? (target, hitInfo) => this.onHitTarget(target, hitInfo)
+          : (target, hitInfo) => this.comboEffectRuntime?.onHit?.(target, hitInfo);
+
+        for (let i = 0; i < count; i += 1) {
+          const angle =
+            count === 1
+              ? -Math.PI / 2
+              : -Math.PI + (Math.PI * i) / (count - 1);
+          const vx = Math.cos(angle) * speed;
+          const vy = Math.sin(angle) * speed;
+          const accent = manaPalette[i % manaPalette.length];
+          const proj = new PlayerProjectile(this.scene, {
+            attacker: this.player,
+            attack: cardAttack,
+            x: origin.x,
+            y: origin.y - 6,
+            vx,
+            vy,
+            speed,
+            radius: baseRadius * giantScale,
+            maxRange,
+            lifetimeMs,
+            color: spec.color ?? 0xf59e0b,
+            ignoreGround: true,
+            piercing: true,
+            visualStyle: 'magic_card',
+            cardWidth: spec.cardWidth ?? 18,
+            cardHeight: spec.cardHeight ?? 26,
+            cardScale: giantScale,
+            cardAccentColor: accent,
+            onHit: hitHandler,
+          });
+          this.comboEffectRuntime?.addProjectile?.(proj);
+        }
+
+        this.player.playSpecialPose?.('special', 380);
+        this.effects?.announce?.(
+          giantScale > 1 ? 'MAGICADA GIGANTE!' : 'MAGICADA!',
+          {
+            color: spec.colorHex ?? '#f59e0b',
+            size: giantScale > 1 ? 44 : 38,
+            holdMs: 750,
+          }
+        );
+        this.effects?.ring?.(origin.x, origin.y, spec.color ?? 0xf59e0b, {
+          radius: 95 * Math.min(2, giantScale),
+          durationMs: 360,
+          width: 4,
+        });
+        this.effects?.sparks?.(origin.x, origin.y, spec.color ?? 0xf59e0b, 18, {
+          speed: [70, 220],
+          lifespan: 380,
+          scale: giantScale > 1 ? 1.4 : 1,
+        });
+        return true;
+      }
+      case 'acougue_marmita': {
+        if (this.isActionPaused()) return false;
+        this.scene?.combatSystem?.cancel?.();
+        this.player?._endDash?.();
+        this.player?.body?.setVelocity?.(0, 0);
+        this.player?.body?.setVelocityX?.(0);
+        this.player?.body?.setVelocityY?.(0);
+
+        const isGiant = this.isButcherGiantActive();
+        const giantScale = this.getButcherGiantScale();
+        const baseHealRatio = spec.healRatio ?? 0.5;
+        const giantHealMultiplier = spec.giantHealMultiplier ?? 1.5;
+        const effectiveHealRatio = isGiant
+          ? baseHealRatio * giantHealMultiplier
+          : baseHealRatio;
+        const eatDurationMs = Math.max(100, spec.eatDurationMs ?? 1200);
+
+        this.butcherVisuals?.playMarmitaEatAnimation?.({
+          player: this.player,
+          durationMs: eatDurationMs,
+          giantScale,
+          effects: this.effects,
+        });
+
+        this.activeActionPause = {
+          type: 'acougue_marmita',
+          remainingMs: eatDurationMs,
+          durationMs: eatDurationMs,
+          onComplete: () => {
+            this.comboEffectRuntime?.triggerMarmitao?.(
+              { ...spec, healRatio: effectiveHealRatio },
+              this.player
+            );
+          },
+        };
+        return true;
+      }
       case 'marmitao_heal':
         this.comboEffectRuntime?.triggerMarmitao?.(spec, this.player);
         return true;
@@ -114,6 +337,59 @@ export class CharacterSpecialRuntime {
       case 'pyrotechnics':
         this.comboEffectRuntime?.triggerPyrotechnics?.(spec, this.player, targets);
         return true;
+      case 'acougue_giant_usp': {
+        const durationMs = spec.durationMs ?? 12000;
+        const scaleMultiplier = spec.scaleMultiplier ?? 4;
+        const moveSpeedMultiplier = spec.moveSpeedMultiplier ?? 1 / 3;
+        const attackSpeedMultiplier = spec.attackSpeedMultiplier ?? 0.5;
+        const wasActive = this.isButcherGiantActive();
+
+        this.activeGiant = {
+          name: spec.name ?? 'Gigante da USP',
+          color: spec.color ?? 0xef4444,
+          colorHex: spec.colorHex ?? '#ef4444',
+          remainingMs: durationMs,
+          durationMs,
+          scaleMultiplier,
+          moveSpeedMultiplier,
+          attackSpeedMultiplier,
+        };
+
+        if (!wasActive) {
+          this.player.state?.setSpecialModifiers?.([
+            {
+              gameplay: {
+                bodyScale: scaleMultiplier,
+                moveSpeedMultiplier,
+                attackSpeedMultiplier,
+              },
+            },
+          ]);
+          this.player.syncBodyScale?.();
+        }
+
+        const giantOrigin = this.player.getCombatOrigin?.() ?? origin;
+        this.effects?.announce?.(
+          wasActive ? 'GIGANTE DA USP RENOVADO!' : 'GIGANTE DA USP!',
+          {
+            color: spec.colorHex ?? '#ef4444',
+            size: 46,
+            holdMs: 900,
+          }
+        );
+        this.effects?.ring?.(giantOrigin.x, giantOrigin.y, spec.color ?? 0xef4444, {
+          radius: 150,
+          durationMs: 420,
+          width: 6,
+        });
+        this.effects?.sparks?.(giantOrigin.x, giantOrigin.y, spec.color ?? 0xef4444, 24, {
+          speed: [80, 260],
+          lifespan: 480,
+          scale: 1.4,
+        });
+        this.effects?.shake?.(240, 0.009);
+        return true;
+      }
 
       // ---- Piri -------------------------------------------------------------------------
       case 'piri_clones': {
@@ -125,33 +401,41 @@ export class CharacterSpecialRuntime {
         this.effects?.ring?.(origin.x, origin.y, spec.color, { radius: 85, durationMs: 360 });
         const count = spec.count ?? 2;
         for (let i = 0; i < count; i += 1) {
+          const variant = PIRI_CLONE_VARIANTS[i % PIRI_CLONE_VARIANTS.length];
           this.summonManager?.spawnSummon?.(this.player, {
             kind: 'piri_clone',
-            name: 'Clone do Piri',
+            name: variant.name,
             statRatio: spec.statRatio ?? 0.5,
             combatMode: 'basic_only',
-            color: spec.color,
+            color: variant.color,
+            tintColor: variant.tintColor,
             spritesheet: this.player.spritesheetConfig,
           });
         }
         return true;
       }
 
+      case 'summon_cipaquers':
       case 'summon_mari': {
-        this.effects?.announce?.('UNIÃO PIMARY!', {
-          color: spec.colorHex,
+        const entry = CIPAQUERS_ROSTER[this.cipaquerIndex % CIPAQUERS_ROSTER.length];
+        this.cipaquerIndex += 1;
+        this.effects?.announce?.(`CHAMAR CIPAQUERS: ${entry.name.toUpperCase()}!`, {
+          color: entry.colorHex ?? spec.colorHex,
           size: 42,
           holdMs: 800,
         });
-        this.effects?.ring?.(origin.x, origin.y, spec.color, { radius: 95, durationMs: 400 });
+        this.effects?.ring?.(origin.x, origin.y, entry.color ?? spec.color, {
+          radius: 95,
+          durationMs: 400,
+        });
         this.summonManager?.spawnSummon?.(this.player, {
-          kind: 'mari',
-          name: 'Mari',
+          kind: entry.kind,
+          name: entry.name,
           statRatio: spec.statRatio ?? 1.0,
-          combatMode: 'mixed_combos',
-          color: spec.color,
-          spritesheet: EXTRA_SPRITESHEETS.mari.spritesheet,
-          visualTypes: ['hero_cape'],
+          combatMode: spec.combatMode ?? 'mixed_combos',
+          color: entry.color ?? spec.color,
+          spritesheet: entry.getSpritesheet?.() ?? null,
+          visualTypes: entry.visualTypes,
         });
         return true;
       }
@@ -176,13 +460,61 @@ export class CharacterSpecialRuntime {
       }
 
       // ---- Tonegi -----------------------------------------------------------------------
-      case 'tonegi_cheese': {
+      case 'tonegi_pisa_ligeiro': {
         this._endActiveTransform();
+        const durationMs = spec.durationMs ?? 5000;
+        const moveSpeedMultiplier = spec.moveSpeedMultiplier ?? 2;
+        const attackSpeedMultiplier = spec.attackSpeedMultiplier ?? 2;
         this.activeTransform = {
-          type: 'tonegi_cheese',
-          remainingMs: spec.durationMs ?? 5000,
+          type: 'tonegi_pisa_ligeiro',
+          remainingMs: durationMs,
+          durationMs,
           worldTimeScale: 1,
           playerTimeScale: 1,
+          name: spec.name ?? 'Pisa Ligeiro',
+          color: spec.color ?? 0xf59e0b,
+          colorHex: spec.colorHex ?? '#f59e0b',
+          moveSpeedMultiplier,
+          attackSpeedMultiplier,
+        };
+        this.player.state?.setSpecialModifiers?.([
+          {
+            gameplay: {
+              moveSpeedMultiplier,
+              attackSpeedMultiplier,
+            },
+          },
+        ]);
+        this.player.setAbilityState({ form: 'ant_css' });
+        this.cssOverlay?.show?.({
+          imageSrc: spec.imageSrc ?? 'characters/tonegi_ant.png',
+          fallbackKind: 'ant',
+          widthPx: 76,
+          player: this.player,
+        });
+        this.effects?.announce?.('PISA LIGEIRO!', {
+          color: spec.colorHex,
+          size: 46,
+          holdMs: 900,
+        });
+        this.effects?.sparks?.(origin.x, origin.y, spec.color, 20);
+        this.effects?.flash?.(160, 245, 158, 11);
+        return true;
+      }
+
+      case 'tonegi_cheese_slowmo': {
+        this._endActiveTransform();
+        const durationMs = spec.durationMs ?? 5000;
+        this.activeTransform = {
+          type: 'tonegi_cheese_slowmo',
+          name: spec.name ?? 'O que você faria nesta situação?',
+          color: spec.color ?? 0xfacc15,
+          colorHex: spec.colorHex ?? '#facc15',
+          remainingMs: durationMs,
+          durationMs,
+          worldTimeScale: spec.worldTimeScale ?? 0.2,
+          playerTimeScale: spec.playerTimeScale ?? 2 / 3,
+          trailTimerMs: 0,
         };
         this.player.setAbilityState({ form: 'cheese_css' });
         this.cssOverlay?.show?.({
@@ -191,46 +523,29 @@ export class CharacterSpecialRuntime {
           widthPx: 76,
           player: this.player,
         });
+        if (!this.slowmoOverlay && this.scene?.add?.rectangle) {
+          const w = this.scene.logicalWidth ?? 960;
+          const h = this.scene.logicalHeight ?? 540;
+          this.slowmoOverlay = this.scene.add
+            .rectangle(w / 2, h / 2, w, h, 0x000000, 0.08)
+            .setDepth(17)
+            .setScrollFactor(0);
+        } else {
+          this.slowmoOverlay?.setVisible?.(true);
+        }
+        const canvas = this.scene?.game?.canvas;
+        if (canvas?.style) {
+          if (this._prevCanvasFilter === null) {
+            this._prevCanvasFilter = canvas.style.filter ?? '';
+          }
+          canvas.style.filter = 'grayscale(100%) contrast(1.06)';
+        }
         this.effects?.announce?.('O QUE VOCÊ FARIA NESTA SITUAÇÃO?', {
           color: spec.colorHex,
           size: 32,
           holdMs: 900,
         });
         this.effects?.sparks?.(origin.x, origin.y, spec.color, 20);
-        return true;
-      }
-
-      case 'tonegi_ant_slowmo': {
-        this._endActiveTransform();
-        this.activeTransform = {
-          type: 'tonegi_ant_slowmo',
-          remainingMs: spec.durationMs ?? 6000,
-          worldTimeScale: spec.worldTimeScale ?? 0.1,
-          playerTimeScale: spec.playerTimeScale ?? 1 / 3,
-        };
-        this.player.setAbilityState({ form: 'ant_css' });
-        this.cssOverlay?.show?.({
-          imageSrc: spec.imageSrc ?? 'characters/tonegi_ant.png',
-          fallbackKind: 'ant',
-          widthPx: 76,
-          player: this.player,
-        });
-        if (!this.slowmoOverlay && this.scene?.add?.rectangle) {
-          const w = this.scene.logicalWidth ?? 960;
-          const h = this.scene.logicalHeight ?? 540;
-          this.slowmoOverlay = this.scene.add
-            .rectangle(w / 2, h / 2, w, h, 0x0ea5e9, 0.14)
-            .setDepth(17)
-            .setScrollFactor(0);
-        } else {
-          this.slowmoOverlay?.setVisible?.(true);
-        }
-        this.effects?.announce?.('PISA LIGEIRO!', {
-          color: spec.colorHex,
-          size: 46,
-          holdMs: 900,
-        });
-        this.effects?.flash?.(160, 245, 158, 11);
         return true;
       }
 
@@ -274,10 +589,18 @@ export class CharacterSpecialRuntime {
 
       // ---- Melissa ----------------------------------------------------------------------
       case 'melissa_milo_hoje': {
+        if (this.isActionPaused()) return false;
+        this.scene?.combatSystem?.cancel?.();
+        this.player?._endDash?.();
+        this.player?.body?.setVelocity?.(0, 0);
+        this.player?.body?.setVelocityX?.(0);
+        this.player?.body?.setVelocityY?.(0);
+
+        const danceDurationMs = Math.max(100, spec.danceDurationMs ?? 2200);
         this.effects?.announce?.('MILO HOJE!', {
           color: spec.colorHex,
           size: 40,
-          holdMs: 850,
+          holdMs: Math.min(danceDurationMs, 1400),
         });
         const applyMiloSleepSlow = () => {
           this.phaseStacks.miloSlowStacks += 1;
@@ -311,11 +634,18 @@ export class CharacterSpecialRuntime {
           }
         };
 
-        this.melissaVisuals.playMiloFerryAndDance({
+        this.melissaVisuals.playMiloBaladaAndDance({
           player: this.player,
+          durationMs: danceDurationMs,
           effects: this.effects,
-          onComplete: applyMiloSleepSlow,
         });
+
+        this.activeActionPause = {
+          type: 'melissa_milo_hoje',
+          remainingMs: danceDurationMs,
+          durationMs: danceDurationMs,
+          onComplete: applyMiloSleepSlow,
+        };
         return true;
       }
 
@@ -372,46 +702,28 @@ export class CharacterSpecialRuntime {
     }
   }
 
-  _spawnMiloFerryVisual() {
-    if (!this.scene?.add?.graphics) return;
-    const cam = this.scene.cameras?.main;
-    const scrollX = cam?.scrollX ?? 0;
-    const w = this.scene.logicalWidth ?? 960;
-    const h = this.scene.logicalHeight ?? 540;
-    const ferry = this.scene.add.graphics().setDepth(16);
-    ferry.setPosition(scrollX - 160, h - 120);
-    // Balsa estilizada deslizando na tela
-    ferry.fillStyle(0x78350f, 0.95);
-    ferry.fillRoundedRect?.(-85, -16, 170, 32, 8);
-    ferry.fillStyle(0xf8fafc, 0.95);
-    ferry.fillRoundedRect?.(-55, -42, 110, 28, 6);
-    ferry.fillStyle(0x38bdf8, 0.85);
-    ferry.fillRect?.(-42, -35, 24, 14);
-    ferry.fillRect?.(-8, -35, 24, 14);
-    ferry.fillRect?.(24, -35, 20, 14);
-    this._tempVisuals.push(ferry);
-
-    if (this.scene?.tweens?.add) {
-      this.scene.tweens.add({
-        targets: ferry,
-        x: scrollX + w + 200,
-        duration: 1500,
-        ease: 'Sine.InOut',
-        onComplete: () => {
-          ferry.destroy?.();
-          this._tempVisuals = this._tempVisuals.filter((v) => v !== ferry);
-        },
-      });
-    }
+  cancelActiveTransform() {
+    this._endActiveTransform();
   }
 
   _endActiveTransform() {
     if (!this.activeTransform) return;
+    const prevType = this.activeTransform.type;
     this.activeTransform = null;
+    if (prevType === 'tonegi_pisa_ligeiro') {
+      this.player?.state?.setSpecialModifiers?.([]);
+    }
     this.cssOverlay?.hide?.();
     if (this.slowmoOverlay) {
       this.slowmoOverlay.destroy?.();
       this.slowmoOverlay = null;
+    }
+    if (this._prevCanvasFilter !== null) {
+      const canvas = this.scene?.game?.canvas;
+      if (canvas?.style) {
+        canvas.style.filter = this._prevCanvasFilter;
+      }
+      this._prevCanvasFilter = null;
     }
     if (this.scene?.physics?.world && typeof this.scene.physics.world.timeScale === 'number') {
       this.scene.physics.world.timeScale = 1;
@@ -434,16 +746,92 @@ export class CharacterSpecialRuntime {
     }
   }
 
+  _endButcherGiant() {
+    if (!this.activeGiant) return;
+    this.activeGiant = null;
+    this.player?.state?.setSpecialModifiers?.([]);
+    this.player?.syncBodyScale?.();
+  }
+
+  _cancelActionPause() {
+    if (!this.activeActionPause) return;
+    const pauseType = this.activeActionPause.type;
+    this.activeActionPause = null;
+    if (pauseType === 'acougue_marmita') {
+      this.butcherVisuals?.stop?.();
+    } else if (pauseType === 'melissa_milo_hoje') {
+      this.melissaVisuals?.stopMiloBalada?.();
+    }
+  }
+
   update(deltaMs) {
     if (this.player?.isDead?.()) {
+      this._cancelActionPause();
       this._endActiveTransform();
       this._endMobiDash();
+      this._endButcherGiant();
       return;
+    }
+
+    if (this.activeActionPause) {
+      this.activeActionPause.remainingMs -= deltaMs;
+      if (this.activeActionPause.type === 'acougue_marmita') {
+        this.butcherVisuals?.update?.(deltaMs);
+      } else if (this.activeActionPause.type === 'melissa_milo_hoje') {
+        this.melissaVisuals?.updateMiloBalada?.(deltaMs);
+      }
+      if (this.activeActionPause.remainingMs <= 0) {
+        const pauseType = this.activeActionPause.type;
+        const onComplete = this.activeActionPause.onComplete;
+        this.activeActionPause = null;
+        if (pauseType === 'acougue_marmita') {
+          this.butcherVisuals?.stop?.();
+        } else if (pauseType === 'melissa_milo_hoje') {
+          this.melissaVisuals?.stopMiloBalada?.();
+        }
+        onComplete?.();
+      }
+      return;
+    }
+
+    if (this.activeGiant) {
+      this.activeGiant.remainingMs -= deltaMs;
+      if (this.activeGiant.remainingMs <= 0) {
+        this._endButcherGiant();
+      }
     }
 
     if (this.activeTransform) {
       this.activeTransform.remainingMs -= deltaMs;
       this.cssOverlay?.sync?.(this.player);
+
+      // Rastro puramente visual de velocidade no queijo (igual ao rastro do dash)
+      if (this.activeTransform.type === 'tonegi_cheese_slowmo') {
+        this.activeTransform.trailTimerMs =
+          (this.activeTransform.trailTimerMs ?? 0) + deltaMs;
+        if (this.activeTransform.trailTimerMs >= 42) {
+          this.activeTransform.trailTimerMs = 0;
+          const vx = this.player?.body?.velocity?.x ?? 0;
+          const vy = this.player?.body?.velocity?.y ?? 0;
+          if (Math.abs(vx) > 10 || Math.abs(vy) > 10) {
+            const origin = this.player?.getCombatOrigin?.() ?? {
+              x: this.player?.x ?? 0,
+              y: this.player?.y ?? 0,
+            };
+            const dir = vx < -10 ? -1 : vx > 10 ? 1 : (this.player?.facing < 0 ? -1 : 1);
+            this.effects?.dashAfterimage?.({
+              x: origin.x - dir * 12,
+              y: origin.y + 4,
+              color: 0xfacc15,
+              width: 48,
+              height: 36,
+              durationMs: 220,
+            });
+            this.effects?.streaks?.(origin.x - dir * 16, origin.y + 4, 0xfef08a, 3, -dir);
+          }
+        }
+      }
+
       if (this.activeTransform.remainingMs <= 0) {
         this._endActiveTransform();
       }
@@ -536,10 +924,13 @@ export class CharacterSpecialRuntime {
   }
 
   reset() {
+    this._cancelActionPause();
     this._endActiveTransform();
     this._endMobiDash();
+    this._endButcherGiant();
     this.clearPhaseStacks();
     this.melissaVisuals?.clear?.();
+    this.butcherVisuals?.clear?.();
     for (const v of this._tempVisuals) {
       v?.destroy?.();
     }

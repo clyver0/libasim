@@ -1,5 +1,6 @@
 import { CombatSystem } from '../combat/CombatSystem.js';
 import { Hitbox } from '../combat/Hitbox.js';
+import { CHARACTER_BODY_SCALE } from '../data/characters.js';
 import { getDrinkById } from '../data/drinks.js';
 import { MelissaSpecialVisuals } from './specials/MelissaSpecialVisuals.js';
 import { SpecialAbilitySystem } from './SpecialAbilitySystem.js';
@@ -69,15 +70,99 @@ export class AbilityRuntime {
   }
 
   tryActivate() {
-    if (!this.system || this.player.isDead() || this.system.isActive()) return false;
+    if (
+      !this.system ||
+      this.player.isDead() ||
+      this.system.isActive() ||
+      this.scene?.cameraDirector?.isSpecialFreezeActive?.()
+    ) {
+      return false;
+    }
+
     if (this.meter && this.definition?.chargeType === 'meter') {
       const cost = this.definition.meterCostSegments ?? 6;
       if (!this.meter.spend(cost)) return false;
       this.system.state = 'ready';
       this.system.cooldownRemainingMs = 0;
-      return this.system.activate();
+    } else if (!this.system.isReady()) {
+      return false;
     }
+
+    if (typeof this.scene?._triggerSpecialDramaticFocus === 'function') {
+      const def = this.definition;
+      const o = this._origin();
+      this.player.playSpecialPose?.('special', 2000);
+      this.effects?.ring?.(o.x, o.y, def?.color ?? 0xfacc15, {
+        radius: 155,
+        durationMs: 520,
+        width: 7,
+      });
+      this.effects?.flash?.(220, 255, 255, 255);
+      this.scene._triggerSpecialDramaticFocus({
+        isSuper: true,
+        direction: this.player.facing ?? 1,
+        onComplete: () => {
+          if (!this.player?.isDead?.() && !this.system?.isActive?.()) {
+            this.system.state = 'ready';
+            this.system.activate();
+          }
+        },
+      });
+      return true;
+    }
+
     return this.system.activate();
+  }
+
+  /** Retorna o buff ativo do Super (6/6) no formato consumido pela HUD de buffs. */
+  getActiveBuffs() {
+    if (!this.isActive() || !this.definition) return [];
+    const def = this.definition;
+    const remainingMs = Math.max(0, this.system?.remainingMs ?? 0);
+    if (remainingMs <= 0) return [];
+
+    let effectSummary = 'Super ativo';
+    switch (def.id) {
+      case 'terca_do_cantinho':
+        effectSummary = 'Chuva de Cantinho do Vale';
+        break;
+      case 'o_fit_se_calou':
+        effectSummary = 'Invulnerável · Atropelamento';
+        break;
+      case 'revolucao':
+        effectSummary = 'Invulnerável · +50% VEL. / ATQ.';
+        break;
+      case 'velha_barreira':
+        effectSummary =
+          this.velhaState?.phase === 'drinking'
+            ? 'Invulnerável · Bebendo doses'
+            : '3x Força · Passo pesado';
+        break;
+      case 'pisa_ligeiro':
+        effectSummary = 'Invulnerável · Mini-Tonegis';
+        break;
+      default:
+        break;
+    }
+
+    return [
+      {
+        id: `super_${def.id}`,
+        name: def.name,
+        sourceType: 'super',
+        remainingMs,
+        durationMs: Math.max(1, def.durationMs ?? 1),
+        color: def.color ?? 0xfacc15,
+        colorHex: def.colorHex ?? '#facc15',
+        effectSummary,
+        summary: effectSummary,
+      },
+    ];
+  }
+
+  /** Indica se o Super ativo bloqueia o acionamento de outros especiais (ex.: Revolução Armada). */
+  blocksSpecialSlots() {
+    return Boolean(this.system?.isActive?.() && this.definition?.blocksSpecialSlots);
   }
 
   /** Cada inimigo comum derrotado contribui com uma unidade de carga. */
@@ -209,19 +294,28 @@ export class AbilityRuntime {
         break;
       }
       case 'revolucao': {
+        this.scene?.specialRuntime?.cancelActiveTransform?.();
         this._revState = {
           phase: 'startup',
           startupRemainingMs: def.startupMs ?? 700,
         };
         this._revTimeMs = 0;
+        const targetCharId = def.targetBodyScaleCharacterId ?? 'acougue';
+        const targetBodyScale =
+          CHARACTER_BODY_SCALE?.[targetCharId] ?? CHARACTER_BODY_SCALE?.acougue ?? 1.55;
+        const currentBaseScale = this.player.state?.multipliers?.bodyScale ?? 0.72;
+        const bodyScaleMultiplier =
+          currentBaseScale > 0 ? targetBodyScale / currentBaseScale : 1;
         this.player.state.setAbilityModifiers([
           {
             gameplay: {
               moveSpeedMultiplier: def.moveSpeedMultiplier ?? 1.5,
               attackSpeedMultiplier: def.attackSpeedMultiplier ?? 1.5,
+              bodyScale: bodyScaleMultiplier,
             },
           },
         ]);
+        this.player.syncBodyScale?.();
         this.player.setAbilityState({
           invulnerable: true,
           form: 'revolution',
@@ -236,6 +330,11 @@ export class AbilityRuntime {
         break;
       }
       case 'velha_barreira': {
+        this.scene?.combatSystem?.cancel?.();
+        this.player?._endDash?.();
+        this.player?.body?.setVelocity?.(0, 0);
+        this.player?.body?.setVelocityX?.(0);
+        this.player?.body?.setVelocityY?.(0);
         this.velhaState = {
           phase: 'drinking',
           dosesTaken: 0,
@@ -323,10 +422,11 @@ export class AbilityRuntime {
       case 'revolucao': {
         this._revState = null;
         this.player.state.setAbilityModifiers([]);
+        this.player.syncBodyScale?.();
         this.player.clearAbilityState();
         this._removeRevolutionBackdrop();
         if (!quiet) {
-          fx?.announce('Fim da Revolução', { color: '#fca5a5', size: 30, holdMs: 450 });
+          fx?.announce('Fim da Revolução Armada', { color: '#fca5a5', size: 30, holdMs: 450 });
           fx?.ring(o.x, o.y, def.color, { radius: 80, durationMs: 360, width: 4 });
         }
         break;
@@ -490,7 +590,8 @@ export class AbilityRuntime {
     const o = this._origin();
     const playerMaxHp = this.player?.state?.effectiveStats?.maxHp ?? 85;
     const cloneHp = Math.max(1, Math.round(playerMaxHp * (cfg.hpRatio ?? 0.4)));
-    const cloneBodyScale = this.player?.state?.multipliers?.bodyScale ?? 0.72;
+    const cloneBodyScale =
+      this.player?.state?.multipliers?.bodyScale ?? CHARACTER_BODY_SCALE.SMALL;
     const ant = this.antManager.spawnAlly(o.x + (this.random() * 2 - 1) * 28, o.y, {
       lifetimeMs: cfg.lifetimeMs,
       baseDamage: cfg.baseDamage,
@@ -665,6 +766,10 @@ export class AbilityRuntime {
   }
 
   // ---- Velha Barreira (Melissa — 10 doses rápidas -> forma velha 30s, 100% cura, 3x força) -
+
+  isActionPaused() {
+    return Boolean(this.isActive() && this.velhaState?.phase === 'drinking');
+  }
 
   _updateVelhaBarreira(deltaMs) {
     const st = this.velhaState;
