@@ -70,18 +70,35 @@ export function registerSpritesheetAnimations(scene, definitions = []) {
         continue;
       }
 
-      const frames = Array.isArray(cfg.frames)
-        ? scene.anims.generateFrameNumbers(sheet.key, { frames: cfg.frames })
-        : scene.anims.generateFrameNumbers(sheet.key, {
-            start: cfg.start ?? 0,
-            end: cfg.end ?? cfg.start ?? 0,
-          });
+      let frames;
+      if (Array.isArray(cfg.frames)) {
+        const hasObjectEntries = cfg.frames.some(
+          (entry) => entry && typeof entry === 'object'
+        );
+        frames = hasObjectEntries
+          ? cfg.frames.map((entry) =>
+              entry && typeof entry === 'object'
+                ? {
+                    key: sheet.key,
+                    frame: entry.frame,
+                    duration: entry.duration ?? 0,
+                  }
+                : { key: sheet.key, frame: entry, duration: 0 }
+            )
+          : scene.anims.generateFrameNumbers(sheet.key, { frames: cfg.frames });
+      } else {
+        frames = scene.anims.generateFrameNumbers(sheet.key, {
+          start: cfg.start ?? 0,
+          end: cfg.end ?? cfg.start ?? 0,
+        });
+      }
 
       scene.anims.create({
         key: animKey,
         frames,
         frameRate: cfg.frameRate ?? 10,
         repeat: cfg.repeat ?? 0,
+        yoyo: Boolean(cfg.yoyo),
       });
       registered.push(animKey);
     }
@@ -100,6 +117,7 @@ export function resolveFighterAnimName({
   isDashing = false,
   isGrounded = true,
   velocityX = 0,
+  currentAnim = 'idle',
 } = {}) {
   if (isDead) return 'ko';
   if (hurtActive) return 'hurt';
@@ -110,7 +128,8 @@ export function resolveFighterAnimName({
 
   if (isDashing) return 'dash';
   if (!isGrounded) return 'jump';
-  if (Math.abs(velocityX) > 10) return 'walk';
+  const walkThreshold = currentAnim === 'walk' ? 4 : 14;
+  if (Math.abs(velocityX) > walkThreshold) return 'walk';
   return 'idle';
 }
 
