@@ -140,9 +140,9 @@ export class Hud {
     if (this.effectsPanel?.setInteractive) {
       this.effectsPanel.setInteractive();
       this.tooltip.attach(this.effectsPanel, () => ({
-        title: 'Bebidas Ativas',
+        title: 'Buffs Ativos (Bebidas & Especiais)',
         description:
-          'Bônus temporários ativos agora. Repetir uma bebida acumula um novo efeito com tempo próprio e cura novamente!',
+          'Bônus temporários e de fase ativos agora, incluindo bebidas e efeitos concedidos por Especiais e Supers.',
       }));
     }
 

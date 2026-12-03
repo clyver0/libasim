@@ -350,7 +350,18 @@ export class EffectsManager {
   }
 
   /** Anúncio grande no centro da tela com entrada em "pop" cartunesco e saída suave. */
-  announce(text, { color = '#facc15', sub = '', y = 150, holdMs = 1100, size = 42 } = {}) {
+  announce(
+    text,
+    {
+      color = '#facc15',
+      sub = '',
+      y = 150,
+      holdMs = 1100,
+      size = 42,
+      subSize = null,
+      subMaxWidth = 520,
+    } = {}
+  ) {
     const { scene } = this;
     if (this.disposed || !scene?.add?.text || !scene?.tweens?.add) return null;
     const width = scene.logicalWidth ?? 960;
@@ -370,17 +381,21 @@ export class EffectsManager {
       .setScale(0.2)
       .setAlpha(0);
     main.setScrollFactor?.(0);
+    const resolvedSubSize = subSize ?? Math.round(size * 0.42);
+    const resolvedSubMaxW = Math.max(160, Math.min(subMaxWidth, width - 80));
     const subtitle = sub
       ? scene.add
-          .text(width / 2, y + size * 0.85, sub, {
+          .text(width / 2, y + size * 0.65, sub, {
             fontFamily: TYPOGRAPHY.UI,
-            fontSize: `${Math.round(size * 0.42)}px`,
+            fontSize: `${resolvedSubSize}px`,
             fontStyle: 'bold',
             color: '#f8fafc',
             stroke: '#090d16',
             strokeThickness: 5,
+            align: 'center',
+            wordWrap: { width: resolvedSubMaxW, useAdvancedWrap: true },
           })
-          .setOrigin(0.5)
+          .setOrigin(0.5, 0)
           .setDepth(95)
           .setAlpha(0)
       : null;

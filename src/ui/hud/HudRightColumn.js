@@ -10,14 +10,26 @@ import { summarizeUpgradeEffects } from '../../data/upgrades.js';
 import { createIconImage } from '../IconFactory.js';
 import { drawRoundedSurface } from '../UiSurface.js';
 
+export function shouldShowEffectProgressBar(effect) {
+  if (!effect || effect.isPhaseBuff) return false;
+  return Number(effect.durationMs) > 0;
+}
+
 export function formatDetailedActiveEffects(activeEffects = []) {
   if (!Array.isArray(activeEffects) || activeEffects.length === 0) {
     return [];
   }
 
   return activeEffects.map((effect) => {
-    const details = effect.effectSummary ? `\n   ${effect.effectSummary}` : '';
-    return `${effect.name}${details}`;
+    const summaryText = effect.effectSummary ?? effect.summary ?? '';
+    const details = summaryText ? `\n   ${summaryText}` : '';
+    const prefix =
+      effect.sourceType === 'super'
+        ? '★ '
+        : effect.sourceType === 'special'
+          ? '✦ '
+          : '';
+    return `${prefix}${effect.name}${details}`;
   });
 }
 
@@ -54,6 +66,7 @@ export class HudRightColumn {
     this.upgradesPanelHeight = 56;
     this.lastUpgradesCount = -1;
     this.currentUpgrades = [];
+    this._effectEntryTexts = [];
 
     // Painel de bebidas ativas
     this.effectsPanelGfx = scene.add.graphics?.()?.setDepth?.(19) ?? null;
@@ -171,12 +184,33 @@ export class HudRightColumn {
       this.effectsPanel,
       this.effectsIcon,
       this.effectsText,
+      ...this._effectEntryTexts,
       this.upgradesPanelGfx,
       this.upgradesPanel,
       this.upgradesIcon,
       this.upgradesTitle,
       this.upgradesListText,
     ];
+  }
+
+  _getOrCreateEffectEntryText(idx) {
+    if (!this._effectEntryTexts[idx]) {
+      const txt = this.scene.add
+        .text(this.x + 30, this.topY + 8, '', {
+          fontFamily: TYPOGRAPHY.UI,
+          fontSize: '12px',
+          color: '#f1f5f9',
+          stroke: '#020617',
+          strokeThickness: 2.5,
+          lineSpacing: 3,
+          wordWrap: { width: this.width - 40 },
+        })
+        .setDepth(21)
+        .setVisible(false);
+      txt?.setScrollFactor?.(0);
+      this._effectEntryTexts[idx] = txt;
+    }
+    return this._effectEntryTexts[idx];
   }
 
   layout() {
@@ -218,12 +252,63 @@ export class HudRightColumn {
       this.effectsPanel.setVisible(false);
       this.effectsIcon?.setVisible?.(false);
       this.effectsText.setVisible(false);
+      for (const entryTxt of this._effectEntryTexts) {
+        entryTxt?.setVisible?.(false);
+      }
     } else {
       const accentColor =
         activeEffects[activeEffects.length - 1]?.color ?? 0x38bdf8;
-      this.effectsText.setText(detailedLines.join('\n\n')).setVisible(true);
-      const textH = this.effectsText.height || detailedLines.length * 36;
-      const boxH = Math.max(42, textH + 22);
+      // Mantém effectsText atualizado para compatibilidade, mas renderiza por item para evitar sobreposição
+      this.effectsText.setText(detailedLines.join('\n\n')).setVisible(false);
+
+      const barX = this.x + 30;
+      const barW = this.width - 42;
+      const g = this.effectsBarsGfx;
+      g?.clear?.();
+
+      let cursorY = this.topY + 8;
+      let drewAnyBar = false;
+
+      activeEffects.forEach((effect, idx) => {
+        const entryText = this._getOrCreateEffectEntryText(idx);
+        const label = detailedLines[idx] ?? '';
+        entryText
+          ?.setPosition?.(this.x + 30, cursorY)
+          ?.setText?.(label)
+          ?.setVisible?.(true);
+
+        const lineCount = Math.max(1, label.split('\n').length);
+        const entryH = entryText?.height || lineCount * 16;
+        cursorY += entryH;
+
+        if (shouldShowEffectProgressBar(effect) && g?.fillRoundedRect) {
+          const remainingMs = Math.max(0, Number(effect?.remainingMs) || 0);
+          const durationMs = Math.max(1, Number(effect?.durationMs) || 1);
+          const progress = Math.max(0, Math.min(1, remainingMs / durationMs));
+          const barY = Math.round(cursorY + 4);
+          const barColor = effect?.color ?? 0x38bdf8;
+
+          g.fillStyle(0x000000, 0.5);
+          g.fillRoundedRect(barX, barY, barW, 4, 2);
+          const fillW = Math.round(barW * progress);
+          if (fillW > 0) {
+            g.fillStyle(barColor, 0.98);
+            g.fillRoundedRect(barX, barY, fillW, 4, 2);
+          }
+          drewAnyBar = true;
+          cursorY += 10;
+        }
+
+        if (idx < activeEffects.length - 1) {
+          cursorY += 8;
+        }
+      });
+
+      for (let i = activeEffects.length; i < this._effectEntryTexts.length; i += 1) {
+        this._effectEntryTexts[i]?.setVisible?.(false);
+      }
+
+      const boxH = Math.max(42, Math.ceil(cursorY - this.topY + 10));
       this.effectsPanelHeight = boxH;
 
       drawRoundedSurface(
@@ -243,33 +328,7 @@ export class HudRightColumn {
       this.effectsPanelGfx?.setVisible?.(true);
       this.effectsPanel.setSize(this.width, boxH).setVisible(true);
       this.effectsIcon?.setVisible?.(true);
-
-      if (this.effectsBarsGfx?.clear) {
-        const g = this.effectsBarsGfx;
-        g.clear();
-        const barX = this.x + 30;
-        const barW = this.width - 42;
-        const count = activeEffects.length;
-        const topY = this.topY + 8;
-        const stepY = count > 0 ? textH / count : 36;
-
-        activeEffects.forEach((effect, idx) => {
-          const remainingMs = Math.max(0, Number(effect?.remainingMs) || 0);
-          const durationMs = Math.max(1, Number(effect?.durationMs) || 1);
-          const progress = Math.max(0, Math.min(1, remainingMs / durationMs));
-          const barY = Math.round(topY + (idx + 1) * stepY - 6);
-          const barColor = effect?.color ?? 0x38bdf8;
-
-          g.fillStyle(0x000000, 0.5);
-          g.fillRoundedRect(barX, barY, barW, 4, 2);
-          const fillW = Math.round(barW * progress);
-          if (fillW > 0) {
-            g.fillStyle(barColor, 0.98);
-            g.fillRoundedRect(barX, barY, fillW, 4, 2);
-          }
-        });
-        g.setVisible(true);
-      }
+      g?.setVisible?.(drewAnyBar);
     }
     this.layout();
   }
