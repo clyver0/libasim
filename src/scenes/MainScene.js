@@ -476,6 +476,10 @@ export class MainScene extends Phaser.Scene {
     return this._getCameraDirector().triggerSpecialDramaticFocus(options);
   }
 
+  _triggerSpecialZoomOnly(options = {}) {
+    return this._getCameraDirector().triggerSpecialZoomOnly(options);
+  }
+
   _getActiveBossSnapshot() {
     return this._getBossController().getActiveBossSnapshot();
   }
@@ -545,6 +549,8 @@ export class MainScene extends Phaser.Scene {
     }
 
     if (this._getCameraDirector().stepSpecialFreeze(delta)) {
+      this.player?._updateSpriteVisual?.();
+      this.effects?.update?.(delta);
       return;
     }
 
@@ -576,6 +582,8 @@ export class MainScene extends Phaser.Scene {
       }
       if (specialPaused) this.specialRuntime.update(delta);
       if (abilityPaused) this.abilityRuntime.update(delta);
+      this.player?._updateSpriteVisual?.();
+      this._getCameraDirector().stepCameraImpactDuringPause(delta);
       this.effects?.update?.(delta);
       this.hud?.update?.(this.player.state);
       const stillPaused =

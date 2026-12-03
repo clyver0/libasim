@@ -8,6 +8,17 @@ import { spawnFloatingText } from '../../ui/EffectsManager.js';
 import { getEntityOrigin } from '../../utils/entityBounds.js';
 
 /**
+ * Agrega todos os buffs ativos para exibição unificada na HUD:
+ * bebidas ativas + buffs de especiais (1–3) + buff do Super (6/6).
+ */
+export function collectActiveHudEffects(scene) {
+  const drinkEffects = scene?.drinkEffectManager?.getActiveEffects?.() ?? [];
+  const specialBuffs = scene?.specialRuntime?.getActiveBuffs?.() ?? [];
+  const abilityBuffs = scene?.abilityRuntime?.getActiveBuffs?.() ?? [];
+  return [...drinkEffects, ...specialBuffs, ...abilityBuffs];
+}
+
+/**
  * Controlador de bebidas e embriaguez da MainScene:
  * - Spawn, atração magnética, coleta, expiração e limpeza de bebidas
  * - Feedback visual/sonoro de coleta e sinergia (modo de força do Açougue)
@@ -16,6 +27,7 @@ import { getEntityOrigin } from '../../utils/entityBounds.js';
 export class DrinkEncounterController {
   constructor(scene) {
     this.scene = scene;
+    this._hadSpecialOrAbilityBuffs = false;
   }
 
   spawnDrink(spawnRequest) {
@@ -146,13 +158,13 @@ export class DrinkEncounterController {
     scene.acougueHeatOverlay?.setAlpha(powerStacks * 0.042);
     scene.acougueHeatOverlay?.setVisible(powerStacks > 0);
     scene.lastPlayerHp = scene.player.state.currentHp;
-    const specialBuffs = scene.characterSpecialRuntime?.getActiveBuffs?.() ?? [];
+    const allActiveEffects = collectActiveHudEffects(scene);
     scene.hud.update(
       scene.player.state.getSnapshot(),
       scene.spawnSystem.getSnapshot(),
-      [...activeEffects, ...specialBuffs],
+      allActiveEffects,
       {
-        bossSnapshot: scene.boss ? scene.boss.state.getSnapshot() : null,
+        bossSnapshot: scene._getActiveBossSnapshot?.() ?? (scene.boss ? scene.boss.state.getSnapshot() : null),
       }
     );
   }
@@ -208,9 +220,18 @@ export class DrinkEncounterController {
       delta,
       scene.player.state
     );
-    if (expiredDrinkEffects.length > 0 || hadActiveDrinkEffects) {
+    const hasSpecialOrAbilityBuffs =
+      (scene.specialRuntime?.getActiveBuffs?.()?.length ?? 0) > 0 ||
+      (scene.abilityRuntime?.getActiveBuffs?.()?.length ?? 0) > 0;
+    if (
+      expiredDrinkEffects.length > 0 ||
+      hadActiveDrinkEffects ||
+      hasSpecialOrAbilityBuffs ||
+      this._hadSpecialOrAbilityBuffs
+    ) {
       this.syncPlayerDrinkFeedback();
     }
+    this._hadSpecialOrAbilityBuffs = hasSpecialOrAbilityBuffs;
 
     // Pós-processamento de embriaguez proporcional às bebidas ativas e à raridade/duração
     const activeDrinkEffects = scene.drinkEffectManager.getActiveEffects();

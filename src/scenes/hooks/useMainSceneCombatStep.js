@@ -1,6 +1,7 @@
 import { SOUND_KEYS } from '../../audio/SoundBank.js';
 import { ATTACK_TYPES } from '../../data/attacks.js';
 import { drawCombatSlashEffect } from '../../ui/ArenaBackdrop.js';
+import { collectActiveHudEffects } from '../controllers/DrinkEncounterController.js';
 
 /**
  * Hooks do ciclo de frame (`update`) para leitura de intenção com buffer de hitstop,
@@ -275,7 +276,7 @@ export function checkPlayerHurtAndDrawHitboxes(scene) {
     scene.hud.update(
       snap,
       scene.spawnSystem.getSnapshot(),
-      scene.drinkEffectManager?.getActiveEffects() ?? [],
+      collectActiveHudEffects(scene),
       {
         bossSnapshot: scene._getActiveBossSnapshot(),
       }
