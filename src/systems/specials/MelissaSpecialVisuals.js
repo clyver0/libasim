@@ -53,11 +53,12 @@ export class MelissaSpecialVisuals {
       baladaNodes.push(lightsGfx);
     }
 
-    const savedPlayerPose = player
+    const danceTarget = player?.visual ?? player?.sprite ?? player;
+    const savedPlayerPose = danceTarget
       ? {
-          rotation: player.rotation ?? 0,
-          scaleX: player.scaleX ?? 1,
-          scaleY: player.scaleY ?? 1,
+          rotation: danceTarget.rotation ?? 0,
+          scaleX: danceTarget.scaleX ?? 1,
+          scaleY: danceTarget.scaleY ?? 1,
         }
       : null;
 
@@ -183,18 +184,19 @@ export class MelissaSpecialVisuals {
     state.elapsedMs += Math.max(0, deltaMs);
     this._renderMiloBaladaFrame(state.elapsedMs);
 
-    // Leve balanço ritmado de dança na Melissa
+    // Leve balanço ritmado de dança na Melissa (no sprite real `player.visual`)
     const { player, savedPlayerPose } = state;
-    if (player && savedPlayerPose) {
+    const danceTarget = player?.visual ?? player?.sprite ?? player;
+    if (danceTarget && savedPlayerPose) {
       const beat = state.elapsedMs * 0.015;
-      if (typeof player.setRotation === 'function') {
-        player.setRotation(savedPlayerPose.rotation + Math.sin(beat) * 0.07);
+      if (typeof danceTarget.setRotation === 'function') {
+        danceTarget.setRotation(savedPlayerPose.rotation + Math.sin(beat) * 0.08);
       } else {
-        player.rotation = savedPlayerPose.rotation + Math.sin(beat) * 0.07;
+        danceTarget.rotation = savedPlayerPose.rotation + Math.sin(beat) * 0.08;
       }
-      if (typeof player.setScale === 'function') {
-        const bounce = 1 + Math.abs(Math.sin(beat)) * 0.04;
-        player.setScale(savedPlayerPose.scaleX, savedPlayerPose.scaleY * bounce);
+      if (typeof danceTarget.setScale === 'function') {
+        const bounce = 1 + Math.abs(Math.sin(beat)) * 0.05;
+        danceTarget.setScale(savedPlayerPose.scaleX, savedPlayerPose.scaleY * bounce);
       }
     }
 
@@ -213,14 +215,15 @@ export class MelissaSpecialVisuals {
     if (!state) return;
     this.activeBalada = null;
 
-    if (state.player && state.savedPlayerPose) {
-      if (typeof state.player.setRotation === 'function') {
-        state.player.setRotation(state.savedPlayerPose.rotation);
+    const danceTarget = state.player?.visual ?? state.player?.sprite ?? state.player;
+    if (danceTarget && state.savedPlayerPose) {
+      if (typeof danceTarget.setRotation === 'function') {
+        danceTarget.setRotation(state.savedPlayerPose.rotation);
       } else {
-        state.player.rotation = state.savedPlayerPose.rotation;
+        danceTarget.rotation = state.savedPlayerPose.rotation;
       }
-      if (typeof state.player.setScale === 'function') {
-        state.player.setScale(state.savedPlayerPose.scaleX, state.savedPlayerPose.scaleY);
+      if (typeof danceTarget.setScale === 'function') {
+        danceTarget.setScale(state.savedPlayerPose.scaleX, state.savedPlayerPose.scaleY);
       }
     }
 
@@ -241,16 +244,33 @@ export class MelissaSpecialVisuals {
       Boolean(this.scene.textures?.exists?.('sprite_paulo')) &&
       typeof this.scene.add.sprite === 'function';
 
+    const melissaSprite = player?.visual;
+    const melissaHeight =
+      melissaSprite && Number.isFinite(melissaSprite.displayHeight) && melissaSprite.displayHeight > 0
+        ? melissaSprite.displayHeight
+        : 0;
+    const pauloFootY =
+      melissaSprite && Number.isFinite(melissaSprite.y)
+        ? melissaSprite.y
+        : baseY + 22;
+
     let paulo;
+    let tagOffsetY = baseY - 40;
     if (usePauloSprite) {
       paulo = this._track(
         this.scene.add
-          .sprite(startX, baseY + 22, 'sprite_paulo', 0)
+          .sprite(startX, pauloFootY, 'sprite_paulo', 0)
           .setOrigin(0.5, 122 / 128)
-          .setScale(0.58)
           .setFlipX(dir > 0)
           .setDepth(42)
       );
+      const frameH = paulo.height || 128;
+      const pauloScale =
+        melissaHeight > 0
+          ? melissaHeight / frameH
+          : Math.abs(melissaSprite?.scaleY ?? 0.9);
+      paulo.setScale(pauloScale);
+      tagOffsetY = pauloFootY - frameH * pauloScale - 8;
       if (this.scene.anims?.exists?.('sprite_paulo:walk_gift')) {
         paulo.play?.('sprite_paulo:walk_gift', true);
       }
@@ -289,7 +309,7 @@ export class MelissaSpecialVisuals {
     const tag = this.scene.add?.text
       ? this._track(
           this.scene.add
-            .text(startX, baseY - 40, 'Paulo', {
+            .text(startX, tagOffsetY, 'Paulo', {
               fontFamily: TYPOGRAPHY.UI,
               fontSize: '11px',
               fontStyle: 'bold',

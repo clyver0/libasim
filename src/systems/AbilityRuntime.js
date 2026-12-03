@@ -91,7 +91,13 @@ export class AbilityRuntime {
     if (typeof this.scene?._triggerSpecialDramaticFocus === 'function') {
       const def = this.definition;
       const o = this._origin();
-      this.player.playSpecialPose?.('special', 2000);
+      const isVelhaBarreira = def?.id === 'velha_barreira';
+      this.player.playSpecialPose?.('special', isVelhaBarreira ? 1000 : 2000);
+      this.effects?.announce?.(`${(def?.name ?? 'SUPER').toUpperCase()}!`, {
+        color: def?.colorHex ?? '#facc15',
+        size: 52,
+        holdMs: isVelhaBarreira ? 1000 : 1800,
+      });
       this.effects?.ring?.(o.x, o.y, def?.color ?? 0xfacc15, {
         radius: 155,
         durationMs: 520,
@@ -101,6 +107,8 @@ export class AbilityRuntime {
       this.scene._triggerSpecialDramaticFocus({
         isSuper: true,
         direction: this.player.facing ?? 1,
+        pauseMs: isVelhaBarreira ? 1000 : null,
+        holdAfterPauseMs: isVelhaBarreira ? (def?.doseSequenceMs ?? 2200) : null,
         onComplete: () => {
           if (!this.player?.isDead?.() && !this.system?.isActive?.()) {
             this.system.state = 'ready';
@@ -790,6 +798,9 @@ export class AbilityRuntime {
 
       if (st.dosesTaken >= st.totalDoses) {
         st.phase = 'old_form';
+        if (this.scene?._cameraImpact) {
+          this.scene._cameraImpact.holdTimerMs = 0;
+        }
         // Cura 100% do HP, fica mais lenta e 3x mais forte durante os 30 segundos!
         const maxHp = this.player.state.effectiveStats.maxHp;
         this.player.state.heal(maxHp);

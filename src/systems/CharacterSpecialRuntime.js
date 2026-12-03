@@ -121,7 +121,7 @@ export class CharacterSpecialRuntime {
     return { worldTimeScale: 1, playerTimeScale: 1 };
   }
 
-  /** Retorna buffs temporários de especiais ativos no formato consumido pela HUD. */
+  /** Retorna buffs temporários e de fase de especiais ativos no formato consumido pela HUD. */
   getActiveBuffs() {
     const buffs = [];
     if (
@@ -131,22 +131,91 @@ export class CharacterSpecialRuntime {
       buffs.push({
         id: 'pisa_ligeiro_formiga',
         name: this.activeTransform.name ?? 'Pisa Ligeiro',
+        sourceType: 'special',
         remainingMs: this.activeTransform.remainingMs,
         durationMs: this.activeTransform.durationMs ?? 5000,
         color: this.activeTransform.color ?? 0xf59e0b,
         colorHex: this.activeTransform.colorHex ?? '#f59e0b',
+        effectSummary: '+100% VEL. / ATQ.',
         summary: '+100% VEL. / ATQ.',
       });
     }
+    if (
+      this.activeTransform?.type === 'tonegi_cheese_slowmo' &&
+      this.activeTransform.remainingMs > 0
+    ) {
+      buffs.push({
+        id: 'queijo_com_pelos',
+        name: this.activeTransform.name ?? 'O que você faria nesta situação?',
+        sourceType: 'special',
+        remainingMs: this.activeTransform.remainingMs,
+        durationMs: this.activeTransform.durationMs ?? 5000,
+        color: this.activeTransform.color ?? 0xfacc15,
+        colorHex: this.activeTransform.colorHex ?? '#facc15',
+        effectSummary: 'Câmera lenta no mundo',
+        summary: 'Câmera lenta no mundo',
+      });
+    }
     if (this.isButcherGiantActive()) {
+      const summary = '4× TAMANHO | 1/3 VEL. | 1/2 ATQ.';
       buffs.push({
         id: 'gigante_da_usp',
-        name: 'Gigante da USP',
+        name: this.activeGiant.name ?? 'Gigante da USP',
+        sourceType: 'special',
         remainingMs: this.activeGiant.remainingMs,
         durationMs: this.activeGiant.durationMs ?? 12000,
-        color: 0xef4444,
-        colorHex: '#ef4444',
-        summary: '4× TAMANHO | 1/3 VEL. | 1/2 ATQ.',
+        color: this.activeGiant.color ?? 0xef4444,
+        colorHex: this.activeGiant.colorHex ?? '#ef4444',
+        effectSummary: summary,
+        summary,
+      });
+    }
+    if (this.phaseStacks.miloSlowStacks > 0) {
+      const slowPct = Math.round((1 - this.getEnemySlowMultiplier()) * 100);
+      const summary = `Inimigos -${slowPct}% VEL. (x${this.phaseStacks.miloSlowStacks})`;
+      buffs.push({
+        id: 'milo_hoje',
+        name: 'MILO HOJE',
+        sourceType: 'special',
+        isPhaseBuff: true,
+        remainingMs: 1,
+        durationMs: 1,
+        color: 0xec4899,
+        colorHex: '#ec4899',
+        effectSummary: summary,
+        summary,
+      });
+    }
+    if (this.phaseStacks.paulissaStacks > 0) {
+      const pct = this.phaseStacks.paulissaStacks * 5;
+      const summary = `+${pct}% Revendedor (x${this.phaseStacks.paulissaStacks})`;
+      buffs.push({
+        id: 'paulissa',
+        name: 'PAULISSA',
+        sourceType: 'special',
+        isPhaseBuff: true,
+        remainingMs: 1,
+        durationMs: 1,
+        color: 0xa855f7,
+        colorHex: '#a855f7',
+        effectSummary: summary,
+        summary,
+      });
+    }
+    if (this.phaseStacks.wokeStacks > 0) {
+      const pct = this.phaseStacks.wokeStacks * 5;
+      const summary = `+${pct}% Bebidas/Raridade (x${this.phaseStacks.wokeStacks})`;
+      buffs.push({
+        id: 'privilegio_woke',
+        name: 'PRIVILÉGIO WOKE',
+        sourceType: 'special',
+        isPhaseBuff: true,
+        remainingMs: 1,
+        durationMs: 1,
+        color: 0xf43f5e,
+        colorHex: '#f43f5e',
+        effectSummary: summary,
+        summary,
       });
     }
     return buffs;
@@ -186,6 +255,9 @@ export class CharacterSpecialRuntime {
     if (typeof this.isSpecialBlocked === 'function' && this.isSpecialBlocked()) {
       return true;
     }
+    if (this.scene?.cameraDirector?.isSpecialFreezeActive?.()) {
+      return true;
+    }
     return Boolean(this.scene?.abilityRuntime?.blocksSpecialSlots?.());
   }
 
@@ -199,6 +271,78 @@ export class CharacterSpecialRuntime {
     const cost = spec.costSegments ?? slot;
     if (this.meter && !this.meter.spend(cost)) {
       return false;
+    }
+
+    if (spec.effectType === 'melissa_milo_hoje') {
+      this.scene?._triggerSpecialZoomOnly?.({
+        isSuper: false,
+        direction: this.player.facing ?? 1,
+        holdMs: spec.danceDurationMs ?? 2200,
+      });
+      return this._executeSpecial(spec);
+    }
+
+    if (
+      spec.effectType === 'melissa_paulissa' &&
+      typeof this.scene?._triggerSpecialDramaticFocus === 'function'
+    ) {
+      const origin = this.player.getCombatOrigin?.() ?? {
+        x: this.player.x ?? 0,
+        y: this.player.y ?? 0,
+      };
+      this.player.playSpecialPose?.('special', 2200);
+      this.effects?.announce?.(`${(spec.name ?? 'PAULISSA').toUpperCase()}!`, {
+        color: spec.colorHex ?? '#a855f7',
+        size: 42,
+        holdMs: 1100,
+      });
+      this.effects?.ring?.(origin.x, origin.y, spec.color ?? 0xa855f7, {
+        radius: 115,
+        durationMs: 420,
+        width: 5,
+      });
+      this.effects?.flash?.(160, 255, 255, 255);
+      this.scene._triggerSpecialDramaticFocus({
+        isSuper: false,
+        direction: this.player.facing ?? 1,
+        pauseMs: 2200,
+        midwayDelayMs: 1000,
+        onMidway: () => {
+          if (!this.player?.isDead?.()) {
+            this._executeSpecial(spec);
+          }
+        },
+      });
+      return true;
+    }
+
+    if (typeof this.scene?._triggerSpecialDramaticFocus === 'function') {
+      const origin = this.player.getCombatOrigin?.() ?? {
+        x: this.player.x ?? 0,
+        y: this.player.y ?? 0,
+      };
+      this.player.playSpecialPose?.('special', 1200);
+      this.effects?.announce?.(`${(spec.name ?? 'ESPECIAL').toUpperCase()}!`, {
+        color: spec.colorHex ?? '#38bdf8',
+        size: 42,
+        holdMs: 1150,
+      });
+      this.effects?.ring?.(origin.x, origin.y, spec.color ?? 0x38bdf8, {
+        radius: 115,
+        durationMs: 420,
+        width: 5,
+      });
+      this.effects?.flash?.(160, 255, 255, 255);
+      this.scene._triggerSpecialDramaticFocus({
+        isSuper: false,
+        direction: this.player.facing ?? 1,
+        onComplete: () => {
+          if (!this.player?.isDead?.()) {
+            this._executeSpecial(spec);
+          }
+        },
+      });
+      return true;
     }
 
     return this._executeSpecial(spec);
@@ -665,10 +809,14 @@ export class CharacterSpecialRuntime {
           giftName: granted?.name ?? '+5% Revendedor',
           effects: this.effects,
         });
-        this.effects?.announce?.(
-          granted ? `PAULISSA! +${granted.name}` : 'PAULISSA! +5% REVENDEDOR',
-          { color: spec.colorHex, size: 34, holdMs: 1050 }
-        );
+        this.effects?.announce?.('PAULISSA!', {
+          color: spec.colorHex,
+          sub: granted ? `+${granted.name}` : '+5% REVENDEDOR',
+          size: 40,
+          subSize: 16,
+          subMaxWidth: 420,
+          holdMs: 1200,
+        });
         this.effects?.ring?.(origin.x, origin.y, spec.color, { radius: 110, durationMs: 420 });
         return true;
       }
