@@ -95,7 +95,16 @@ export class PhaseShopProgressionController {
   handlePhaseChanged(transition) {
     const scene = this.scene;
     if (!transition?.phase) return;
-    scene.specialRuntime?.clearPhaseStacks?.();
+    scene.specialRuntime?.reset?.();
+    scene.abilityRuntime?.endActive?.('phase_change');
+    scene.cssOverlay?.hide?.();
+    if (scene.physics?.world) {
+      scene.physics.world.timeScale = 1;
+    }
+    if (scene.player?.state) {
+      scene.drinkEffectManager?.clear?.(scene.player.state);
+      scene._syncPlayerDrinkFeedback?.();
+    }
     scene.audio?.play(SOUND_KEYS.PHASE_UP);
     scene._triggerHitstop(CINEMATIC_CONFIG.MILESTONE_HITSTOP_MS);
     scene.effects?.phaseTransition(transition.phase);

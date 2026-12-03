@@ -211,6 +211,18 @@ export class AbilityRuntime {
     }
   }
 
+  /** Encerra habilidade ativa na troca de fase preservando progresso/barra de especial. */
+  endActive(reason = 'phase_change') {
+    if (!this.system) return;
+    if (this.system.isActive()) {
+      this.system.end(reason);
+    }
+    this._removeConfetti();
+    this._removeRevolutionBackdrop();
+    this.drunkEffect?.setOverrideIntensity?.(null);
+    this.melissaVisuals?.clear?.();
+  }
+
   /** Reinício/saída da run: encerra qualquer efeito ativo e zera a máquina de estados. */
   reset() {
     if (!this.system) return;
