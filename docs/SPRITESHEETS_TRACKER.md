@@ -55,9 +55,11 @@ Este documento mantém o inventário vivo de **todos** os spritesheets solicitad
   - [x] `public/characters/tonegi_mobi_sheet.png`: **CONCLUÍDO E INTEGRADO** (`512×256`, `2×2` = 4 frames `256×128` — Tonegi dirigindo o **Fiat Mobi cinza** com turbo ciano, integrado em `EXTRA_SPRITESHEETS.tonegi_mobi` e `PlayerRenderer.js` no Especial 3 *MOBIZILLA* com fallback para `drawFiatMobi`).
   - [ ] Música + vídeo da bandeira do comunismo (+ segundo exato do beat drop) para o Super *Revolução* (**aguardando envio do criador**).
 
-### 3.3. Melissa v2 (Refeita Gótica) — CONCLUÍDA E INTEGRADA (`32/32f`)
+### 3.3. Melissa v2 (Refeita Gótica) — CONCLUÍDA E INTEGRADA (`32/32f`) | EXTRAS PENDENTES
 - **Arquivo no jogo:** `public/characters/melissa_sheet.png` (`512×1024`, `8×4` = 32 frames) + `public/characters/melissa.png` (`192×192` portrait)
 - **Visual aplicado:** Silhueta chibi macia e menos musculosa, rosto mais bochechudo, pele bem branca, batom preto, cabelos longos escuros ondulados, top gótico com cruz, **saia preta plissada gótica**, meias escuras e coturnos.
+- **Extras agendados:**
+  - [ ] `public/characters/melissa_pony_sheet.png`: **AGENDADO** — spritesheet da **Melissa andando de Pônei** (Especial 3), mantendo o visual gótico da Melissa v2 montada em um pônei em galope (`2×2` = 4 frames olhando para a direita).
 - **Folhas geradas & integradas:**
   - [x] **Sheet A (`2×4`):** `idle` (4f) + `walk` (4f) — `gothic_girl_spritesheet_v2_1796202980813.jpg`
   - [x] **Sheet B (`2×4`):** `jump` (2f) + `dash` (2f) + `light` (4f) — `gothic_girl_actions_spritesheet_v2_1796203083931.jpg`

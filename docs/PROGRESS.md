@@ -665,6 +665,15 @@ Status: Implementada (aguardando execução dos testes Vitest e validação manu
 - [x] Testes unitários atualizados em `tests/specials_and_characters.test.js` e `tests/specials_and_kits.test.js`.
 - [ ] Geração do spritesheet expandido `public/characters/tonegi_ant_sheet.png` (bloqueada por `HTTP 429`, registrada em `docs/SPRITESHEETS_TRACKER.md`).
 
+## Issue #5 — Especiais: Carga 3x, Pausa/Zoom Dramático e Buffs na HUD
+
+Status: Implementada e validada com testes unitários Vitest (aguardando validação manual pelo usuário).
+
+- [x] **Rebalanceamento de Carga (`3x`):** ganhos por acerto em `SpecialMeterSystem` divididos exatamente por `3` (`CHARGE_DIVISOR: 3`).
+- [x] **Pausa Dramática e Zoom Cinematográfico:** implementado `triggerSpecialDramaticFocus`, `triggerSpecialZoomOnly`, `stepSpecialFreeze` e `stepCameraImpactDuringPause` em `CameraDirector` + `MainScene` (`1.2s / 1.45x` para Especiais 1–3; `2.0s / 1.75x` para Super 6/6) com retorno suave a `1.0x`; na Melissa: **MILO HOJE** com zoom simultâneo à dança/luzes sem pausa extra, **PAULISSA** com `1s` parada sob zoom antes do Paulo (`2.2s` total) e **Velha Barreira** com `1s` de pausa inicial + zoom `1.75x` mantido durante a animação bebendo.
+- [x] **Integração de Buffs na HUD:** todos os buffs temporários de especiais, stacks de fase da Melissa e buffs de Supers ativos aparecem no painel de buffs (`HudRightColumn`) com layout por item sem sobreposição e sem barra de progresso em buffs de fase; corrigidas referências legadas `characterSpecialRuntime` → `specialRuntime`.
+- [x] **Testes automatizados executados:** `npx vitest run tests/specials_rebalance_camera_hud.test.js` (8/8 passando). Observação: falhas pré-existentes não relacionadas permanecem em `tests/phase10.test.js`, `tests/specials_and_characters.test.js` e `tests/specials_and_kits.test.js`.
+
 ## Regras de atualização
 
 Ao finalizar uma tarefa:
