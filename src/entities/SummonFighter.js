@@ -1,3 +1,4 @@
+import { SOUND_KEYS } from '../audio/SoundBank.js';
 import { DamageCalculator } from '../combat/DamageCalculator.js';
 import { Hitbox } from '../combat/Hitbox.js';
 import { PHYSICS } from '../constants/physics.js';
@@ -108,6 +109,8 @@ export class SummonFighter {
     this.animTimeMs = Math.random() * 400;
     this.flashTimerMs = 0;
     this.hurtTimerMs = 0;
+    this.pitRecoveryTimerMs = 0;
+    this.pitContactLocked = false;
     this.attackCooldownMs = 220;
     this.attackAnimTimerMs = 0;
     this.attackPose = 'idle';
@@ -321,16 +324,94 @@ export class SummonFighter {
     return holes.some((h) => probeX >= h.left - 8 && probeX <= h.right + 8);
   }
 
+  handlePitFall({ groundTopY = 500, safeLandingX = null } = {}) {
+    if (this.dead || this.destroyed || this.boarded) {
+      return { triggered: false, damaged: false, damageApplied: 0 };
+    }
+
+    const pitCfg = PHYSICS.PIT_HAZARD;
+    const protectedFromDamage =
+      this.pitContactLocked || this.pitRecoveryTimerMs > 0;
+
+    this.pitContactLocked = true;
+
+    let damageApplied = 0;
+    let damaged = false;
+    if (!protectedFromDamage) {
+      this.pitRecoveryTimerMs = pitCfg.RECOVERY_PROTECTION_MS;
+      this.flashTimerMs = 240;
+      this.hurtTimerMs = 230;
+      const beforeHp = this.currentHp;
+      this.currentHp = Math.max(0, this.currentHp - pitCfg.DAMAGE);
+      damageApplied = Math.max(0, beforeHp - this.currentHp);
+      damaged = damageApplied > 0;
+      this._redrawHpBar();
+    }
+
+    if (this.currentHp <= 0) {
+      this.body?.setVelocityX?.(0);
+      this.body?.setVelocityY?.(0);
+      this._redrawVisual();
+      this.kill('pit');
+      return { triggered: true, damaged, damageApplied, fatal: true };
+    }
+
+    const bodyHeight = this.body?.height ?? 48;
+    const halfWidth = this.body?.halfWidth ?? 14;
+    if (this.body) {
+      this.body.y = groundTopY - bodyHeight - 6;
+    }
+    const centerX = (this.body?.x ?? this.collider?.x ?? 0) + halfWidth;
+    const desiredVx =
+      typeof safeLandingX === 'number' && safeLandingX > centerX
+        ? Math.min(
+            430,
+            Math.max(pitCfg.BOUNCE_FORWARD_VX, (safeLandingX - centerX) * 2.1)
+          )
+        : pitCfg.BOUNCE_FORWARD_VX;
+
+    this.facing = 1;
+    this.body?.setVelocityX?.(desiredVx);
+    this.body?.setVelocityY?.(pitCfg.BOUNCE_VELOCITY_Y);
+    this.syncVisualToBody();
+    this._redrawVisual();
+
+    return { triggered: true, damaged, damageApplied, fatal: false };
+  }
+
   _tryRecoverFromOutOfBounds(pos, layout, cameraScrollX) {
     if (!this.owner || this.owner.isDead?.()) return;
     const groundY = layout?.ground
       ? layout.ground.y - layout.ground.height / 2
       : 500;
-    const fellInPit = pos.y > groundY + 75;
+    const box = this.getHurtbox();
+    const fellInPit =
+      box.y + box.height >=
+      groundY + PHYSICS.PIT_HAZARD.TRIGGER_DEPTH_BELOW_GROUND;
+
+    if (fellInPit) {
+      const centerX = box.x + box.width / 2;
+      const safeLandingX =
+        this.scene?.trackSystem?.findSafeGroundXAfter?.(centerX) ?? null;
+      const pitResult = this.handlePitFall({
+        groundTopY: groundY,
+        safeLandingX,
+      });
+      if (pitResult.triggered) {
+        if (pitResult.damaged) {
+          this.scene?.audio?.play?.(SOUND_KEYS.PIT_BOUNCE);
+        }
+        this.scene?.effects?.pitBounce?.(
+          this.getCombatOrigin(),
+          pitResult.damaged
+        );
+      }
+      return;
+    }
+
     const tooFarBehind =
       typeof cameraScrollX === 'number' && pos.x < cameraScrollX - 240;
-
-    if (!fellInPit && !tooFarBehind) return;
+    if (!tooFarBehind) return;
 
     const ownerPos = this.owner.getCombatOrigin();
     const targetX = ownerPos.x + this.formationOffsetX * 0.5;
@@ -362,6 +443,12 @@ export class SummonFighter {
     if (this.hurtTimerMs > 0) {
       this.hurtTimerMs = Math.max(0, this.hurtTimerMs - deltaMs);
     }
+    if (this.pitRecoveryTimerMs > 0) {
+      this.pitRecoveryTimerMs = Math.max(0, this.pitRecoveryTimerMs - deltaMs);
+    }
+    if (this.isGrounded()) {
+      this.pitContactLocked = false;
+    }
     if (this.attackCooldownMs > 0) {
       this.attackCooldownMs = Math.max(0, this.attackCooldownMs - deltaMs);
     }
@@ -379,6 +466,7 @@ export class SummonFighter {
 
     const pos = this.getCombatOrigin();
     this._tryRecoverFromOutOfBounds(pos, layout, cameraScrollX);
+    if (this.dead) return;
 
     if (this.hurtTimerMs > 0) {
       this._redrawVisual();
