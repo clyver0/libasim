@@ -674,6 +674,15 @@ Status: Implementada e validada com testes unitários Vitest (aguardando valida�
 - [x] **Integração de Buffs na HUD:** todos os buffs temporários de especiais, stacks de fase da Melissa e buffs de Supers ativos aparecem no painel de buffs (`HudRightColumn`) com layout por item sem sobreposição e sem barra de progresso em buffs de fase; corrigidas referências legadas `characterSpecialRuntime` → `specialRuntime`.
 - [x] **Testes automatizados executados:** `npx vitest run tests/specials_rebalance_camera_hud.test.js` (8/8 passando). Observação: falhas pré-existentes não relacionadas permanecem em `tests/phase10.test.js`, `tests/specials_and_characters.test.js` e `tests/specials_and_kits.test.js`.
 
+## Bugfixes — Issues #27, #38 e #28
+
+Status: Implementada e validada com testes unitários Vitest (aguardando validação manual pelo usuário).
+
+- [x] **#27 (Dano de buraco nos clones):** implementado `SummonFighter.handlePitFall` em `src/entities/SummonFighter.js` com dano de buraco e bounce de recuperação idênticos ao jogador (sem teleporte para o Piri).
+- [x] **#38 (Especiais e bebidas na troca de fase):** adicionado `AbilityRuntime.endActive` e atualizado `PhaseShopProgressionController.handlePhaseChanged` para encerrar especiais/Supers ativos e limpar bebidas/efeitos na transição de fase, preservando a barra de especial.
+- [x] **#28 (Pausa de animações de sprites):** adicionado `_syncAnimationsPaused` em `src/scenes/MainScene.js` para pausar/retomar `this.anims` em todos os estados de pausa do jogo.
+- [x] **Testes automatizados executados:** `npx vitest run --reporter=dot tests/bugfixes_27_28_38.test.js tests/piri_clones_and_cipaquers.test.js tests/horizontal_gameplay.test.js tests/specials_rebalance_camera_hud.test.js` (4 arquivos, 24/24 testes passando).
+
 ## Regras de atualização
 
 Ao finalizar uma tarefa:
