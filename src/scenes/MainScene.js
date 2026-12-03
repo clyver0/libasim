@@ -218,6 +218,17 @@ export class MainScene extends Phaser.Scene {
     this.pauseOverlay = this.pauseMenuModal.getContainer();
   }
 
+  _syncAnimationsPaused(paused) {
+    const shouldPause = Boolean(paused);
+    if (this._animsPaused === shouldPause) return;
+    this._animsPaused = shouldPause;
+    if (shouldPause) {
+      this.anims?.pauseAll?.();
+    } else {
+      this.anims?.resumeAll?.();
+    }
+  }
+
   _togglePauseMenu() {
     if (
       this.runEnded ||
@@ -238,6 +249,12 @@ export class MainScene extends Phaser.Scene {
     } else {
       this.physics?.world?.resume?.();
     }
+    this._syncAnimationsPaused(
+      this.pauseMenuOpen ||
+        this.secretModeModalOpen ||
+        this.shopSystem?.isOpen?.() ||
+        Boolean(this.comboGuide?.visible)
+    );
   }
 
   _toggleComboGuide() {
@@ -525,16 +542,19 @@ export class MainScene extends Phaser.Scene {
   }
 
   _cleanupScene() {
+    this._syncAnimationsPaused(false);
     cleanupMainScene(this);
   }
 
   update(time, delta = 16.67) {
-    const hideGlassHud =
-      this.runEnded ||
+    const isGamePaused =
       this.pauseMenuOpen ||
       this.secretModeModalOpen ||
       this.shopSystem?.isOpen?.() ||
-      this.comboGuide?.visible;
+      Boolean(this.comboGuide?.visible);
+    this._syncAnimationsPaused(isGamePaused);
+
+    const hideGlassHud = this.runEnded || isGamePaused;
     this.hud?.setGlassOverlayVisible?.(!hideGlassHud);
     this.specialMeterHud?.setVisible?.(!hideGlassHud);
     this.cssOverlay?.setSuppressed?.(hideGlassHud);
