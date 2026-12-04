@@ -18,6 +18,24 @@ import {
 export { computeTakeoffPoint, findNextReachableStep, findReferenceSurface };
 
 /**
+ * Resolve o limite de tokens de ataque simultâneos conforme a fase atual (1..4).
+ */
+export function resolveMaxAttackTokensForPhase(
+  phaseId = 1,
+  aiConfig = ENEMY_CONFIG.AI
+) {
+  const byPhase = aiConfig?.MAX_ATTACK_TOKENS_BY_PHASE;
+  if (byPhase && typeof byPhase === 'object') {
+    const clampedPhase = Math.max(1, Math.min(4, Math.floor(phaseId || 1)));
+    const phaseTokens = byPhase[clampedPhase];
+    if (typeof phaseTokens === 'number' && phaseTokens > 0) {
+      return phaseTokens;
+    }
+  }
+  return aiConfig?.MAX_ATTACK_TOKENS ?? 2;
+}
+
+/**
  * Distribui tokens de ataque entre os inimigos vivos (máx. `maxTokens` em agressão direta simultânea).
  * Inimigos já comprometidos em WINDUP/ATTACKING/RECOVERING mantêm prioridade no token;
  * vagas restantes vão para os mais próximos do jogador. Os demais entram em FLANKING.
@@ -192,7 +210,15 @@ export class EnemyAI {
     return { targetFighter, playerOrigin: targetOrigin };
   }
 
-  decide(enemy, player, layout, activeEnemies = [], deltaMs = 16.67, summons = []) {
+  decide(
+    enemy,
+    player,
+    layout,
+    activeEnemies = [],
+    deltaMs = 16.67,
+    summons = [],
+    phaseId = 1
+  ) {
     const result = {
       moveDir: 0,
       jump: false,
@@ -280,13 +306,13 @@ export class EnemyAI {
     const attackStyle = profile.attackStyle ?? 'melee';
     const attack = state.attack;
 
-    // Sistema de Tokens de Ataque (máx. 2 inimigos em agressão direta simultânea)
+    // Sistema de Tokens de Ataque (escalonado por fase: 2 / 3 / 3 / 4)
     const pool = Array.isArray(activeEnemies) && activeEnemies.length > 0
       ? activeEnemies.some((e) => e?.id === enemy.id)
         ? activeEnemies
         : [...activeEnemies, enemy]
       : [enemy];
-    const maxTokens = this.aiConfig.MAX_ATTACK_TOKENS ?? 2;
+    const maxTokens = resolveMaxAttackTokensForPhase(phaseId, this.aiConfig);
     const { tokenIds, flankers } = resolveAttackTokens(
       pool,
       playerOrigin,

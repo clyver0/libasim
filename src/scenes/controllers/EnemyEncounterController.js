@@ -291,7 +291,8 @@ export class EnemyEncounterController {
         scene.currentLayout,
         scene.enemies,
         delta,
-        activeSummons
+        activeSummons,
+        scene.phaseSystem?.currentPhaseId ?? 1
       );
       enemy.update(delta, aiIntent, scene.player, hostileTargets);
       if (scene.player.isDead()) {
