@@ -1,9 +1,16 @@
 import { SOUND_KEYS } from '../audio/SoundBank.js';
 import { DamageCalculator } from '../combat/DamageCalculator.js';
 import { Hitbox } from '../combat/Hitbox.js';
+import { ENEMY_CONFIG } from '../constants/enemies.js';
 import { PHYSICS } from '../constants/physics.js';
 import { ATTACK_TYPES, BASIC_ATTACKS, COMBOS } from '../data/attacks.js';
 import { CharacterAppearanceSystem } from '../systems/CharacterAppearanceSystem.js';
+import {
+  getLayoutWorldBounds,
+  isDirectionBlocked,
+  planPlatformNavigation,
+  resolveHorizontalHysteresis,
+} from '../systems/PlatformNavigation.js';
 import { canUseSpritesheet } from '../systems/SpriteAnimationSystem.js';
 import { resolveFighterAnimName } from '../systems/SpriteAnimationSystem.js';
 import {
@@ -117,7 +124,24 @@ export class SummonFighter {
     this.activeAttack = null;
     this.currentHitboxBounds = null;
     this.jumpCooldownMs = 0;
+    this.dropThroughTimerMs = 0;
     this.comboCounter = 0;
+    this.navMemory = {
+      decisionTimerMs: 0,
+      jumpCooldownMs: 0,
+      facingLockTimerMs: 0,
+      dropCooldownMs: 0,
+      targetLockTimerMs: 0,
+      lockedTargetId: null,
+      horizontalLocked: false,
+      cachedFromId: null,
+      cachedTargetId: null,
+      cachedNextStep: null,
+      dropSurfaceId: null,
+      dropTargetX: 0,
+      jumpTarget: null,
+      jumpFromTop: 0,
+    };
 
     const w = Math.max(20, Math.round(PHYSICS.PLAYER_BODY_WIDTH * this.bodyScale));
     const h = Math.max(
@@ -228,7 +252,21 @@ export class SummonFighter {
   }
 
   isDroppingThrough() {
-    return false;
+    return this.dropThroughTimerMs > 0;
+  }
+
+  triggerDropThrough(
+    durationMs = ENEMY_CONFIG.AI.DROP_THROUGH_DURATION_MS ?? 240
+  ) {
+    if (this.dead || this.destroyed || this.boarded || !this.isGrounded()) {
+      return false;
+    }
+    this.dropThroughTimerMs = Math.max(this.dropThroughTimerMs, durationMs);
+    if (this.body) {
+      this.body.y += 2;
+      this.body.setVelocityY?.(Math.max(this.body.velocity?.y ?? 0, 60));
+    }
+    return true;
   }
 
   getCombatOrigin() {
@@ -463,6 +501,27 @@ export class SummonFighter {
     if (this.jumpCooldownMs > 0) {
       this.jumpCooldownMs = Math.max(0, this.jumpCooldownMs - deltaMs);
     }
+    if (this.dropThroughTimerMs > 0) {
+      this.dropThroughTimerMs = Math.max(0, this.dropThroughTimerMs - deltaMs);
+    }
+
+    const navMem = this.navMemory;
+    if (navMem.decisionTimerMs > 0) {
+      navMem.decisionTimerMs = Math.max(0, navMem.decisionTimerMs - deltaMs);
+    }
+    if (navMem.jumpCooldownMs > 0) {
+      navMem.jumpCooldownMs = Math.max(0, navMem.jumpCooldownMs - deltaMs);
+    }
+    if (navMem.facingLockTimerMs > 0) {
+      navMem.facingLockTimerMs = Math.max(0, navMem.facingLockTimerMs - deltaMs);
+    }
+    if (navMem.dropCooldownMs > 0) {
+      navMem.dropCooldownMs = Math.max(0, navMem.dropCooldownMs - deltaMs);
+    }
+    if (navMem.targetLockTimerMs > 0) {
+      navMem.targetLockTimerMs = Math.max(0, navMem.targetLockTimerMs - deltaMs);
+    }
+    navMem.jumpCooldownMs = Math.max(navMem.jumpCooldownMs, this.jumpCooldownMs);
 
     const pos = this.getCombatOrigin();
     this._tryRecoverFromOutOfBounds(pos, layout, cameraScrollX);
@@ -473,29 +532,54 @@ export class SummonFighter {
       return;
     }
 
-    let nearest = null;
-    let bestDist = Infinity;
+    const livingTargets = [];
     for (const target of targets) {
       if (!target || target.destroyed || target.isDead?.()) continue;
-      const tp = target.getCombatOrigin?.();
-      if (!tp) continue;
-      const dist = Math.hypot(tp.x - pos.x, tp.y - pos.y);
-      if (dist < bestDist) {
-        bestDist = dist;
-        nearest = target;
+      if (!target.getCombatOrigin?.()) continue;
+      livingTargets.push(target);
+    }
+
+    let nearest = null;
+    if (navMem.lockedTargetId && navMem.targetLockTimerMs > 0) {
+      nearest =
+        livingTargets.find((t) => t.id === navMem.lockedTargetId) ?? null;
+    }
+    if (!nearest) {
+      let bestDist = Infinity;
+      for (const target of livingTargets) {
+        const tp = target.getCombatOrigin();
+        const dist = Math.hypot(tp.x - pos.x, tp.y - pos.y);
+        if (dist < bestDist) {
+          bestDist = dist;
+          nearest = target;
+        }
+      }
+      if (nearest) {
+        navMem.lockedTargetId = nearest.id ?? null;
+        navMem.targetLockTimerMs = ENEMY_CONFIG.AI.TARGET_LOCK_MS ?? 450;
       }
     }
+
+    const summonBox = this.getHurtbox();
+    const summonPhysics = {
+      GRAVITY_Y: PHYSICS.GRAVITY_Y,
+      PLAYER_MOVE_SPEED: this.moveSpeed,
+      PLAYER_JUMP_VELOCITY: PHYSICS.PLAYER_JUMP_VELOCITY * 0.95,
+    };
+    const worldBounds = getLayoutWorldBounds(layout);
+    const holes = layout?.holes ?? [];
 
     if (nearest) {
       const tp = nearest.getCombatOrigin();
       const dx = tp.x - pos.x;
       const dy = tp.y - pos.y;
       const attackRange = 58 * Math.max(0.95, this.bodyScale * 0.9);
-      if (Math.abs(dx) > 6) {
-        this.facing = dx >= 0 ? 1 : -1;
-      }
 
       if (Math.abs(dx) <= attackRange && Math.abs(dy) <= 64) {
+        if (Math.abs(dx) >= (ENEMY_CONFIG.AI.FACING_DEADZONE ?? 16)) {
+          this.facing = dx >= 0 ? 1 : -1;
+        }
+        navMem.horizontalLocked = true;
         if (this.attackAnimTimerMs <= 0) {
           this.body.setVelocityX(0);
         }
@@ -503,40 +587,179 @@ export class SummonFighter {
           this._performAttack(nearest, targets, onDealDamage, rng);
         }
       } else {
-        this.body.setVelocityX(this.facing * this.moveSpeed);
-        if (
-          this.isGrounded() &&
-          this.jumpCooldownMs <= 0 &&
-          (dy < -54 ||
-            this.body.blocked?.left ||
-            this.body.blocked?.right ||
-            this._hasHoleAhead(pos, this.facing, layout?.holes))
-        ) {
+        const targetBox = nearest.getHurtbox?.() ?? {
+          x: tp.x - 14,
+          y: tp.y - 24,
+          width: 28,
+          height: 48,
+        };
+        const nav = planPlatformNavigation({
+          entityBox: summonBox,
+          entityOrigin: pos,
+          targetBox,
+          targetOrigin: tp,
+          isGrounded: this.isGrounded(),
+          targetGrounded: Boolean(
+            nearest?.isGrounded?.() ??
+              (nearest?.body?.blocked?.down || nearest?.body?.touching?.down)
+          ),
+          targetVelocityY: nearest?.body?.velocity?.y ?? 0,
+          canJumpPlatforms: true,
+          canDropThrough: true,
+          layout,
+          entityPhysics: summonPhysics,
+          aiConfig: ENEMY_CONFIG.AI,
+          memory: navMem,
+          currentFacing: this.facing,
+        });
+
+        this.facing = nav.facing;
+
+        if (nav.dropThrough) {
+          this.body.setVelocityX(0);
+          this.triggerDropThrough();
+        } else if (nav.jump && this.isGrounded()) {
+          this.body.setVelocityX(nav.moveDir * this.moveSpeed);
           this.body.setVelocityY?.(PHYSICS.PLAYER_JUMP_VELOCITY * 0.95);
-          this.jumpCooldownMs = 640;
+          this.jumpCooldownMs = Math.max(450, navMem.jumpCooldownMs);
+          navMem.jumpCooldownMs = this.jumpCooldownMs;
+        } else {
+          let moveDir = nav.moveDir;
+          const holeAhead =
+            moveDir !== 0 && this._hasHoleAhead(pos, moveDir, holes);
+
+          if (
+            this.isGrounded() &&
+            this.jumpCooldownMs <= 0 &&
+            moveDir !== 0 &&
+            holeAhead
+          ) {
+            this.body.setVelocityX(moveDir * this.moveSpeed);
+            this.body.setVelocityY?.(PHYSICS.PLAYER_JUMP_VELOCITY * 0.95);
+            this.jumpCooldownMs = 640;
+            navMem.jumpCooldownMs = 640;
+          } else {
+            if (
+              moveDir !== 0 &&
+              this.isGrounded() &&
+              isDirectionBlocked({
+                x: pos.x,
+                dir: moveDir,
+                body: this.body,
+                worldBounds,
+                holes: nav.onPlatform ? [] : holes,
+                bodyWidth: summonBox.width,
+              })
+            ) {
+              moveDir = 0;
+            }
+            this.body.setVelocityX(moveDir * this.moveSpeed);
+          }
         }
       }
     } else if (this.owner && !this.owner.isDead?.()) {
       const ownerPos = this.owner.getCombatOrigin();
       const desiredX = ownerPos.x + this.formationOffsetX;
-      const dx = desiredX - pos.x;
-      if (Math.abs(dx) > 20) {
-        this.facing = dx >= 0 ? 1 : -1;
-        this.body.setVelocityX(this.facing * this.moveSpeed * 0.94);
-        if (
-          this.isGrounded() &&
-          this.jumpCooldownMs <= 0 &&
-          (ownerPos.y - pos.y < -60 ||
-            this.body.blocked?.left ||
-            this.body.blocked?.right ||
-            this._hasHoleAhead(pos, this.facing, layout?.holes))
-        ) {
+      const desiredTargetBox = this.owner.getHurtbox?.()
+        ? {
+            ...this.owner.getHurtbox(),
+            x: desiredX - (this.owner.getHurtbox().width ?? 28) / 2,
+          }
+        : {
+            x: desiredX - 14,
+            y: ownerPos.y - 24,
+            width: 28,
+            height: 48,
+          };
+
+      if (layout?.platforms?.length || layout?.groundSegments?.length) {
+        const nav = planPlatformNavigation({
+          entityBox: summonBox,
+          entityOrigin: pos,
+          targetBox: desiredTargetBox,
+          targetOrigin: { x: desiredX, y: ownerPos.y },
+          isGrounded: this.isGrounded(),
+          targetGrounded: Boolean(
+            this.owner?.isGrounded?.() ??
+              (this.owner?.body?.blocked?.down || this.owner?.body?.touching?.down)
+          ),
+          targetVelocityY: this.owner?.body?.velocity?.y ?? 0,
+          canJumpPlatforms: true,
+          canDropThrough: true,
+          layout,
+          entityPhysics: summonPhysics,
+          aiConfig: ENEMY_CONFIG.AI,
+          memory: navMem,
+          currentFacing: this.facing,
+        });
+
+        if (nav.dropThrough) {
+          this.body.setVelocityX(0);
+          this.triggerDropThrough();
+        } else if (nav.jump && this.isGrounded()) {
+          this.facing = nav.facing;
+          this.body.setVelocityX(nav.moveDir * this.moveSpeed * 0.94);
           this.body.setVelocityY?.(PHYSICS.PLAYER_JUMP_VELOCITY * 0.95);
-          this.jumpCooldownMs = 640;
+          this.jumpCooldownMs = Math.max(450, navMem.jumpCooldownMs);
+          navMem.jumpCooldownMs = this.jumpCooldownMs;
+        } else if (nav.moveDir !== 0) {
+          let moveDir = nav.moveDir;
+          if (
+            this.isGrounded() &&
+            this.jumpCooldownMs <= 0 &&
+            this._hasHoleAhead(pos, moveDir, holes)
+          ) {
+            this.facing = moveDir;
+            this.body.setVelocityX(moveDir * this.moveSpeed * 0.94);
+            this.body.setVelocityY?.(PHYSICS.PLAYER_JUMP_VELOCITY * 0.95);
+            this.jumpCooldownMs = 640;
+            navMem.jumpCooldownMs = 640;
+          } else {
+            if (
+              this.isGrounded() &&
+              isDirectionBlocked({
+                x: pos.x,
+                dir: moveDir,
+                body: this.body,
+                worldBounds,
+                holes,
+                bodyWidth: summonBox.width,
+              })
+            ) {
+              moveDir = 0;
+            }
+            this.facing = moveDir !== 0 ? moveDir : this.owner.facing ?? this.facing;
+            this.body.setVelocityX(moveDir * this.moveSpeed * 0.94);
+          }
+        } else {
+          this.body.setVelocityX(0);
+          this.facing = this.owner.facing ?? this.facing;
         }
       } else {
-        this.body.setVelocityX(0);
-        this.facing = this.owner.facing ?? this.facing;
+        const dx = desiredX - pos.x;
+        const hyst = resolveHorizontalHysteresis(dx, navMem, {
+          stopThreshold: 20,
+          resumeThreshold: 40,
+          facingDeadzone: 16,
+          currentFacing: this.facing,
+        });
+        if (hyst.moveDir !== 0) {
+          this.facing = hyst.moveDir;
+          this.body.setVelocityX(hyst.moveDir * this.moveSpeed * 0.94);
+          if (
+            this.isGrounded() &&
+            this.jumpCooldownMs <= 0 &&
+            (ownerPos.y - pos.y < -60 ||
+              this._hasHoleAhead(pos, hyst.moveDir, holes))
+          ) {
+            this.body.setVelocityY?.(PHYSICS.PLAYER_JUMP_VELOCITY * 0.95);
+            this.jumpCooldownMs = 640;
+            navMem.jumpCooldownMs = 640;
+          }
+        } else {
+          this.body.setVelocityX(0);
+          this.facing = this.owner.facing ?? this.facing;
+        }
       }
     } else {
       this.body.setVelocityX(0);

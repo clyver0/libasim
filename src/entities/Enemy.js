@@ -37,6 +37,7 @@ export class Enemy {
     this.flashTimerMs = 0;
     this.attackTimerMs = 0;
     this.attackCooldownMs = 0;
+    this.dropThroughTimerMs = 0;
     this.attackInstanceId = 0;
     this.hitTargetIds = new Set();
     this.currentHitboxBounds = null;
@@ -54,6 +55,12 @@ export class Enemy {
       jumpCooldownMs: 0,
       leapCooldownMs: 0,
       hesitationTimerMs: 0,
+      facingLockTimerMs: 0,
+      flankSwitchCooldownMs: 0,
+      targetLockTimerMs: 0,
+      dropCooldownMs: 0,
+      lockedTargetId: null,
+      horizontalLocked: false,
       role: 'attacker',
       flankSide: 0,
       stuckTimerMs: 0,
@@ -81,6 +88,7 @@ export class Enemy {
     scene.physics.add.existing(this.collider);
 
     this.body = this.collider.body;
+    this.collider.entityRef = this;
     this.body.setCollideWorldBounds(true);
     this.body.setSize(this.state.bodyWidth, this.state.bodyHeight);
 
@@ -156,6 +164,24 @@ export class Enemy {
     return Boolean(this.body?.blocked?.down || this.body?.touching?.down);
   }
 
+  isDroppingThrough() {
+    return this.dropThroughTimerMs > 0;
+  }
+
+  triggerDropThrough(
+    durationMs = ENEMY_CONFIG.AI.DROP_THROUGH_DURATION_MS ?? 240
+  ) {
+    if (this.isDead() || this.isTrapped() || !this.isGrounded()) {
+      return false;
+    }
+    this.dropThroughTimerMs = Math.max(this.dropThroughTimerMs, durationMs);
+    if (this.body) {
+      this.body.y += 2;
+      this.body.setVelocityY?.(Math.max(this.body.velocity?.y ?? 0, 60));
+    }
+    return true;
+  }
+
   getCombatOrigin() {
     return {
       x: this.body.x + this.body.halfWidth,
@@ -212,7 +238,7 @@ export class Enemy {
     return true;
   }
 
-  moveHorizontal(moveDir) {
+  moveHorizontal(moveDir, explicitFacing = null) {
     if (this.isDead() || this.isTrapped()) return;
     const velocityX =
       moveDir * this.state.moveSpeed * this.moveSpeedMultiplier;
@@ -220,6 +246,8 @@ export class Enemy {
 
     if (Math.abs(moveDir) > 0.1) {
       this.facing = moveDir >= 0 ? 1 : -1;
+    } else if (explicitFacing === 1 || explicitFacing === -1) {
+      this.facing = explicitFacing;
     }
   }
 
@@ -499,6 +527,10 @@ export class Enemy {
       this.attackCooldownMs = Math.max(0, this.attackCooldownMs - deltaMs);
     }
 
+    if (this.dropThroughTimerMs > 0) {
+      this.dropThroughTimerMs = Math.max(0, this.dropThroughTimerMs - deltaMs);
+    }
+
     if (this.trappedTimerMs > 0) {
       this.trappedTimerMs = Math.max(0, this.trappedTimerMs - deltaMs);
       this.currentHitboxBounds = null;
@@ -646,8 +678,10 @@ export class Enemy {
       if (aiIntent.shouldAttack && this.attackCooldownMs <= 0) {
         this.startAttack(aiIntent.facing);
       } else {
-        this.moveHorizontal(aiIntent.moveDir ?? 0);
-        if (aiIntent.jump) {
+        this.moveHorizontal(aiIntent.moveDir ?? 0, aiIntent.facing);
+        if (aiIntent.dropThrough) {
+          this.triggerDropThrough();
+        } else if (aiIntent.jump) {
           this.jump();
         }
       }
