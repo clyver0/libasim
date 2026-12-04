@@ -710,6 +710,15 @@ Status: Implementada (testes unitários passando; validação visual manual pend
 - [x] **Exceções preservadas:** `Explosão Anti Passarinho` (`Z->X->C`), Especiais, Super (`AbilityRuntime`), inimigos e bosses mantêm comportamento AoE.
 - [x] **Testes automatizados executados:** `npx vitest run tests/combat_single_target.test.js tests/perspective_phases.test.js --reporter=dot`.
 
+## Balance & IA — HP 2×, Cadência 2× e Tokens de Ataque por Fase (Issue #12)
+
+Status: Implementada (testes unitários passando; validação visual manual pendente pelo usuário).
+
+- [x] **HP Base `2×` (`src/data/enemies.js`):** dobrado `baseStats.maxHp` nos 5 arquétipos (`common: 112`, `jumper: 88`, `ranged: 92`, `duo: 192`, `tank: 360`), mantendo `+25%` por visita oficial à loja do Chiquinho.
+- [x] **Cadência de ataque `2×` (`src/data/enemies.js`, `src/constants/enemies.js`):** reduzidos pela metade `recoveryMs`, `hesitationMs`, `rangedConfig.cooldownMs` e `HESITATION_DEFAULT_MS`, preservando `windupMs`.
+- [x] **Tokens de ataque por fase (`src/constants/enemies.js`, `src/systems/EnemyAI.js`, `src/scenes/controllers/EnemyEncounterController.js`):** escalonamento `MAX_ATTACK_TOKENS_BY_PHASE` (`2 / 3 / 3 / 4` nas Fases `1..4`) conectado ao `EnemyAI.decide`.
+- [x] **Testes automatizados executados:** `npx vitest run tests/enemy_redesign_ai.test.js tests/ai_navigation_issue11.test.js --reporter=dot` e `npx vitest run tests/enemy_balance_issue12.test.js --reporter=dot`.
+
 ## Regras de atualização
 
 Ao finalizar uma tarefa:
@@ -722,3 +731,9 @@ Ao finalizar uma tarefa:
 Não marcar tarefas como concluídas sem implementação e validação.
 
 Não iniciar fases futuras sem aprovação.
+
+## Issue #6 — Refatoração da barra lateral de especiais, remoção do Super no perfil e atalhos Shift
+Status: Implementada e validada com testes unitários (Vitest).
+- Removida a UI de Super do `CharacterGlassCard` (`panelH` ajustado para `96px`).
+- Refatorada `SpecialMeterHud` sem círculos nem linhas conectoras, exibindo nome + atalho em duas linhas à esquerda de cada ícone e Super em amarelo (`#facc15`) com ícone fixo de estrela (`Star`) e tamanho maior.
+- Remapeados os comandos de Especiais para `Shift+Z`, `Shift+X`, `Shift+C` e Super para `Shift+Espaço` em `InputController`, `controls.js`, `ControlsHintBanner` e `ComboGuide`.

@@ -14,6 +14,7 @@
 - Nunca execute `npm run build` (ou qualquer comando de build), `npm run dev`, abertura de navegador/jogo, ferramentas de automação visual (Playwright, Cypress etc.), screenshots, gravações de vídeo ou validações visuais/manuais do gameplay — exceto se solicitado explicitamente pelo usuário.
 - Não gaste tempo, tokens ou recursos iniciando o jogo, gerando builds ou produzindo evidências visuais; validações visuais e de execução são feitas manualmente pelo usuário.
 - Ao concluir cada etapa: (1) execute somente os testes automatizados relevantes com Vitest, (2) corrija eventuais falhas, (3) faça revisão estática das alterações, (4) atualize PROGRESS.md e CHANGELOG.md e (5) informe o que foi implementado e quais testes automatizados foram executados.
+- Quando a tarefa estiver vinculada a uma issue do GitHub (`#N`), sempre atualize a issue com um comentário resumindo o que foi implementado/alterado ao concluir a etapa (e feche-a se solicitado ou quando o escopo estiver totalmente resolvido e validado).
 - Não avance para a próxima etapa enquanto houver erros importantes.
 - Não remova funcionalidades já implementadas sem autorização.
 - Não use agentes paralelos em tarefas que alterem módulos interdependentes.

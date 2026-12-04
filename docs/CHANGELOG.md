@@ -7,6 +7,19 @@ O arquivo registra funcionalidades implementadas, modificações técnicas e cor
 
 ## [Unreleased]
 
+### UI & Controles: Barra Lateral de Especiais, Remoção do Super no Perfil e Atalhos Shift (Issue #6)
+- **Cartão de perfil (`src/ui/hud/CharacterGlassCard.js`, `src/ui/Hud.js`, `src/ui/AbilityHud.js`):** removida completamente a UI de Super do cartão de perfil do personagem (DOM glass e fallback Phaser), compactando `panelH` para `96px`.
+- **Barra lateral de especiais (`src/ui/SpecialMeterHud.js`):** removidos círculos e linhas conectoras ao redor dos ícones; adicionado nome de cada especial + atalho em duas linhas à esquerda do ícone; estilizado o Super com ícone fixo `Star`, tamanho maior (`26px`) e cor amarela (`#facc15`) quando pronto/ativo (branco semitransparente quando inativo).
+- **Remapeamento de atalhos (`src/constants/controls.js`, `src/systems/InputController.js`, `src/ui/ControlsHintBanner.js`, `src/ui/ComboGuide.js`):** Especiais 1–3 remapeados para `Shift+Z`, `Shift+X`, `Shift+C` e Super para `Shift+Espaço` (suprimindo pulo com `Espaço` quando `Shift` está pressionado).
+- **Testes (`tests/issue6_special_hud_profile.test.js`, `tests/specials_and_characters.test.js`, `tests/specials_and_kits.test.js`):** adicionada suíte unitária da Issue #6 e atualizados os testes de acordes de teclado.
+
+
+### Balance & IA: HP 2×, Cadência 2× e Tokens de Ataque por Fase (Issue #12)
+- **HP Base dobrado (`src/data/enemies.js`):** aumentado `baseStats.maxHp` em `2×` para todos os 5 arquétipos (`common`: `56→112`, `jumper`: `44→88`, `ranged`: `46→92`, `duo`: `96→192`, `tank`: `180→360`), mantendo o escalonamento atual de `+25%` por visita oficial à loja do Chiquinho.
+- **Cadência de ataque `2×` mais frequente (`src/data/enemies.js`, `src/constants/enemies.js`):** reduzidos pela metade `recoveryMs`, `aiProfile.hesitationMs`, `rangedConfig.cooldownMs` (`1600→800`) e `ENEMY_CONFIG.AI.HESITATION_DEFAULT_MS` (`180→90`), preservando `windupMs` inalterado para manter legibilidade da reação.
+- **Tokens de ataque por fase (`src/constants/enemies.js`, `src/systems/EnemyAI.js`, `src/scenes/controllers/EnemyEncounterController.js`):** adicionado `MAX_ATTACK_TOKENS_BY_PHASE` (`1: 2`, `2: 3`, `3: 3`, `4: 4`), helper `resolveMaxAttackTokensForPhase(phaseId, aiConfig)` e repasse de `scene.phaseSystem?.currentPhaseId ?? 1` para `EnemyAI.decide(...)`.
+- **Testes (`tests/enemy_balance_issue12.test.js`):** adicionada suíte unitária validando HP `2×`, cadência `2×` com `windupMs` preservado e escalonamento de tokens por fase.
+
 ### Combate: Ataques Comuns e Combos Comuns em Alvo Único (Single-Target)
 - **Limite de 1 alvo por ataque (`src/combat/CombatSystem.js`):** adicionados `CombatSystem.getMaxTargetsForAttack(attack)` e suporte a `maxTargets` em `CombatSystem.resolveHits(...)` e `_checkHits(...)` para restringir ataques básicos (`Soco`, `Chute`, `Golpe Pogo`) e combos comuns corpo a corpo (`Soco Espanca Noia`, `Chute Mata Professora`) a no máximo 1 inimigo por instância de ataque (durante toda a janela `activeMs`), priorizando o inimigo mais próximo do atacante quando múltiplos alvos sobrepõem a hitbox. `Explosão Anti Passarinho` (`Z->X->C`), Especiais, Super, inimigos e bosses preservam o comportamento em área.
 - **Testes (`tests/combat_single_target.test.js`):** adicionada suíte unitária cobrindo ataques básicos, combos simples corpo a corpo, persistência do limite entre frames da janela ativa, preservação de AoE na `Explosão Anti Passarinho` e em chamadas diretas de `CombatSystem.resolveHits`.
