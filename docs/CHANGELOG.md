@@ -7,6 +7,10 @@ O arquivo registra funcionalidades implementadas, modificações técnicas e cor
 
 ## [Unreleased]
 
+### Combate: Ataques Comuns e Combos Comuns em Alvo Único (Single-Target)
+- **Limite de 1 alvo por ataque (`src/combat/CombatSystem.js`):** adicionados `CombatSystem.getMaxTargetsForAttack(attack)` e suporte a `maxTargets` em `CombatSystem.resolveHits(...)` e `_checkHits(...)` para restringir ataques básicos (`Soco`, `Chute`, `Golpe Pogo`) e combos comuns corpo a corpo (`Soco Espanca Noia`, `Chute Mata Professora`) a no máximo 1 inimigo por instância de ataque (durante toda a janela `activeMs`), priorizando o inimigo mais próximo do atacante quando múltiplos alvos sobrepõem a hitbox. `Explosão Anti Passarinho` (`Z->X->C`), Especiais, Super, inimigos e bosses preservam o comportamento em área.
+- **Testes (`tests/combat_single_target.test.js`):** adicionada suíte unitária cobrindo ataques básicos, combos simples corpo a corpo, persistência do limite entre frames da janela ativa, preservação de AoE na `Explosão Anti Passarinho` e em chamadas diretas de `CombatSystem.resolveHits`.
+
 ### Balance: Escala dos Inimigos Comuns, Remoção do Mini-Chefão e Espaçamento de Plataformas (Issue #37)
 - **Escala dos inimigos comuns (`src/data/enemies.js`):** adotado `ENEMY_BODY_SCALE = CHARACTER_BODY_SCALE.STANDARD` (`1.24`), escalando `bodyWidth`, `bodyHeight`, `baseScale` dos spritesheets (`CHARACTER_BASE_SPRITE_SCALE * 1.24`), hitboxes de ataque (`width`, `height`, `offsetX`, `offsetY`), `rangeX`/`rangeY` e `aiProfile.preferredRange` proporcionalmente nos 5 arquétipos (`common`, `jumper`, `ranged`, `duo`, `tank`).
 - **Remoção do Mini-Chefão (`src/data/boss.js`, `src/constants/boss.js`, `src/data/music.js`, `src/systems/RunManager.js`, `src/scenes/controllers/BossEncounterController.js`, `src/scenes/MainScene.js`, `src/scenes/controllers/EnemyEncounterController.js`, `src/scenes/controllers/PhaseShopProgressionController.js`, `src/scenes/hooks/useMainSceneCombatStep.js`, `src/scenes/hooks/useMainSceneLifecycle.js`):** removido completamente o `Leão de Chácara (Mini-Chefão)` (dados, spawn, estado de run e testes).

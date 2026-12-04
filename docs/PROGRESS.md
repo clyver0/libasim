@@ -702,6 +702,14 @@ Status: Implementada (aguardando execução dos testes Vitest e validação manu
 - [x] **Plataformas (`src/constants/platforms.js`):** aumentado `MIN_VERTICAL_GAP` para `85px` (`Math.round(PHYSICS.PLAYER_BODY_HEIGHT * 1.24) + 16`).
 - [x] **Testes unitários atualizados:** `tests/characterScales.test.js`, `tests/phase10.test.js` e `tests/expansion.test.js`.
 
+## Combate — Ataques Comuns e Combos Comuns em Alvo Único (Single-Target)
+
+Status: Implementada (testes unitários passando; validação visual manual pendente pelo usuário).
+
+- [x] **Limite single-target em `src/combat/CombatSystem.js`:** adicionados `getMaxTargetsForAttack(attack)` e parâmetro `maxTargets` em `resolveHits(...)` / `_checkHits(...)` para limitar golpes básicos corpo a corpo e combos `COMBO_TIERS.SIMPLE` corpo a corpo a 1 alvo por instância de ataque (incluindo frames subsequentes da janela ativa), selecionando o inimigo mais próximo do atacante.
+- [x] **Exceções preservadas:** `Explosão Anti Passarinho` (`Z->X->C`), Especiais, Super (`AbilityRuntime`), inimigos e bosses mantêm comportamento AoE.
+- [x] **Testes automatizados executados:** `npx vitest run tests/combat_single_target.test.js tests/perspective_phases.test.js --reporter=dot`.
+
 ## Regras de atualização
 
 Ao finalizar uma tarefa:
