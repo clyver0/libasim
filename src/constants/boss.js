@@ -5,7 +5,6 @@ import { PHYSICS } from './physics.js';
  * Valores centralizados para ajuste de balanceamento conforme TECHNICAL_DECISIONS.md (§15).
  */
 export const BOSS_CONFIG = {
-  MINI_BOSS_MILESTONE: 50,
   SPAWN_X_RATIO: 0.72,
   SPAWN_Y: 80,
 

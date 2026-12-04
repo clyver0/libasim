@@ -5,10 +5,8 @@ import { PLATFORM_CONFIG } from '../../constants/platforms.js';
 import {
   BRENO_BOSS_DATA,
   DEFAULT_BOSS_DATA,
-  DEFAULT_MINI_BOSS_DATA,
   scaleBossData,
 } from '../../data/boss.js';
-import { getDrinkById } from '../../data/drinks.js';
 import { Boss } from '../../entities/Boss.js';
 import { BrenoBoss } from '../../entities/BrenoBoss.js';
 import { BrenoGirlfriend } from '../../entities/BrenoGirlfriend.js';
@@ -17,7 +15,6 @@ import { renderArenaPlatforms } from '../../ui/ArenaBackdrop.js';
 /**
  * Controlador dos encontros de Chefes na MainScene:
  * - Boss 1 — Breno (+ NPC Namorada, colapso/destroços de plataformas e visual Cheirar Pó)
- * - Mini-Chefão
  * - Boss Final e transição para VictoryScene
  */
 export class BossEncounterController {
@@ -29,9 +26,6 @@ export class BossEncounterController {
     const scene = this.scene;
     if (scene.boss && !scene.boss.isDead()) {
       return scene.boss.state.getSnapshot();
-    }
-    if (scene.miniBoss && !scene.miniBoss.isDead()) {
-      return scene.miniBoss.state.getSnapshot();
     }
     if (scene.brenoBoss && !scene.brenoBoss.isDead()) {
       return scene.brenoBoss.state.getSnapshot();
@@ -274,83 +268,12 @@ export class BossEncounterController {
         });
         scene.phaseOpeningSystem?.start?.(nextPhase);
       }
-      if (!scene.spawnSystem?.isCompleted()) {
+      if (
+        !scene.spawnSystem?.isCompleted() &&
+        !scene.phaseOpeningSystem?.isActive()
+      ) {
         scene.spawnSystem?.resume();
       }
-    }
-  }
-
-  spawnMiniBoss() {
-    const scene = this.scene;
-    if (scene.miniBoss || scene.runManager?.miniBossSpawned) {
-      return scene.miniBoss;
-    }
-
-    const scaledMiniBoss = scaleBossData(DEFAULT_MINI_BOSS_DATA, {
-      officialShopVisits: scene.difficultySystem.officialShopVisits,
-    });
-    const camLeft = scene.cameras?.main?.scrollX ?? 0;
-    const playerX = scene.player?.getCombatOrigin?.().x ?? camLeft + 240;
-    scene.trackSystem?.ensureSafeGroundRange(playerX - 180, 1200);
-    scene._syncTrackColliders();
-    const spawnX = Math.round(camLeft + scene.logicalWidth * 0.72);
-    const spawnY = BOSS_CONFIG.SPAWN_Y;
-
-    scene.spawnSystem?.stop();
-    scene._triggerHitstop(CINEMATIC_CONFIG.BOSS_ENTRANCE_PAUSE_MS);
-
-    scene.miniBoss = new Boss(scene, spawnX, spawnY, scaledMiniBoss, {
-      id: 'mini_boss_50',
-      onPhaseChanged: (phase) => {
-        scene._showBannerText(
-          `${scaledMiniBoss.name} — FASE ${phase}!`,
-          '#fb923c'
-        );
-      },
-      onDefeated: () => this.handleMiniBossDefeated(),
-    });
-
-    scene.bossGroup?.add(scene.miniBoss.collider);
-    scene.runManager?.markMiniBossSpawned();
-    scene.audio?.play(SOUND_KEYS.BOSS_SPAWN);
-    scene.musicDirector?.playBossMusic('mini_boss_50', 1);
-    scene.hud?.updateBossStatus(scene.miniBoss.state.getSnapshot());
-    scene._showBannerText(
-      `MINI-CHEFÃO: ${scaledMiniBoss.name.toUpperCase()}!`,
-      '#fb923c'
-    );
-    return scene.miniBoss;
-  }
-
-  handleMiniBossDefeated() {
-    const scene = this.scene;
-    if (!scene.miniBoss) return;
-    const origin = scene.miniBoss.getCombatOrigin();
-    scene._spawnBurstEffect(origin.x, origin.y, 0xf97316, 42);
-
-    scene.bossGroup?.remove?.(scene.miniBoss.collider, false, false);
-    scene.miniBoss.destroy();
-    scene.miniBoss = null;
-
-    scene.runManager?.markMiniBossDefeated();
-    scene.musicDirector?.endBossMusic('mini_boss_50');
-    scene.hud?.updateBossStatus(null);
-
-    const rewardDrink =
-      getDrinkById('mansao_maromba') ?? getDrinkById('gin_de_10');
-    if (rewardDrink) {
-      scene._spawnDrink({
-        id: `miniboss_reward_${Date.now()}`,
-        x: origin.x,
-        y: Math.max(40, origin.y - 20),
-        drinkData: rewardDrink,
-      });
-    }
-
-    scene._showBannerText('MINI-CHEFÃO DERROTADO! RECOMPENSA RARA!', '#4ade80');
-
-    if (!scene.runEnded && !scene.spawnSystem?.isCompleted()) {
-      scene.spawnSystem?.resume();
     }
   }
 
@@ -454,12 +377,6 @@ export class BossEncounterController {
     scene.trackSystem?.setPlatformsSuppressed?.(false);
     this.clearFallingPlatformDebris();
     this.setBrenoCheirarPoVisual(false);
-    if (scene.miniBoss) {
-      scene.bossGroup?.remove?.(scene.miniBoss.collider, false, false);
-      scene.miniBoss.destroy();
-      scene.miniBoss = null;
-      scene.musicDirector?.endBossMusic('mini_boss_50');
-    }
     if (scene.boss) {
       scene.bossGroup?.remove?.(scene.boss.collider, false, false);
       scene.boss.destroy();
@@ -470,10 +387,6 @@ export class BossEncounterController {
       scene.runManager.boss1Spawned = defeatedCount > BRENO_CONFIG.SPAWN_MILESTONE;
       scene.runManager.boss1Defeated =
         defeatedCount > BRENO_CONFIG.SPAWN_MILESTONE;
-      scene.runManager.miniBossSpawned =
-        defeatedCount > BOSS_CONFIG.MINI_BOSS_MILESTONE;
-      scene.runManager.miniBossDefeated =
-        defeatedCount > BOSS_CONFIG.MINI_BOSS_MILESTONE;
       scene.runManager.bossSpawned = false;
       scene.runManager.bossPhase = 0;
     }
@@ -495,23 +408,10 @@ export class BossEncounterController {
       this.spawnBoss1Breno();
     }
 
-    // Mini-Chefão apenas se o marco diferir do Boss 1 (Breno ocupa o fim da Fase 2)
-    if (
-      BOSS_CONFIG.MINI_BOSS_MILESTONE !== BRENO_CONFIG.SPAWN_MILESTONE &&
-      scene.spawnSystem.defeatedCount >= BOSS_CONFIG.MINI_BOSS_MILESTONE &&
-      !scene.brenoBoss &&
-      !scene.miniBoss &&
-      !scene.runManager?.miniBossSpawned &&
-      !scene.spawnSystem.isCompleted()
-    ) {
-      this.spawnMiniBoss();
-    }
-
-    // Boss Final após os 100 inimigos comuns serem derrotados e sem Mini-Chefão pendente
+    // Boss Final após os 100 inimigos comuns serem derrotados
     if (
       scene.spawnSystem.isCompleted() &&
       !hasLivingCommonEnemies &&
-      !scene.miniBoss &&
       !scene.boss &&
       !scene.runManager?.bossSpawned
     ) {
@@ -522,8 +422,8 @@ export class BossEncounterController {
   update({ delta, time, nextScrollX, groundTopY }) {
     const scene = this.scene;
 
-    // Mantém Mini-Chefão e Boss Final sempre na área ativa (nunca perdidos para trás ou em buracos)
-    for (const activeBossEntity of [scene.miniBoss, scene.boss]) {
+    // Mantém o Boss Final sempre na área ativa (nunca perdido para trás ou em buracos)
+    for (const activeBossEntity of [scene.boss]) {
       if (
         activeBossEntity &&
         !activeBossEntity.isDead() &&
@@ -595,18 +495,6 @@ export class BossEncounterController {
       (t) => t && !t.destroyed && !t.isDead?.() && !t.isInvulnerable?.()
     );
 
-    // Atualização de IA e ataques do Mini-Chefão (quando presente)
-    if (scene.miniBoss && !scene.miniBoss.isDead() && !scene.player.isDead()) {
-      const miniIntent = scene.bossAI.decide(
-        scene.miniBoss,
-        scene.player,
-        scene.currentLayout,
-        delta
-      );
-      scene.miniBoss.update(delta, miniIntent, scene.player, hostileTargets);
-      scene.hud.updateBossStatus(scene.miniBoss.state.getSnapshot());
-    }
-
     // Atualização de IA e ataques do Boss Final
     if (scene.boss && !scene.boss.isDead() && !scene.player.isDead()) {
       const bossIntent = scene.bossAI.decide(
@@ -635,10 +523,6 @@ export class BossEncounterController {
     if (scene.brenoCheirarPoOverlay) {
       scene.brenoCheirarPoOverlay.destroy();
       scene.brenoCheirarPoOverlay = null;
-    }
-    if (scene.miniBoss) {
-      scene.miniBoss.destroy();
-      scene.miniBoss = null;
     }
     if (scene.boss) {
       scene.boss.destroy();

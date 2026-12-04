@@ -792,14 +792,6 @@ describe('Expansão — Personagens, Habilidades, Bebidas, Fases, Formigas, Efei
     expect(director.setDrunkIntensity(0, 1000)).toBe(1);
     expect(stageMusic.rate).toHaveBeenLastCalledWith(1);
 
-    // Mini-Boss -> faixa própria (Mountain King), sem sobrepor a anterior
-    expect(director.playBossMusic('mini_boss_50', 1)).toBe(true);
-    expect(audio.currentMusicKey).toBe(MUSIC_TRACKS.boss_mini.key);
-
-    // Ao derrotar Mini-Boss -> retorna à trilha normal
-    expect(director.endBossMusic('mini_boss_50')).toBe(true);
-    expect(audio.currentMusicKey).toBe(MUSIC_TRACKS.stage_normal.key);
-
     // Boss Final Fase 1 -> Beethoven 5ª; Fase 2 -> Ride of the Valkyries
     expect(director.playBossMusic('boss_final', 1)).toBe(true);
     expect(audio.currentMusicKey).toBe(MUSIC_TRACKS.boss_final_p1.key);

@@ -23,8 +23,6 @@ export class RunManager {
     this.acquiredUpgrades = [];
     this.boss1Spawned = false;
     this.boss1Defeated = false;
-    this.miniBossSpawned = false;
-    this.miniBossDefeated = false;
     this.bossSpawned = false;
     this.bossPhase = 0;
     this.bossDefeated = false;
@@ -71,14 +69,6 @@ export class RunManager {
     this.boss1Defeated = true;
   }
 
-  markMiniBossSpawned() {
-    this.miniBossSpawned = true;
-  }
-
-  markMiniBossDefeated() {
-    this.miniBossDefeated = true;
-  }
-
   markBossSpawned(phase = 1) {
     this.bossSpawned = true;
     this.bossPhase = phase;
@@ -121,8 +111,6 @@ export class RunManager {
       acquiredUpgrades: [...this.acquiredUpgrades],
       boss1Spawned: this.boss1Spawned,
       boss1Defeated: this.boss1Defeated,
-      miniBossSpawned: this.miniBossSpawned,
-      miniBossDefeated: this.miniBossDefeated,
       bossSpawned: this.bossSpawned,
       bossPhase: this.bossPhase,
       bossDefeated: this.bossDefeated,

@@ -85,7 +85,6 @@ export class PhaseShopProgressionController {
     if (
       !scene.spawnSystem?.isCompleted() &&
       !scene.brenoBoss &&
-      !scene.miniBoss &&
       !scene.boss
     ) {
       scene.spawnSystem?.resume();
@@ -425,7 +424,6 @@ export class PhaseShopProgressionController {
     }
     scene.brenoBoss?.stopCombat();
     scene._setBrenoCheirarPoVisual(false);
-    scene.miniBoss?.stopCombat();
     scene.boss?.stopCombat();
 
     const summary = scene.runManager?.getSummary() ?? {};

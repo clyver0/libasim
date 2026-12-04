@@ -90,7 +90,6 @@ export const STAGE_MUSIC_BY_PHASE_ID = Object.freeze({
  * Suporta tanto string direta quanto objeto `{ 1: 'track_p1', 2: 'track_p2' }` por fase.
  */
 export const BOSS_MUSIC_BY_BOSS_ID = Object.freeze({
-  mini_boss_50: 'boss_mini',
   boss_final: 'boss_final',
   final_boss: 'boss_final',
 });

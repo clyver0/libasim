@@ -525,14 +525,6 @@ export class MainScene extends Phaser.Scene {
     this._getBossController().handleBoss1BrenoDefeated();
   }
 
-  _spawnMiniBoss() {
-    return this._getBossController().spawnMiniBoss();
-  }
-
-  _handleMiniBossDefeated() {
-    this._getBossController().handleMiniBossDefeated();
-  }
-
   _spawnBoss() {
     return this._getBossController().spawnBoss();
   }

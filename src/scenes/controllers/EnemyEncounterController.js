@@ -47,9 +47,6 @@ export class EnemyEncounterController {
     if (scene.brenoBoss && !scene.brenoBoss.isDead()) {
       targets.push(scene.brenoBoss);
     }
-    if (scene.miniBoss && !scene.miniBoss.isDead()) {
-      targets.push(scene.miniBoss);
-    }
     if (scene.boss && !scene.boss.isDead()) {
       targets.push(scene.boss);
     }
@@ -61,9 +58,6 @@ export class EnemyEncounterController {
     const targets = [...scene.enemies];
     if (scene.brenoBoss && !scene.brenoBoss.isDead()) {
       targets.push(scene.brenoBoss);
-    }
-    if (scene.miniBoss && !scene.miniBoss.isDead()) {
-      targets.push(scene.miniBoss);
     }
     if (scene.boss && !scene.boss.isDead()) {
       targets.push(scene.boss);
@@ -131,8 +125,18 @@ export class EnemyEncounterController {
     scene.spawnSystem.markEnemyDefeated(enemy.id);
     const defeatedCount = scene.spawnSystem.defeatedCount;
 
+    const waitingForBreno =
+      defeatedCount >= BRENO_CONFIG.SPAWN_MILESTONE &&
+      !scene.runManager?.boss1Defeated;
+    if (waitingForBreno) {
+      scene.spawnSystem?.stop();
+    }
+
     scene.abilityRuntime?.registerKill();
-    scene.phaseSystem?.update(defeatedCount);
+    const phaseUpdateCount = waitingForBreno
+      ? Math.min(defeatedCount, BRENO_CONFIG.SPAWN_MILESTONE - 1)
+      : defeatedCount;
+    scene.phaseSystem?.update(phaseUpdateCount);
     if (scene.phaseSystem && scene.abilityHud) {
       scene.abilityHud.setPhase(
         scene.phaseSystem.getPhase(),
@@ -160,13 +164,6 @@ export class EnemyEncounterController {
     }
 
     scene.shopSystem?.checkOfficialMilestones(defeatedCount);
-
-    const waitingForBreno =
-      defeatedCount >= BRENO_CONFIG.SPAWN_MILESTONE &&
-      !scene.runManager?.boss1Defeated;
-    if (waitingForBreno) {
-      scene.spawnSystem?.stop();
-    }
 
     if (
       scene.pendingPhaseOpening &&

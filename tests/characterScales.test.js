@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { PHYSICS } from '../src/constants/physics.js';
+import { PLATFORM_CONFIG } from '../src/constants/platforms.js';
 import {
   CHARACTERS,
   CHARACTER_BASE_SPRITE_SCALE,
   CHARACTER_BODY_SCALE,
   getCharacterById,
 } from '../src/data/characters.js';
+import { ENEMY_BODY_SCALE, ENEMY_TYPES } from '../src/data/enemies.js';
 import { PlayerDamageHazardComponent } from '../src/entities/components/PlayerDamageHazardComponent.js';
 import { PlayerRenderer } from '../src/entities/renderers/PlayerRenderer.js';
 
@@ -117,5 +119,42 @@ describe('Character scale standardization (#4)', () => {
     expect(renderedScales.piri / renderedScales.acougue).toBeCloseTo(4 / 5, 10);
     expect(renderedScales.melissa / renderedScales.acougue).toBeCloseTo(4 / 5, 10);
     expect(renderedScales.tonegi / renderedScales.acougue).toBeCloseTo(3 / 5, 10);
+  });
+});
+
+describe('Enemy scale and platform vertical gap (#37)', () => {
+  it('scales common enemies using CHARACTER_BODY_SCALE.STANDARD (1.24) and aligns sprite baseScale', () => {
+    expect(ENEMY_BODY_SCALE).toBe(CHARACTER_BODY_SCALE.STANDARD);
+
+    const common = ENEMY_TYPES.find((e) => e.id === 'common');
+    expect(common.bodyWidth).toBe(Math.round(24 * ENEMY_BODY_SCALE));
+    expect(common.bodyHeight).toBe(Math.round(56 * ENEMY_BODY_SCALE));
+    expect(common.spritesheet.baseScale).toBeCloseTo(
+      CHARACTER_BASE_SPRITE_SCALE * ENEMY_BODY_SCALE,
+      10
+    );
+    expect(common.aiProfile.preferredRange).toBe(Math.round(44 * ENEMY_BODY_SCALE));
+    expect(common.attack.rangeX).toBe(Math.round(44 * ENEMY_BODY_SCALE));
+    expect(common.attack.hitbox.width).toBe(Math.round(34 * ENEMY_BODY_SCALE));
+    expect(common.attack.hitbox.offsetX).toBe(Math.round(22 * ENEMY_BODY_SCALE));
+
+    for (const enemy of ENEMY_TYPES) {
+      expect(enemy.spritesheet.baseScale).toBeCloseTo(
+        CHARACTER_BASE_SPRITE_SCALE * ENEMY_BODY_SCALE,
+        10
+      );
+    }
+  });
+
+  it('increases PLATFORM_CONFIG.MIN_VERTICAL_GAP for the new character/enemy heights while staying jump-reachable', () => {
+    const singleJumpMax =
+      (PHYSICS.PLAYER_JUMP_VELOCITY * PHYSICS.PLAYER_JUMP_VELOCITY) /
+      (2 * PHYSICS.GRAVITY_Y);
+    const safeSingleJump = singleJumpMax * PLATFORM_CONFIG.JUMP_HEIGHT_SAFETY;
+
+    expect(PLATFORM_CONFIG.MIN_VERTICAL_GAP).toBe(
+      Math.round(PHYSICS.PLAYER_BODY_HEIGHT * 1.24) + 16
+    );
+    expect(PLATFORM_CONFIG.MIN_VERTICAL_GAP).toBeLessThan(safeSingleJump);
   });
 });

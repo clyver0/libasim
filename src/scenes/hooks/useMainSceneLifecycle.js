@@ -98,7 +98,6 @@ export function setupMainSceneWorld(scene) {
   scene.brenoCheirarPoOverlay = null;
   scene.brenoCheirarPoActive = false;
   scene._brenoTremorTimerMs = 0;
-  scene.miniBoss = null;
   scene.boss = null;
   scene.activeBurstsCount = 0;
   scene._lastVisualAttackId = 0;
@@ -226,8 +225,20 @@ export function setupMainSceneWorld(scene) {
     screenWidth: width,
   });
   scene.enemyGroup = scene.physics.add.group();
-  scene.physics.add.collider(scene.enemyGroup, scene.platforms);
-  scene.physics.add.collider(scene.enemyGroup, scene.movingPlatforms);
+  scene.physics.add.collider(
+    scene.enemyGroup,
+    scene.platforms,
+    null,
+    (enemyCollider, platform) =>
+      shouldCollideWithPlatform(enemyCollider?.entityRef, platform?.body)
+  );
+  scene.physics.add.collider(
+    scene.enemyGroup,
+    scene.movingPlatforms,
+    null,
+    (enemyCollider, platform) =>
+      shouldCollideWithPlatform(enemyCollider?.entityRef, platform?.body)
+  );
 
   scene.antManager = new AntManager({
     scene,

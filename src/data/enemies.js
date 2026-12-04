@@ -1,5 +1,15 @@
 import { ENEMY_CONFIG } from "../constants/enemies.js";
 import { ASSET_BASE } from "../utils/assetUrl.js";
+import {
+  CHARACTER_BASE_SPRITE_SCALE,
+  CHARACTER_BODY_SCALE,
+} from "./characters.js";
+
+export const ENEMY_BODY_SCALE = CHARACTER_BODY_SCALE.STANDARD;
+
+function scaleEnemyDim(value) {
+  return Math.round(value * ENEMY_BODY_SCALE);
+}
 
 const ENEMY_SHEET_ANIMS = Object.freeze({
   idle: Object.freeze({ start: 0, end: 1, frameRate: 6, repeat: -1 }),
@@ -70,7 +80,7 @@ function createEnemySpritesheetConfig(key, baseKey) {
     baseKey,
     frameWidth: 128,
     frameHeight: 128,
-    baseScale: 0.58,
+    baseScale: CHARACTER_BASE_SPRITE_SCALE * ENEMY_BODY_SCALE,
     originX: 0.5,
     originY: 122 / 128,
     animations:
@@ -91,8 +101,8 @@ export const ENEMY_TYPES = [
     id: "common",
     name: "Comum",
     color: 0xf43f5e,
-    bodyWidth: 24,
-    bodyHeight: 56,
+    bodyWidth: scaleEnemyDim(24),
+    bodyHeight: scaleEnemyDim(56),
     unlockAtDefeated: 0,
     spawnWeight: 80,
     visualPreset: {
@@ -109,7 +119,7 @@ export const ENEMY_TYPES = [
       "enemy_standard_base"
     ),
     aiProfile: {
-      preferredRange: 44,
+      preferredRange: scaleEnemyDim(44),
       hesitationMs: 180,
       superArmor: false,
       canJumpPlatforms: true,
@@ -132,13 +142,13 @@ export const ENEMY_TYPES = [
       activeMs: 110,
       recoveryMs: 520,
       knockback: 22,
-      rangeX: 44,
-      rangeY: 40,
+      rangeX: scaleEnemyDim(44),
+      rangeY: scaleEnemyDim(40),
       hitbox: {
-        width: 34,
-        height: 26,
-        offsetX: 22,
-        offsetY: -4,
+        width: scaleEnemyDim(34),
+        height: scaleEnemyDim(26),
+        offsetX: scaleEnemyDim(22),
+        offsetY: scaleEnemyDim(-4),
       },
     },
   },
@@ -146,8 +156,8 @@ export const ENEMY_TYPES = [
     id: "jumper",
     name: "Saltador",
     color: 0xeab308,
-    bodyWidth: 22,
-    bodyHeight: 52,
+    bodyWidth: scaleEnemyDim(22),
+    bodyHeight: scaleEnemyDim(52),
     unlockAtDefeated: 0,
     spawnWeight: 20,
     visualPreset: {
@@ -164,7 +174,7 @@ export const ENEMY_TYPES = [
       "enemy_agile_base"
     ),
     aiProfile: {
-      preferredRange: 120,
+      preferredRange: scaleEnemyDim(120),
       hesitationMs: 120,
       superArmor: false,
       canJumpPlatforms: true,
@@ -190,13 +200,13 @@ export const ENEMY_TYPES = [
       activeMs: 115,
       recoveryMs: 420,
       knockback: 20,
-      rangeX: 48,
-      rangeY: 48,
+      rangeX: scaleEnemyDim(48),
+      rangeY: scaleEnemyDim(48),
       hitbox: {
-        width: 38,
-        height: 30,
-        offsetX: 22,
-        offsetY: -2,
+        width: scaleEnemyDim(38),
+        height: scaleEnemyDim(30),
+        offsetX: scaleEnemyDim(22),
+        offsetY: scaleEnemyDim(-2),
       },
     },
   },
@@ -204,8 +214,8 @@ export const ENEMY_TYPES = [
     id: "ranged",
     name: "Atirador",
     color: 0x22d3ee,
-    bodyWidth: 22,
-    bodyHeight: 56,
+    bodyWidth: scaleEnemyDim(22),
+    bodyHeight: scaleEnemyDim(56),
     unlockAtDefeated: 25,
     spawnWeight: 18,
     visualPreset: {
@@ -254,12 +264,12 @@ export const ENEMY_TYPES = [
       recoveryMs: 620,
       knockback: 18,
       rangeX: 340,
-      rangeY: 64,
+      rangeY: scaleEnemyDim(64),
       hitbox: {
-        width: 28,
-        height: 20,
-        offsetX: 24,
-        offsetY: -6,
+        width: scaleEnemyDim(28),
+        height: scaleEnemyDim(20),
+        offsetX: scaleEnemyDim(24),
+        offsetY: scaleEnemyDim(-6),
       },
     },
   },
@@ -267,8 +277,8 @@ export const ENEMY_TYPES = [
     id: "duo",
     name: "Duplo",
     color: 0xa855f7,
-    bodyWidth: 48,
-    bodyHeight: 56,
+    bodyWidth: scaleEnemyDim(48),
+    bodyHeight: scaleEnemyDim(56),
     unlockAtDefeated: 25,
     spawnWeight: 16,
     visualPreset: {
@@ -286,7 +296,7 @@ export const ENEMY_TYPES = [
       "enemy_standard_base"
     ),
     aiProfile: {
-      preferredRange: 54,
+      preferredRange: scaleEnemyDim(54),
       hesitationMs: 220,
       superArmor: false,
       canJumpPlatforms: true,
@@ -311,13 +321,13 @@ export const ENEMY_TYPES = [
       activeMs: 140,
       recoveryMs: 560,
       knockback: 32,
-      rangeX: 62,
-      rangeY: 44,
+      rangeX: scaleEnemyDim(62),
+      rangeY: scaleEnemyDim(44),
       hitbox: {
-        width: 62,
-        height: 32,
-        offsetX: 28,
-        offsetY: -4,
+        width: scaleEnemyDim(62),
+        height: scaleEnemyDim(32),
+        offsetX: scaleEnemyDim(28),
+        offsetY: scaleEnemyDim(-4),
       },
     },
   },
@@ -326,8 +336,8 @@ export const ENEMY_TYPES = [
     name: "Tank",
     color: 0x9333ea,
     colorVariants: [0x9333ea, 0xec4899, 0xd8b4fe], // roxo, rosa, lilás claro
-    bodyWidth: 60,
-    bodyHeight: 86,
+    bodyWidth: scaleEnemyDim(60),
+    bodyHeight: scaleEnemyDim(86),
     unlockAtDefeated: 50,
     spawnWeight: 12,
     visualPreset: {
@@ -345,7 +355,7 @@ export const ENEMY_TYPES = [
       "enemy_heavy_base"
     ),
     aiProfile: {
-      preferredRange: 56,
+      preferredRange: scaleEnemyDim(56),
       hesitationMs: 320,
       superArmor: true,
       canJumpPlatforms: false,
@@ -369,13 +379,13 @@ export const ENEMY_TYPES = [
       activeMs: 150,
       recoveryMs: 900,
       knockback: 86,
-      rangeX: 72,
-      rangeY: 64,
+      rangeX: scaleEnemyDim(72),
+      rangeY: scaleEnemyDim(64),
       hitbox: {
-        width: 68,
-        height: 50,
-        offsetX: 38,
-        offsetY: -4,
+        width: scaleEnemyDim(68),
+        height: scaleEnemyDim(50),
+        offsetX: scaleEnemyDim(38),
+        offsetY: scaleEnemyDim(-4),
       },
     },
   },

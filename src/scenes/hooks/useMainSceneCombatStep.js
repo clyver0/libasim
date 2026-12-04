@@ -328,7 +328,7 @@ export function checkPlayerHurtAndDrawHitboxes(scene) {
     }
   }
 
-  const activeBoss = scene.boss ?? scene.miniBoss;
+  const activeBoss = scene.boss;
   if (activeBoss?.currentHitboxBounds) {
     const bossHitColor =
       activeBoss.state.phase >= 2
