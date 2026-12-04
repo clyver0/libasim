@@ -683,6 +683,25 @@ Status: Implementada e validada com testes unitários Vitest (aguardando valida�
 - [x] **#28 (Pausa de animações de sprites):** adicionado `_syncAnimationsPaused` em `src/scenes/MainScene.js` para pausar/retomar `this.anims` em todos os estados de pausa do jogo.
 - [x] **Testes automatizados executados:** `npx vitest run --reporter=dot tests/bugfixes_27_28_38.test.js tests/piri_clones_and_cipaquers.test.js tests/horizontal_gameplay.test.js tests/specials_rebalance_camera_hud.test.js` (4 arquivos, 24/24 testes passando).
 
+## Bugfix — Issue #11 (Oscilação de IA de Inimigos e Clones)
+
+Status: Implementada (aguardando execução dos testes Vitest e validação manual pelo usuário).
+
+- [x] **Navegação compartilhada (`src/systems/PlatformNavigation.js`):** extraídas e unificadas as funções puras de navegação de plataformas (`findReferenceSurface`, `findNextReachableStep`, `computeTakeoffPoint`, `planPlatformNavigation`), histerese horizontal com trava de `facing` (`resolveHorizontalHysteresis`) e checagem de limites seguros de arena/buracos (`isDirectionBlocked`, `hasSafeGroundBelow`).
+- [x] **Subida direta em plataformas *one-way* e *drop-through* seguro (`src/systems/EnemyAI.js`, `src/entities/Enemy.js`, `src/scenes/hooks/useMainSceneLifecycle.js`):** removido desvio lateral sob plataformas *one-way*; adicionado `dropThrough` com `Enemy.isDroppingThrough()` / `triggerDropThrough()` integrado via `shouldCollideWithPlatform` nos colisores de `enemyGroup`; adicionada proteção contra cantos/buracos para `flanking`, `ranged` (encurralado atira em vez de raspar parede), `avoidsPlayer`, alvo *sticky* (player vs. clones) e bloqueio de `separationForce` em zona morta.
+- [x] **Unificação da IA de clones (`src/entities/SummonFighter.js`):** substituído o movimento simples por `planPlatformNavigation` + `resolveHorizontalHysteresis` + `triggerDropThrough()` + trava de alvo, eliminando o loop esquerda-direita embaixo de alvos em plataformas e em cantos.
+- [x] **Correção de pulos indevidos em chão contínuo e travamento em buracos (`src/systems/PlatformNavigation.js`, `src/systems/EnemyAI.js`, `src/entities/SummonFighter.js`):** fundidos `groundSegments` contínuos entre chunks adjacentes (`mergeContiguousGroundSegments`), adicionada checagem `hasHoleBetween` + filtro de pulo passageiro do alvo (`targetGrounded`/`targetVelocityY`), liberado `FLANKING` quando há buraco no caminho para delegar travessia (direta ou via plataforma-ponte) ao `planPlatformNavigation`, e removidos pulos aleatórios no anti-stuck quando bloqueado na beira de buracos.
+- [x] **Testes unitários criados/atualizados e executados (Vitest):** `tests/ai_navigation_issue11.test.js` (9/9), `tests/enemy_redesign_ai.test.js` (7/7), `tests/horizontal_gameplay.test.js` (7/7) e navegação em `tests/phase4.test.js` (1/1) — todos passando.
+
+## Balance — Issue #37 (Escala dos Inimigos Comuns, Remoção do Mini-Chefão e Plataformas)
+
+Status: Implementada (aguardando execução dos testes Vitest e validação manual pelo usuário).
+
+- [x] **Inimigos comuns (`src/data/enemies.js`):** escalados os 5 arquétipos (`common`, `jumper`, `ranged`, `duo`, `tank`) com `ENEMY_BODY_SCALE = CHARACTER_BODY_SCALE.STANDARD` (`1.24`), incluindo `bodyWidth`, `bodyHeight`, `baseScale` dos spritesheets, hitboxes de ataque, `rangeX`/`rangeY` e `aiProfile.preferredRange`.
+- [x] **Remoção do Mini-Chefão:** removidos `DEFAULT_MINI_BOSS_DATA`, `BOSS_CONFIG.MINI_BOSS_MILESTONE`, `mini_boss_50` em `BOSS_MUSIC_BY_BOSS_ID`, flags/métodos no `RunManager` e todo o fluxo de spawn/combate/morte em `BossEncounterController`, `MainScene`, `EnemyEncounterController`, `PhaseShopProgressionController`, `useMainSceneCombatStep` e `useMainSceneLifecycle`.
+- [x] **Plataformas (`src/constants/platforms.js`):** aumentado `MIN_VERTICAL_GAP` para `85px` (`Math.round(PHYSICS.PLAYER_BODY_HEIGHT * 1.24) + 16`).
+- [x] **Testes unitários atualizados:** `tests/characterScales.test.js`, `tests/phase10.test.js` e `tests/expansion.test.js`.
+
 ## Regras de atualização
 
 Ao finalizar uma tarefa:
