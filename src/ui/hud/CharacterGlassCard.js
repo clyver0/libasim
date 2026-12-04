@@ -6,34 +6,27 @@ import {
   UI_CORNER_RADIUS,
   UI_GLASS_BORDER_ALPHA,
   UI_GLASS_BORDER_COLOR,
-  getAbilityIconName,
   hexIntToCss,
 } from '../../constants/styleguide.js';
 import { TYPOGRAPHY } from '../../constants/typography.js';
-import {
-  createIconImage,
-  createIconSvgString,
-  ensureIconTexture,
-} from '../IconFactory.js';
+import { createIconImage, createIconSvgString } from '../IconFactory.js';
 import { drawRoundedSurface } from '../UiSurface.js';
 
 /**
- * Cartão superior esquerdo da HUD (atributos do personagem, barra de HP e bloco de Super),
+ * Cartão superior esquerdo da HUD (atributos do personagem e barra de HP),
  * com camada glassmórfica DOM sincronizada com o canvas e fallback completo em Phaser.
  */
 export class CharacterGlassCard {
   constructor(
     scene,
     initialSnapshot,
-    { panelX = 14, panelY = 14, panelW = 224, panelH = 160 } = {}
+    { panelX = 14, panelY = 14, panelW = 224, panelH = 96 } = {}
   ) {
     this.scene = scene;
     this.panelX = panelX;
     this.panelY = panelY;
     this.panelW = panelW;
     this.panelH = panelH;
-    this.lastAbilityKey = '';
-    this.lastAbilityIconName = null;
 
     const padX = 10;
     const charColorInt = initialSnapshot?.color ?? 0x38bdf8;
@@ -131,44 +124,6 @@ export class CharacterGlassCard {
       moveSpeed: makeStatCell(col2X, row2Y, ATTRIBUTE_STYLE.moveSpeed),
     };
 
-    this.abilityBoxX = panelX + padX;
-    this.abilityBoxY = panelY + 94;
-    this.abilityBoxW = panelW - padX * 2;
-    this.abilityBoxH = 56;
-
-    this.abilityBoxGfx = scene.add.graphics?.()?.setDepth?.(21) ?? null;
-    this.abilityIcon = createIconImage(
-      scene,
-      this.abilityBoxX + 18,
-      this.abilityBoxY + 20,
-      ATTRIBUTE_STYLE.special.icon,
-      {
-        color: '#ffffff',
-        size: 19,
-        depth: 22,
-        scrollFactor: 0,
-      }
-    );
-    this.abilityTitle = scene.add
-      .text(this.abilityBoxX + 34, this.abilityBoxY + 8, '', {
-        fontFamily: TYPOGRAPHY.DISPLAY,
-        fontSize: '14.5px',
-        fontStyle: 'bold',
-        color: '#ffffff',
-        stroke: '#020617',
-        strokeThickness: 2.5,
-      })
-      .setDepth(22);
-
-    this.abilityStatus = scene.add
-      .text(this.abilityBoxX + 34, this.abilityBoxY + 26, '', {
-        fontFamily: TYPOGRAPHY.UI,
-        fontSize: '11px',
-        fontStyle: 'bold',
-        color: '#f1f5f9',
-      })
-      .setDepth(22);
-
     for (const uiObj of this._getPhaserObjects()) {
       uiObj?.setScrollFactor?.(0);
     }
@@ -192,10 +147,6 @@ export class CharacterGlassCard {
       this.statCells.drinkResistance.text,
       this.statCells.moveSpeed.icon,
       this.statCells.moveSpeed.text,
-      this.abilityBoxGfx,
-      this.abilityIcon,
-      this.abilityTitle,
-      this.abilityStatus,
     ];
   }
 
@@ -278,74 +229,9 @@ export class CharacterGlassCard {
       moveSpeed: makeDomStat(ATTRIBUTE_STYLE.moveSpeed),
     };
 
-    const abilityBox = document.createElement('div');
-    abilityBox.style.marginTop = 'auto';
-    abilityBox.style.padding = '6px 8px 7px';
-    abilityBox.style.borderRadius = `${UI_CORNER_RADIUS - 2}px`;
-    abilityBox.style.display = 'flex';
-    abilityBox.style.flexDirection = 'column';
-    abilityBox.style.gap = '5px';
-
-    const abilityHeader = document.createElement('div');
-    abilityHeader.style.display = 'flex';
-    abilityHeader.style.alignItems = 'center';
-    abilityHeader.style.gap = '7px';
-
-    const abilityIconWrap = document.createElement('div');
-    abilityIconWrap.innerHTML = createIconSvgString(ATTRIBUTE_STYLE.special.icon, {
-      color: '#ffffff',
-      size: 18,
-    });
-
-    const abilityTextCol = document.createElement('div');
-    abilityTextCol.style.display = 'flex';
-    abilityTextCol.style.flexDirection = 'column';
-    abilityTextCol.style.minWidth = '0';
-
-    const abilityTitleEl = document.createElement('div');
-    abilityTitleEl.style.fontFamily = TYPOGRAPHY.DISPLAY;
-    abilityTitleEl.style.fontSize = '14.5px';
-    abilityTitleEl.style.fontWeight = '700';
-    abilityTitleEl.style.color = '#ffffff';
-    abilityTitleEl.style.lineHeight = '1.05';
-    abilityTitleEl.style.textShadow = '0 1px 2px rgba(2, 6, 23, 0.95)';
-    abilityTitleEl.style.whiteSpace = 'nowrap';
-    abilityTitleEl.style.overflow = 'hidden';
-    abilityTitleEl.style.textOverflow = 'ellipsis';
-
-    const abilityStatusEl = document.createElement('div');
-    abilityStatusEl.style.fontSize = '11px';
-    abilityStatusEl.style.fontWeight = '700';
-    abilityStatusEl.style.lineHeight = '1.1';
-    abilityStatusEl.style.color = '#f1f5f9';
-    abilityStatusEl.style.display = 'none';
-
-    abilityTextCol.appendChild(abilityTitleEl);
-    abilityTextCol.appendChild(abilityStatusEl);
-    abilityHeader.appendChild(abilityIconWrap);
-    abilityHeader.appendChild(abilityTextCol);
-
-    const abilityBarTrack = document.createElement('div');
-    abilityBarTrack.style.width = '100%';
-    abilityBarTrack.style.height = '4px';
-    abilityBarTrack.style.borderRadius = '999px';
-    abilityBarTrack.style.background = 'rgba(0, 0, 0, 0.5)';
-    abilityBarTrack.style.overflow = 'hidden';
-
-    const abilityBarFill = document.createElement('div');
-    abilityBarFill.style.height = '100%';
-    abilityBarFill.style.width = '0%';
-    abilityBarFill.style.borderRadius = '999px';
-    abilityBarFill.style.background = '#ffffff';
-    abilityBarTrack.appendChild(abilityBarFill);
-
-    abilityBox.appendChild(abilityHeader);
-    abilityBox.appendChild(abilityBarTrack);
-
     root.appendChild(titleEl);
     root.appendChild(hpTrack);
     root.appendChild(statsGrid);
-    root.appendChild(abilityBox);
     document.body.appendChild(root);
 
     const syncPosition = () => {
@@ -378,12 +264,6 @@ export class CharacterGlassCard {
       titleEl,
       hpFill,
       stats,
-      abilityBox,
-      abilityIconWrap,
-      abilityTitleEl,
-      abilityStatusEl,
-      abilityBarFill,
-      lastIconName: null,
       syncPosition,
     };
   }
@@ -440,118 +320,6 @@ export class CharacterGlassCard {
       this.domHud.stats.drinkResistance.textContent = `${snapshot.drinkResistance}`;
       this.domHud.stats.moveSpeed.textContent =
         typeof snapshot.moveSpeed === 'number' ? `${snapshot.moveSpeed}` : '-';
-    }
-  }
-
-  updateAbility(snapshot, definition, lastSnapshot = null) {
-    if (!snapshot) return;
-
-    const charColor = lastSnapshot?.color ?? definition?.color ?? 0x38bdf8;
-    const key = `${snapshot.state}|${Math.round(snapshot.progress * 100)}|${snapshot.kills}|${charColor}`;
-    if (key === this.lastAbilityKey) return;
-    this.lastAbilityKey = key;
-
-    const abilityIconName = getAbilityIconName(snapshot.id ?? definition?.id);
-    if (this.abilityIcon && abilityIconName !== this.lastAbilityIconName) {
-      this.lastAbilityIconName = abilityIconName;
-      const texKey = ensureIconTexture(this.scene, abilityIconName, {
-        color: '#ffffff',
-        size: 19,
-      });
-      this.abilityIcon.setTexture?.(texKey);
-      this.abilityIcon.setDisplaySize?.(19, 19);
-    }
-
-    let statusLabel = '';
-    let barColor = 0xffffff;
-    if (snapshot.state === 'active') {
-      statusLabel = `ATIVA  ${(snapshot.remainingMs / 1000).toFixed(1)}s`;
-      barColor = 0xfacc15;
-    } else if (snapshot.state === 'ready') {
-      statusLabel =
-        snapshot.chargeType === 'meter' ? '[Z+X+C] PRONTA!' : '[E] PRONTA!';
-      barColor = snapshot.chargeType === 'meter' ? 0xb8ff2c : 0x4ade80;
-    } else if (snapshot.chargeType === 'kills') {
-      statusLabel = `Carga: ${snapshot.kills}/${snapshot.killsRequired}`;
-    } else if (snapshot.chargeType === 'meter') {
-      const segs = Math.floor(snapshot.meterSegments ?? 0);
-      const req = snapshot.meterRequired ?? 6;
-      statusLabel = `Hits: ${segs}/${req}`;
-    }
-
-    this.abilityTitle?.setText(snapshot.name ?? 'Especial');
-    this.abilityStatus?.setText(statusLabel);
-    this.abilityStatus?.setColor(
-      snapshot.state === 'ready'
-        ? '#bbf7d0'
-        : snapshot.state === 'active'
-          ? '#fef08a'
-          : '#f1f5f9'
-    );
-
-    if (this.domHud) {
-      const charHex = hexIntToCss(charColor, '#38bdf8');
-      const isReady = snapshot.state === 'ready';
-      const isActive = snapshot.state === 'active';
-      const r = (charColor >> 16) & 0xff;
-      const gCh = (charColor >> 8) & 0xff;
-      const b = charColor & 0xff;
-
-      this.domHud.abilityBox.style.background = `rgba(${r}, ${gCh}, ${b}, ${isReady || isActive ? 0.36 : 0.24})`;
-      this.domHud.abilityBox.style.border = `${isReady || isActive ? 2 : 1.5}px solid ${isReady ? '#4ade80' : charHex}`;
-      this.domHud.abilityTitleEl.textContent = snapshot.name ?? 'Especial';
-      this.domHud.abilityStatusEl.textContent = statusLabel;
-      this.domHud.abilityStatusEl.style.display = statusLabel ? 'block' : 'none';
-      this.domHud.abilityStatusEl.style.color = isReady
-        ? '#bbf7d0'
-        : isActive
-          ? '#fef08a'
-          : '#f1f5f9';
-      this.domHud.abilityBarFill.style.width = `${Math.round(Math.max(0, Math.min(1, snapshot.progress)) * 100)}%`;
-      this.domHud.abilityBarFill.style.background = hexIntToCss(
-        barColor,
-        '#ffffff'
-      );
-      if (this.domHud.lastIconName !== abilityIconName) {
-        this.domHud.lastIconName = abilityIconName;
-        this.domHud.abilityIconWrap.innerHTML = createIconSvgString(
-          abilityIconName,
-          { color: '#ffffff', size: 18 }
-        );
-      }
-    }
-
-    const g = this.abilityBoxGfx;
-    if (g?.clear) {
-      const bx = this.abilityBoxX;
-      const by = this.abilityBoxY;
-      const bw = this.abilityBoxW;
-      const bh = this.abilityBoxH;
-      const isReady = snapshot.state === 'ready';
-      const isActive = snapshot.state === 'active';
-
-      drawRoundedSurface(g, bx, by, bw, bh, {
-        radius: UI_CORNER_RADIUS,
-        fillColor: charColor,
-        fillAlpha: isReady || isActive ? 0.36 : 0.25,
-        borderColor: isReady ? 0x4ade80 : charColor,
-        borderAlpha: 0.95,
-        borderWidth: isReady || isActive ? 2.5 : 1.8,
-        glassSheen: true,
-      });
-
-      const barX = bx + 8;
-      const barY = by + bh - 9;
-      const barW = bw - 16;
-      g.fillStyle(0x000000, 0.55);
-      g.fillRoundedRect(barX, barY, barW, 4, 2);
-      const fillW = Math.round(
-        barW * Math.max(0, Math.min(1, snapshot.progress))
-      );
-      if (fillW > 0) {
-        g.fillStyle(barColor, 0.98);
-        g.fillRoundedRect(barX, barY, fillW, 4, 2);
-      }
     }
   }
 

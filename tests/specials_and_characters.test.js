@@ -14,6 +14,7 @@ vi.mock('phaser', () => ({
           W: 87,
           S: 83,
           SPACE: 32,
+          SHIFT: 16,
           F: 70,
           ZERO: 48,
           NUMPAD_ZERO: 96,
@@ -254,29 +255,26 @@ describe('Seção 5 — Medidor Vertical de Hits, Comandos por Acorde e 4 Person
       },
     };
     const input = new InputController(scene);
-    const Z = keyMap.get(90);
     const X = keyMap.get(88);
-    const C = keyMap.get(67);
-    const F = keyMap.get(70);
+    const SHIFT = keyMap.get(16);
+    const SPACE = keyMap.get(32);
 
-    // Especial 2: X + F
+    // Especial 2: Shift + X
     X.isDown = true;
     X._justDown = true;
-    F.isDown = true;
-    F._justDown = true;
+    SHIFT.isDown = true;
+    SHIFT._justDown = true;
     let intent = input.readCombatIntent(1000);
     expect(intent.specialSlot).toBe(2);
     expect(intent.attackType).toBeNull();
 
-    // Super: Z + X + C simultâneos
-    F.isDown = false;
-    F._justDown = false;
-    Z.isDown = true;
-    Z._justDown = true;
-    X.isDown = true;
-    X._justDown = true;
-    C.isDown = true;
-    C._justDown = true;
+    // Super: Shift + Espaço
+    X.isDown = false;
+    X._justDown = false;
+    SHIFT.isDown = true;
+    SHIFT._justDown = false;
+    SPACE.isDown = true;
+    SPACE._justDown = true;
     intent = input.readCombatIntent(1200);
     expect(intent.superTrigger).toBe(true);
     expect(intent.specialAbility).toBe(true);

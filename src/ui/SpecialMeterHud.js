@@ -4,16 +4,21 @@ import { createIconImage, ensureIconTexture } from './IconFactory.js';
 
 const LIME_PUNCH = 0xb8ff2c;
 const LIME_PUNCH_HEX = '#b8ff2c';
+const SUPER_YELLOW = 0xfacc15;
+const SUPER_YELLOW_HEX = '#facc15';
 const INACTIVE_WHITE = 0xffffff;
 const INACTIVE_WHITE_HEX = '#ffffff';
 const ERROR_RED = 0xf43f5e;
+const ERROR_RED_HEX = '#fb7185';
 
 /**
  * HUD minimalista do Medidor Vertical de Hits no lado direito da tela.
  *
  * - Barra vertical de 6 segmentos (preenchimento progressivo suavizado por acertos).
- * - Círculos com ícones reais (Lucide) dos 3 Especiais alinhados a 1/6, 2/6, 3/6 e Super em 6/6.
- * - Cor Lime Punch (`#B8FF2C`) quando ativos (disponíveis) e Branco (`#FFFFFF`) quando inativos.
+ * - Ícones limpos (sem círculo nem linha conectora) dos 3 Especiais alinhados a 1/6, 2/6, 3/6 e Super em 6/6.
+ * - Nome do especial + atalho em duas linhas à esquerda de cada ícone.
+ * - Especiais 1-3 em Lime Punch (`#B8FF2C`) quando prontos; Super com ícone fixo de Estrela,
+ *   tamanho maior e destaque em Amarelo (`#FACC15`) quando pronto/ativo.
  */
 export class SpecialMeterHud {
   constructor(
@@ -68,55 +73,69 @@ export class SpecialMeterHud {
       {
         key: 1,
         cost: 1,
+        name:
+          this.specials[0]?.name ??
+          this.specials[0]?.shortLabel ??
+          'Especial 1',
         iconName: getAbilityIconName(this.specials[0]?.id),
         glyph: this.specials[0]?.shortLabel?.slice(0, 1) ?? '1',
-        hint: 'Z+F',
+        hint: 'Shift+Z',
         isSuper: false,
       },
       {
         key: 2,
         cost: 2,
+        name:
+          this.specials[1]?.name ??
+          this.specials[1]?.shortLabel ??
+          'Especial 2',
         iconName: getAbilityIconName(this.specials[1]?.id),
         glyph: this.specials[1]?.shortLabel?.slice(0, 1) ?? '2',
-        hint: 'X+F',
+        hint: 'Shift+X',
         isSuper: false,
       },
       {
         key: 3,
         cost: 3,
+        name:
+          this.specials[2]?.name ??
+          this.specials[2]?.shortLabel ??
+          'Especial 3',
         iconName: getAbilityIconName(this.specials[2]?.id),
         glyph: this.specials[2]?.shortLabel?.slice(0, 1) ?? '3',
-        hint: 'C+F',
+        hint: 'Shift+C',
         isSuper: false,
       },
       {
         key: 'super',
         cost: 6,
-        iconName: getAbilityIconName(this.superDef?.id) ?? 'Star',
+        name: this.superDef?.name ?? 'Super',
+        iconName: 'Star',
         glyph: '★',
-        hint: 'Z+X+C',
+        hint: 'Shift+Espaço',
         isSuper: true,
       },
     ];
 
-    const circleX = this.barX - 24;
+    const iconX = this.barX - 22;
     for (const spec of specs) {
       const y = this._segmentToY(spec.cost, 6);
-      const radius = spec.isSuper ? 14 : 12;
-      const iconSize = spec.isSuper ? 16 : 14;
+      const iconSize = spec.isSuper ? 26 : 18;
+      const readyHex = spec.isSuper ? SUPER_YELLOW_HEX : LIME_PUNCH_HEX;
+      const textRightX = iconX - Math.round(iconSize / 2) - 8;
 
       const whiteTex = ensureIconTexture(this.scene, spec.iconName, {
         color: INACTIVE_WHITE_HEX,
         size: iconSize,
       });
-      const limeTex = ensureIconTexture(this.scene, spec.iconName, {
-        color: LIME_PUNCH_HEX,
+      const activeTex = ensureIconTexture(this.scene, spec.iconName, {
+        color: readyHex,
         size: iconSize,
       });
 
       const iconImage =
-        whiteTex && limeTex
-          ? createIconImage(this.scene, circleX, y, spec.iconName, {
+        whiteTex && activeTex
+          ? createIconImage(this.scene, iconX, y, spec.iconName, {
               color: INACTIVE_WHITE_HEX,
               size: iconSize,
               depth: 46,
@@ -126,9 +145,9 @@ export class SpecialMeterHud {
 
       const labelText = !iconImage
         ? this.scene.add
-            .text(circleX, y, spec.glyph, {
+            .text(iconX, y, spec.glyph, {
               fontFamily: TYPOGRAPHY.DISPLAY,
-              fontSize: spec.isSuper ? '14px' : '11px',
+              fontSize: spec.isSuper ? '22px' : '14px',
               fontStyle: 'bold',
               color: INACTIVE_WHITE_HEX,
               stroke: '#020617',
@@ -139,10 +158,23 @@ export class SpecialMeterHud {
             .setScrollFactor?.(0)
         : null;
 
+      const nameText = this.scene.add
+        .text(textRightX, y - (spec.isSuper ? 7 : 6), spec.name, {
+          fontFamily: spec.isSuper ? TYPOGRAPHY.DISPLAY : TYPOGRAPHY.UI,
+          fontSize: spec.isSuper ? '13.5px' : '11px',
+          fontStyle: 'bold',
+          color: INACTIVE_WHITE_HEX,
+          stroke: '#020617',
+          strokeThickness: spec.isSuper ? 3.5 : 2.5,
+        })
+        .setOrigin(1, 0.5)
+        .setDepth(45)
+        .setScrollFactor?.(0);
+
       const hintText = this.scene.add
-        .text(circleX - radius - 5, y, spec.hint, {
+        .text(textRightX, y + (spec.isSuper ? 8 : 7), spec.hint, {
           fontFamily: TYPOGRAPHY.UI,
-          fontSize: '9px',
+          fontSize: spec.isSuper ? '9.5px' : '8.5px',
           fontStyle: 'bold',
           color: INACTIVE_WHITE_HEX,
           stroke: '#020617',
@@ -154,14 +186,14 @@ export class SpecialMeterHud {
 
       this.nodeItems.push({
         ...spec,
-        x: circleX,
+        x: iconX,
         y,
-        radius,
         iconSize,
         whiteTex,
-        limeTex,
+        activeTex,
         iconImage,
         labelText,
+        nameText,
         hintText,
         wasReady: false,
       });
@@ -174,6 +206,7 @@ export class SpecialMeterHud {
     for (const node of this.nodeItems) {
       if (node.iconImage) list.push(node.iconImage);
       if (node.labelText) list.push(node.labelText);
+      if (node.nameText) list.push(node.nameText);
       if (node.hintText) list.push(node.hintText);
     }
     return list;
@@ -243,10 +276,11 @@ export class SpecialMeterHud {
         5
       );
 
-      // Preenchimento vertical Lime Punch
+      // Preenchimento vertical (Amarelo durante Super ativo, Lime Punch nos demais casos)
       const fillH = Math.round(this.barHeight * ratio);
+      const barFillColor = superActive ? SUPER_YELLOW : LIME_PUNCH;
       if (fillH > 0) {
-        g.fillStyle(LIME_PUNCH, superActive ? 1 : 0.92);
+        g.fillStyle(barFillColor, superActive ? 1 : 0.92);
         g.fillRoundedRect?.(
           this.barX - this.barWidth / 2,
           this.barBottomY - fillH,
@@ -269,10 +303,10 @@ export class SpecialMeterHud {
       }
 
       // Borda da barra
-      const hasAnyReady = targetValue >= 1;
+      const hasAnyReady = targetValue >= 1 || superActive;
       g.lineStyle(
         1.5,
-        hasAnyReady ? LIME_PUNCH : INACTIVE_WHITE,
+        superActive ? SUPER_YELLOW : hasAnyReady ? LIME_PUNCH : INACTIVE_WHITE,
         hasAnyReady ? 0.9 : 0.45
       );
       g.strokeRoundedRect?.(
@@ -283,58 +317,41 @@ export class SpecialMeterHud {
         5
       );
 
-      // Círculos de Especial 1, 2, 3 e Super
+      // Ícones limpos + nome/atalho de Especial 1, 2, 3 e Super
       for (const node of this.nodeItems) {
         const ready = Boolean(
           snapshot.slotReady?.[node.key] ?? targetValue >= node.cost
         );
+        const isHighlighted = ready || (node.isSuper && superActive);
         const isErr =
           this._insufficientTimerMs > 0 && this._insufficientSlot === node.key;
         const shakeX = isErr ? Math.sin(this._insufficientTimerMs * 0.09) * 3 : 0;
         const nx = node.x + shakeX;
 
-        const activeColor = isErr
-          ? ERROR_RED
-          : ready
-            ? LIME_PUNCH
-            : INACTIVE_WHITE;
         const activeHex = isErr
-          ? '#fb7185'
-          : ready
-            ? LIME_PUNCH_HEX
+          ? ERROR_RED_HEX
+          : isHighlighted
+            ? node.isSuper
+              ? SUPER_YELLOW_HEX
+              : LIME_PUNCH_HEX
             : INACTIVE_WHITE_HEX;
 
-        g.lineStyle(1.4, activeColor, ready || isErr ? 0.92 : 0.35);
-        g.lineBetween?.(
-          nx + node.radius,
-          node.y,
-          this.barX - this.barWidth / 2 - 2,
-          node.y
-        );
-
-        if (ready || isErr) {
-          g.fillStyle(activeColor, node.isSuper ? 0.28 : 0.2);
-          g.fillCircle?.(nx, node.y, node.radius + 3);
-        }
-        g.fillStyle(0x020617, ready ? 0.88 : 0.62);
-        g.fillCircle?.(nx, node.y, node.radius);
-        g.lineStyle(ready || isErr ? 2.4 : 1.5, activeColor, ready ? 1 : 0.55);
-        g.strokeCircle?.(nx, node.y, node.radius);
-
         if (node.iconImage) {
-          const targetTex = ready ? node.limeTex : node.whiteTex;
+          const targetTex = isHighlighted ? node.activeTex : node.whiteTex;
           if (targetTex && node.iconImage.texture?.key !== targetTex) {
             node.iconImage.setTexture?.(targetTex);
             node.iconImage.setDisplaySize?.(node.iconSize, node.iconSize);
           }
           node.iconImage.setPosition?.(nx, node.y);
-          node.iconImage.setAlpha?.(ready ? 1 : 0.55);
+          node.iconImage.setAlpha?.(isHighlighted ? 1 : 0.55);
         }
         node.labelText?.setColor?.(activeHex);
         node.labelText?.setPosition?.(nx, node.y);
-        node.labelText?.setAlpha?.(ready ? 1 : 0.55);
+        node.labelText?.setAlpha?.(isHighlighted ? 1 : 0.55);
+        node.nameText?.setColor?.(activeHex);
+        node.nameText?.setAlpha?.(isHighlighted ? 1 : 0.62);
         node.hintText?.setColor?.(activeHex);
-        node.hintText?.setAlpha?.(ready ? 0.96 : 0.45);
+        node.hintText?.setAlpha?.(isHighlighted ? 0.92 : 0.45);
 
         if (
           ready &&
@@ -342,9 +359,18 @@ export class SpecialMeterHud {
           this.scene?.tweens?.add &&
           (node.iconImage || node.labelText)
         ) {
+          const target = node.iconImage ?? node.labelText;
+          const baseScale =
+            target === node.iconImage && target.width > 0
+              ? node.iconSize / target.width
+              : 1;
+          this.scene.tweens.killTweensOf?.(target);
           this.scene.tweens.add({
-            targets: node.iconImage ?? node.labelText,
-            scale: { from: 1.35, to: 1 },
+            targets: target,
+            scale: {
+              from: baseScale * (node.isSuper ? 1.25 : 1.2),
+              to: baseScale,
+            },
             duration: 180,
             ease: 'Back.Out',
           });
@@ -360,6 +386,7 @@ export class SpecialMeterHud {
     for (const node of this.nodeItems) {
       node.iconImage?.destroy?.();
       node.labelText?.destroy?.();
+      node.nameText?.destroy?.();
       node.hintText?.destroy?.();
     }
     this.nodeItems = [];

@@ -42,8 +42,8 @@ export class AbilityHud {
     // Removido da HUD conforme Styleguide (sem opção de modular bebida/música).
   }
 
-  update(snapshot, definition) {
-    this.hud?.updateAbility?.(snapshot, definition);
+  update() {
+    // Exibição de Super removida do cartão de perfil; mantida exclusivamente em SpecialMeterHud.
   }
 
   destroy() {

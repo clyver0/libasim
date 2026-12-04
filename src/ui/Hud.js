@@ -66,7 +66,7 @@ export class Hud {
       panelX: 14,
       panelY: 14,
       panelW: 224,
-      panelH: 160,
+      panelH: 96,
     });
     this.rightColumn = new HudRightColumn(scene, {
       screenW,
@@ -113,8 +113,8 @@ export class Hud {
     this.rightColumn?.layout();
   }
 
-  updateAbility(snapshot, definition) {
-    this.characterCard?.updateAbility(snapshot, definition, this.lastSnapshot);
+  updateAbility() {
+    // Exibição de Super removida do cartão de perfil; mantida exclusivamente em SpecialMeterHud.
   }
 
   _setupTooltips() {

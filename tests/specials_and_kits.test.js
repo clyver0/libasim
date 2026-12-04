@@ -14,6 +14,7 @@ vi.mock('phaser', () => ({
           W: 87,
           S: 83,
           SPACE: 32,
+          SHIFT: 16,
           F: 70,
           ZERO: 48,
           NUMPAD_ZERO: 96,
@@ -217,23 +218,24 @@ describe('Reformulação do Sistema de Especiais (Seção 5 — Opção A)', () 
     expect(meter.spendSlot('super')).toBe(false);
   });
 
-  it('detects Attack + Dash chords for Specials 1/2/3 and 3-Attack chord for Super', () => {
+  it('detects Shift+Z/X/C chords for Specials 1/2/3 and Shift+Space for Super', () => {
     const scene = createMockScene();
     const input = new InputController(scene);
     const Z = scene._keys.get(90);
     const X = scene._keys.get(88);
     const C = scene._keys.get(67);
-    const F = scene._keys.get(70);
+    const SHIFT = scene._keys.get(16);
+    const SPACE = scene._keys.get(32);
 
-    // Especial 1: Z + F
+    // Especial 1: Shift + Z
     Z._justDown = true;
     Z.isDown = true;
-    F.isDown = true;
+    SHIFT.isDown = true;
     let intent = input.readCombatIntent(1000);
     expect(intent.specialSlot).toBe(1);
     expect(intent.attackType).toBeNull();
 
-    // Especial 2: X + F
+    // Especial 2: Shift + X
     Z._justDown = false;
     Z.isDown = false;
     X._justDown = true;
@@ -241,7 +243,7 @@ describe('Reformulação do Sistema de Especiais (Seção 5 — Opção A)', () 
     intent = input.readCombatIntent(1300);
     expect(intent.specialSlot).toBe(2);
 
-    // Especial 3: C + F
+    // Especial 3: Shift + C
     X._justDown = false;
     X.isDown = false;
     C._justDown = true;
@@ -249,12 +251,11 @@ describe('Reformulação do Sistema de Especiais (Seção 5 — Opção A)', () 
     intent = input.readCombatIntent(1600);
     expect(intent.specialSlot).toBe(3);
 
-    // Super: Z + X + C simultâneos (sem dash)
-    F.isDown = false;
-    Z.isDown = true;
-    X.isDown = true;
-    C.isDown = true;
-    C._justDown = true;
+    // Super: Shift + Espaço
+    C._justDown = false;
+    C.isDown = false;
+    SPACE.isDown = true;
+    SPACE._justDown = true;
     intent = input.readCombatIntent(2000);
     expect(intent.superTrigger).toBe(true);
     expect(intent.specialAbility).toBe(true);
