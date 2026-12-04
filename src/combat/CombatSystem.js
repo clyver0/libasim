@@ -1,4 +1,5 @@
 import { COMBAT } from '../constants/combat.js';
+import { COMBO_TIERS } from '../data/attacks.js';
 import { getEntityHurtbox, getEntityOrigin } from '../utils/entityBounds.js';
 import { ComboSystem } from './ComboSystem.js';
 import { DamageCalculator } from './DamageCalculator.js';
@@ -298,6 +299,21 @@ export class CombatSystem {
   }
 
   /**
+   * Define o limite de alvos por instância de ataque:
+   * ataques básicos e combos simples corpo a corpo atingem apenas 1 inimigo por vez.
+   */
+  static getMaxTargetsForAttack(attack) {
+    if (!attack) return Infinity;
+    if (typeof attack.maxTargets === 'number') {
+      return attack.maxTargets;
+    }
+    if (!attack.isCombo || attack.tier === COMBO_TIERS.SIMPLE) {
+      return 1;
+    }
+    return Infinity;
+  }
+
+  /**
    * Resolve acertos entre uma hitbox ativa e uma lista de alvos,
    * centralizando interseção, deduplicação e DamageCalculator para jogador e inimigos.
    */
@@ -308,15 +324,18 @@ export class CombatSystem {
     targets = [],
     hitTargetIds = new Set(),
     attackInstanceId = 0,
+    maxTargets = Infinity,
     onHit = null,
   }) {
     if (!attack || !hitboxBounds || !targets?.length) return [];
 
-    const attackerStats = attacker?.state?.getCombatStats
-      ? attacker.state.getCombatStats()
-      : attacker?.state?.effectiveStats ?? attacker?.stats ?? {};
-    const resolved = [];
+    const hasTargetCap = Number.isFinite(maxTargets) && maxTargets >= 0;
+    const remainingSlots = hasTargetCap
+      ? Math.max(0, maxTargets - hitTargetIds.size)
+      : Infinity;
+    if (remainingSlots === 0) return [];
 
+    const candidates = [];
     for (const target of targets) {
       if (
         !target ||
@@ -330,6 +349,39 @@ export class CombatSystem {
       const hurtbox = getEntityHurtbox(target);
       if (!Hitbox.intersects(hitboxBounds, hurtbox)) continue;
 
+      candidates.push({ target, hurtbox });
+    }
+
+    if (candidates.length === 0) return [];
+
+    let selected = candidates;
+    if (hasTargetCap && candidates.length > remainingSlots) {
+      const attackerOrigin = getEntityOrigin(attacker);
+      const distSqToAttacker = ({ target, hurtbox }) => {
+        const origin = getEntityOrigin(target, {
+          x: hurtbox.x + hurtbox.width / 2,
+          y: hurtbox.y + hurtbox.height / 2,
+        });
+        return (
+          (origin.x - attackerOrigin.x) ** 2 +
+          (origin.y - attackerOrigin.y) ** 2
+        );
+      };
+      selected = candidates
+        .map((candidate) => ({ candidate, distSq: distSqToAttacker(candidate) }))
+        .sort((a, b) => a.distSq - b.distSq)
+        .slice(0, remainingSlots)
+        .map(({ candidate }) => candidate);
+    } else if (hasTargetCap) {
+      selected = candidates.slice(0, remainingSlots);
+    }
+
+    const attackerStats = attacker?.state?.getCombatStats
+      ? attacker.state.getCombatStats()
+      : attacker?.state?.effectiveStats ?? attacker?.stats ?? {};
+    const resolved = [];
+
+    for (const { target } of selected) {
       hitTargetIds.add(target.id);
 
       const targetStats = target?.state?.getCombatStats
@@ -373,6 +425,7 @@ export class CombatSystem {
       targets,
       hitTargetIds: this.hitTargetIds,
       attackInstanceId: this.attackInstanceId,
+      maxTargets: CombatSystem.getMaxTargetsForAttack(this.activeAttack),
       onHit: this.onHit,
     });
   }
