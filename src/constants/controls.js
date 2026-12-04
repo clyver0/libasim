@@ -11,6 +11,8 @@ export const CONTROLS = {
   ATTACK_LIGHT: ['J', 'Z'],
   ATTACK_HEAVY: ['K', 'X'],
   ATTACK_SPECIAL: ['L', 'C'],
+  SPECIAL_MODIFIER: ['SHIFT'],
+  SUPER_ACTION: ['SPACE'],
   COMBO_GUIDE: ['TAB', 'G'],
   MUTE_AUDIO: ['M'],
   // Expansão: habilidade especial, intensidade da embriaguez e volume da música

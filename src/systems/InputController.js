@@ -14,7 +14,13 @@ export class InputController {
     this.scene = scene;
     this.controlMap = controlMap;
     this.keys = {};
-    this._chordStamp = { light: -9999, heavy: -9999, special: -9999, dash: -9999 };
+    this._chordStamp = {
+      light: -9999,
+      heavy: -9999,
+      special: -9999,
+      modifier: -9999,
+      superKey: -9999,
+    };
     this._lastClockMs = null;
 
     if (scene?.input?.keyboard) {
@@ -23,7 +29,13 @@ export class InputController {
   }
 
   _resetChordStamps() {
-    this._chordStamp = { light: -9999, heavy: -9999, special: -9999, dash: -9999 };
+    this._chordStamp = {
+      light: -9999,
+      heavy: -9999,
+      special: -9999,
+      modifier: -9999,
+      superKey: -9999,
+    };
   }
 
   _resolveClockMs(nowMs = null) {
@@ -101,15 +113,15 @@ export class InputController {
   }
 
   readMovementIntent() {
-    const jumpJustPressed = this.isJumpJustPressed();
-    const jumpHeld = this.isJumpHeld();
-    const anyAttackActive =
-      this.isActionDown('ATTACK_LIGHT') ||
-      this.isActionDown('ATTACK_HEAVY') ||
-      this.isActionDown('ATTACK_SPECIAL') ||
-      this.isActionJustPressed('ATTACK_LIGHT') ||
-      this.isActionJustPressed('ATTACK_HEAVY') ||
-      this.isActionJustPressed('ATTACK_SPECIAL');
+    const modActive =
+      this.isActionDown('SPECIAL_MODIFIER') ||
+      this.isActionJustPressed('SPECIAL_MODIFIER');
+    const suppressSpaceJump =
+      modActive &&
+      (this.isActionDown('SUPER_ACTION') ||
+        this.isActionJustPressed('SUPER_ACTION'));
+    const jumpJustPressed = !suppressSpaceJump && this.isJumpJustPressed();
+    const jumpHeld = !suppressSpaceJump && this.isJumpHeld();
     return {
       horizontal: this.getHorizontalAxis(),
       vertical: 0,
@@ -117,7 +129,7 @@ export class InputController {
       jumpJustPressed,
       jumpHeld,
       down: this.isDownHeld(),
-      dash: !anyAttackActive && this.isDashPressed(),
+      dash: this.isDashPressed(),
     };
   }
 
@@ -127,60 +139,51 @@ export class InputController {
     const lightJust = this.isActionJustPressed('ATTACK_LIGHT');
     const heavyJust = this.isActionJustPressed('ATTACK_HEAVY');
     const specialJust = this.isActionJustPressed('ATTACK_SPECIAL');
-    const dashJust = this.isActionJustPressed('DASH');
+    const modJust = this.isActionJustPressed('SPECIAL_MODIFIER');
+    const superKeyJust = this.isActionJustPressed('SUPER_ACTION');
 
     if (lightJust) this._chordStamp.light = now;
     if (heavyJust) this._chordStamp.heavy = now;
     if (specialJust) this._chordStamp.special = now;
-    if (dashJust) this._chordStamp.dash = now;
+    if (modJust) this._chordStamp.modifier = now;
+    if (superKeyJust) this._chordStamp.superKey = now;
 
-    const lightDown =
-      lightJust ||
-      this.isActionDown('ATTACK_LIGHT') ||
-      now - this._chordStamp.light <= SUPER_CHORD_WINDOW_MS;
-    const heavyDown =
-      heavyJust ||
-      this.isActionDown('ATTACK_HEAVY') ||
-      now - this._chordStamp.heavy <= SUPER_CHORD_WINDOW_MS;
-    const specialDown =
-      specialJust ||
-      this.isActionDown('ATTACK_SPECIAL') ||
-      now - this._chordStamp.special <= SUPER_CHORD_WINDOW_MS;
+    const modDown =
+      modJust ||
+      this.isActionDown('SPECIAL_MODIFIER') ||
+      now - this._chordStamp.modifier <= CHORD_WINDOW_MS;
+    const superModDown =
+      modJust ||
+      this.isActionDown('SPECIAL_MODIFIER') ||
+      now - this._chordStamp.modifier <= SUPER_CHORD_WINDOW_MS;
+    const superKeyDown =
+      superKeyJust ||
+      this.isActionDown('SUPER_ACTION') ||
+      now - this._chordStamp.superKey <= SUPER_CHORD_WINDOW_MS;
 
-    const lightDashChord =
+    const lightModChord =
       lightJust ||
       this.isActionDown('ATTACK_LIGHT') ||
       now - this._chordStamp.light <= CHORD_WINDOW_MS;
-    const heavyDashChord =
+    const heavyModChord =
       heavyJust ||
       this.isActionDown('ATTACK_HEAVY') ||
       now - this._chordStamp.heavy <= CHORD_WINDOW_MS;
-    const specialDashChord =
+    const specialModChord =
       specialJust ||
       this.isActionDown('ATTACK_SPECIAL') ||
       now - this._chordStamp.special <= CHORD_WINDOW_MS;
-    const dashDown =
-      dashJust ||
-      this.isActionDown('DASH') ||
-      now - this._chordStamp.dash <= CHORD_WINDOW_MS;
 
     const anyAttackJust = lightJust || heavyJust || specialJust;
-    const superChord =
-      (anyAttackJust ||
-        now - this._chordStamp.light <= SUPER_CHORD_WINDOW_MS ||
-        now - this._chordStamp.heavy <= SUPER_CHORD_WINDOW_MS ||
-        now - this._chordStamp.special <= SUPER_CHORD_WINDOW_MS) &&
-      lightDown &&
-      heavyDown &&
-      specialDown;
+    const superChord = (modJust || superKeyJust) && superModDown && superKeyDown;
     const fallbackSuper = this.isActionJustPressed('SPECIAL_ABILITY');
     const superTrigger = superChord || fallbackSuper;
 
     let specialSlot = null;
-    if (!superTrigger && (anyAttackJust || dashJust) && dashDown) {
-      if (lightDashChord) specialSlot = 1;
-      else if (heavyDashChord) specialSlot = 2;
-      else if (specialDashChord) specialSlot = 3;
+    if (!superTrigger && (anyAttackJust || modJust) && modDown) {
+      if (lightModChord) specialSlot = 1;
+      else if (heavyModChord) specialSlot = 2;
+      else if (specialModChord) specialSlot = 3;
     }
 
     const chordCancelledBasic = Boolean(superTrigger || specialSlot !== null);

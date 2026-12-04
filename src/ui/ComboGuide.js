@@ -103,7 +103,7 @@ export class ComboGuide {
       .text(
         leftX,
         startY,
-        `[Z/J] ${BASIC_ATTACKS.LIGHT.name}  •  [X/K] ${BASIC_ATTACKS.HEAVY.name}  •  [C/L] ${BASIC_ATTACKS.SPECIAL.name} (Ranged)  •  [${keyLabels.DASH}] Dash  •  [Z+X+C] Super (6/6)`,
+        `[Z/J] ${BASIC_ATTACKS.LIGHT.name}  •  [X/K] ${BASIC_ATTACKS.HEAVY.name}  •  [C/L] ${BASIC_ATTACKS.SPECIAL.name} (Ranged)  •  [${keyLabels.DASH}] Dash  •  [Shift+Espaço] Super (6/6)`,
         {
           fontFamily: TYPOGRAPHY.UI,
           fontSize: '12px',
@@ -124,7 +124,7 @@ export class ComboGuide {
 
     const specialNodes = [];
     const specials = getSpecialsForCharacter(characterId);
-    const slotKeyHint = { 1: 'Z + F', 2: 'X + F', 3: 'C + F' };
+    const slotKeyHint = { 1: 'Shift + Z', 2: 'Shift + X', 3: 'Shift + C' };
     let cursorY = startY + 50;
 
     specials.forEach((sp) => {
@@ -159,7 +159,7 @@ export class ComboGuide {
 
     if (superDef) {
       const superCmd = scene.add
-        .text(leftX + 6, cursorY, '[Z+X+C] (6/6)', {
+        .text(leftX + 6, cursorY, '[Shift+Espaço] (6/6)', {
           fontFamily: TYPOGRAPHY.UI,
           fontSize: '12px',
           fontStyle: 'bold',

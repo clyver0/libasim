@@ -2,7 +2,7 @@ import { TYPOGRAPHY } from '../constants/typography.js';
 
 export function getControlsHintLabel(muted = false) {
   const soundState = muted ? 'Mudo' : 'Som';
-  return `A/D: Mover | W/Espaço: Pular | F: Dash | Z/X/C: Golpes\nZ/X/C+F: Especiais | Z+X+C: Super | TAB: Guia | M: ${soundState} | ESC: Pausa`;
+  return `A/D: Mover | W/Espaço: Pular | F: Dash | Z/X/C: Golpes\nShift+Z/X/C: Especiais | Shift+Espaço: Super | TAB: Guia | M: ${soundState} | ESC: Pausa`;
 }
 
 export function getControlsHintLines(muted = false) {
@@ -19,9 +19,9 @@ export function getControlsHintLines(muted = false) {
       { text: ': Golpes', isKey: false },
     ],
     [
-      { text: 'Z/X/C+F', isKey: true },
+      { text: 'Shift+Z/X/C', isKey: true },
       { text: ': Especiais  |  ', isKey: false },
-      { text: 'Z+X+C', isKey: true },
+      { text: 'Shift+Espaço', isKey: true },
       { text: ': Super  |  ', isKey: false },
       { text: 'TAB', isKey: true },
       { text: ': Guia  |  ', isKey: false },
