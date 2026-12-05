@@ -88,6 +88,54 @@ describe('Character scale standardization (#4)', () => {
     }
   });
 
+  it('syncBodyScale repositions collider.y and body.prev.y when growing so player does not fall through platforms', () => {
+    const platformTopY = 400;
+    const initialHeight = PHYSICS.PLAYER_BODY_HEIGHT;
+    const initialBodyY = platformTopY - initialHeight;
+    const body = {
+      x: 200,
+      y: initialBodyY,
+      prev: { x: 200, y: initialBodyY },
+      width: PHYSICS.PLAYER_BODY_WIDTH,
+      height: initialHeight,
+      setSize(w, h) {
+        this.width = w;
+        this.height = h;
+      },
+    };
+    const collider = {
+      x: 200 + PHYSICS.PLAYER_BODY_WIDTH / 2,
+      y: platformTopY - initialHeight / 2,
+      originY: 0.5,
+      width: PHYSICS.PLAYER_BODY_WIDTH,
+      height: initialHeight,
+      setSize(w, h) {
+        this.width = w;
+        this.height = h;
+      },
+    };
+    const player = {
+      body,
+      collider,
+      currentBodyScale: 1,
+      physicsConfig: PHYSICS,
+      state: {
+        gameplayModifiers: { bodyScale: 4 },
+      },
+      _applyVisualScale: vi.fn(),
+      syncVisualToBody: vi.fn(),
+    };
+
+    const component = new PlayerDamageHazardComponent(player);
+    component.syncBodyScale();
+
+    const expectedH = Math.round(PHYSICS.PLAYER_BODY_HEIGHT * 4);
+    expect(body.height).toBe(expectedH);
+    expect(body.y + body.height).toBe(platformTopY);
+    expect(body.prev.y + body.height).toBe(platformTopY);
+    expect(collider.y + collider.height * collider.originY).toBe(platformTopY);
+  });
+
   it('PlayerRenderer.applyVisualScale renders exact 1 : 4/5 : 3/5 visual ratios', () => {
     const renderedScales = {};
 

@@ -375,7 +375,10 @@ export class PlayerLocomotionComponent {
       const logicalW = p.scene?.logicalWidth ?? 960;
       const camLeft = cam?.scrollX ?? 0;
       const brenoLocked = Boolean(
-        p.scene?.brenoBoss && !p.scene.brenoBoss.isDead?.()
+        (p.scene?.brenoBoss && !p.scene.brenoBoss.isDead?.()) ||
+          (p.scene?.boss &&
+            !p.scene.boss.isDead?.() &&
+            typeof p.scene.bossArenaLeft === 'number')
       );
       if (p.body?.blocked?.left || (brenoLocked && originX <= camLeft + 48)) {
         p.facing = 1;

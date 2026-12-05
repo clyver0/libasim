@@ -38,6 +38,10 @@ export class Enemy {
     this.attackTimerMs = 0;
     this.attackCooldownMs = 0;
     this.dropThroughTimerMs = 0;
+    this.consecutiveHits = 0;
+    this.consecutiveHitWindowMs = 0;
+    this.revengeArmorTimerMs = 0;
+    this.invulnerableTimerMs = 0;
     this.attackInstanceId = 0;
     this.hitTargetIds = new Set();
     this.currentHitboxBounds = null;
@@ -310,8 +314,14 @@ export class Enemy {
     }
   }
 
+  isInvulnerable() {
+    return !this.isDead() && this.invulnerableTimerMs > 0;
+  }
+
   hasActiveSuperArmor() {
-    if (!this.state.superArmor || this.isDead()) return false;
+    if (this.isDead()) return false;
+    if (this.revengeArmorTimerMs > 0) return true;
+    if (!this.state.superArmor) return false;
     const behavior = this.state.behaviorState;
     return (
       behavior === ENEMY_CONFIG.STATES.WINDUP ||
@@ -336,10 +346,11 @@ export class Enemy {
   }
 
   onHit(hitInfo) {
-    if (this.isDead() || !hitInfo) return;
+    if (this.isDead() || !hitInfo || this.isInvulnerable()) return;
 
+    const revengeArmorActive = this.revengeArmorTimerMs > 0;
     const superArmorActive = this.hasActiveSuperArmor();
-    const armorBroken = this.breaksSuperArmor(hitInfo);
+    const armorBroken = !revengeArmorActive && this.breaksSuperArmor(hitInfo);
 
     const applied = this.state.applyDamage(hitInfo.damage);
     this.flashTimerMs = 110;
@@ -379,7 +390,45 @@ export class Enemy {
       return;
     }
 
-    // Super Armor (Tank em WINDUP/ATTACKING): golpes leves causam dano mas não interrompem nem aplicam HURT
+    // Anti-stunlock (Revenge Armor): após N golpes consecutivos na janela, ativa Super Armor temporária
+    const antiStunlock = ENEMY_CONFIG.ANTI_STUNLOCK;
+    if (!revengeArmorActive && antiStunlock?.MAX_CONSECUTIVE_HITS > 0) {
+      this.consecutiveHits += 1;
+      this.consecutiveHitWindowMs = antiStunlock.COMBO_WINDOW_MS ?? 1200;
+      if (this.consecutiveHits >= antiStunlock.MAX_CONSECUTIVE_HITS) {
+        this.consecutiveHits = 0;
+        this.consecutiveHitWindowMs = 0;
+        this.revengeArmorTimerMs = antiStunlock.SUPER_ARMOR_DURATION_MS ?? 850;
+        this.invulnerableTimerMs = antiStunlock.ESCAPE_INVULN_MS ?? 380;
+        this.lastHitAbsorbedBySuperArmor = true;
+        this.hurtTimerMs = 0;
+        this.attackCooldownMs = 0;
+        this.currentHitboxBounds = null;
+
+        let escapeDir = hitInfo.direction
+          ? Math.sign(hitInfo.direction)
+          : -(this.facing || 1);
+        if (
+          (escapeDir > 0 && this.body?.blocked?.right) ||
+          (escapeDir < 0 && this.body?.blocked?.left)
+        ) {
+          escapeDir = -escapeDir;
+        }
+        const escapeVx = antiStunlock.ESCAPE_DASH_VX ?? 340;
+        const escapeVy = antiStunlock.ESCAPE_JUMP_VY ?? -260;
+        this.body?.setVelocityX?.(escapeDir * escapeVx);
+        this.body?.setVelocityY?.(escapeVy);
+        this.state.setBehaviorState(ENEMY_CONFIG.STATES.FALLING);
+
+        this.hitShakeTimerMs = Math.round(
+          (ENEMY_CONFIG.HIT_SHAKE_DURATION_MS ?? 110) * 0.5
+        );
+        this._redrawVisual();
+        return;
+      }
+    }
+
+    // Super Armor (Tank em WINDUP/ATTACKING ou Revenge Armor ativa): causa dano mas não interrompe nem aplica HURT
     if (superArmorActive && !armorBroken) {
       this.lastHitAbsorbedBySuperArmor = true;
       this.hitShakeTimerMs = Math.round(
@@ -531,6 +580,26 @@ export class Enemy {
       this.dropThroughTimerMs = Math.max(0, this.dropThroughTimerMs - deltaMs);
     }
 
+    if (this.revengeArmorTimerMs > 0) {
+      this.revengeArmorTimerMs = Math.max(0, this.revengeArmorTimerMs - deltaMs);
+    }
+
+    if (this.invulnerableTimerMs > 0) {
+      this.invulnerableTimerMs = Math.max(0, this.invulnerableTimerMs - deltaMs);
+      this.visual?.setAlpha?.(this.invulnerableTimerMs > 0 ? 0.55 : 1);
+      this.visualPartner?.setAlpha?.(this.invulnerableTimerMs > 0 ? 0.55 : 1);
+    }
+
+    if (this.consecutiveHitWindowMs > 0) {
+      this.consecutiveHitWindowMs = Math.max(
+        0,
+        this.consecutiveHitWindowMs - deltaMs
+      );
+      if (this.consecutiveHitWindowMs <= 0) {
+        this.consecutiveHits = 0;
+      }
+    }
+
     if (this.trappedTimerMs > 0) {
       this.trappedTimerMs = Math.max(0, this.trappedTimerMs - deltaMs);
       this.currentHitboxBounds = null;
@@ -674,7 +743,7 @@ export class Enemy {
       this.state.setBehaviorState(ENEMY_CONFIG.STATES.CHASING);
     }
 
-    if (aiIntent) {
+    if (aiIntent && this.invulnerableTimerMs <= 0) {
       if (aiIntent.shouldAttack && this.attackCooldownMs <= 0) {
         this.startAttack(aiIntent.facing);
       } else {

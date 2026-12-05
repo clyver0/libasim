@@ -529,6 +529,12 @@ export class EnemyAI {
       return result;
     }
 
+    // ---- Perfil SALTADOR CONTÍNUO (ex.: Monstros-Banana): quica constantemente enquanto persegue ----
+    if (profile.hopAlways && enemy.isGrounded() && memory.jumpCooldownMs <= 0) {
+      result.jump = true;
+      memory.jumpCooldownMs = profile.hopCooldownMs ?? 120;
+    }
+
     // ---- Perfil SALTADOR (jumper): prioriza saltos e investidas aéreas ----
     if (
       attackStyle === 'aerial_leap' &&
@@ -554,9 +560,12 @@ export class EnemyAI {
       }
     }
 
-    // ---- No ar para Jumper sem salto de plataforma travado ----
+    // ---- No ar para Jumper / Saltador Contínuo sem salto de plataforma travado ----
     if (!enemy.isGrounded() && !memory.jumpTarget) {
-      if (attackStyle === 'aerial_leap' && hasAttackToken && absDx > facingDeadzone) {
+      if (
+        (profile.hopAlways || (attackStyle === 'aerial_leap' && hasAttackToken)) &&
+        absDx > facingDeadzone
+      ) {
         result.moveDir = rawFacingToPlayer;
         result.facing = rawFacingToPlayer;
       }

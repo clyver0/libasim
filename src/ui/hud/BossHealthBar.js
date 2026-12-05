@@ -75,7 +75,14 @@ export class BossHealthBar {
       0,
       Math.min(1, bossSnapshot.hp / bossSnapshot.maxHp)
     );
-    const accent = bossSnapshot.phase >= 2 ? 0xa855f7 : 0xdc2626;
+    let accent = bossSnapshot.phase >= 2 ? 0xa855f7 : 0xdc2626;
+    if (bossSnapshot.vulnerable && bossSnapshot.typeId === 'boss_final_miguel') {
+      accent = 0xf472b6;
+    } else if (bossSnapshot.isStoned) {
+      accent = 0x22c55e;
+    } else if (bossSnapshot.typeId === 'boss_final_miguel') {
+      accent = 0x3b82f6;
+    }
     if (this.panelGfx) {
       drawRoundedSurface(this.panelGfx, -205, -24, 410, 48, {
         radius: UI_CORNER_RADIUS,

@@ -9,11 +9,17 @@ export const ENEMY_CONFIG = {
   TOTAL_COMMON_ENEMIES: 100,
 
   SIMULTANEOUS_LIMITS: {
+    BY_PHASE: {
+      1: 5,
+      2: 6,
+      3: 7,
+      4: 9,
+    },
     EARLY_MAX_DEFEATED: 33,
     EARLY_LIMIT: 5,
     MID_MAX_DEFEATED: 66,
     MID_LIMIT: 7,
-    LATE_LIMIT: 10,
+    LATE_LIMIT: 9,
   },
 
   SPAWN: {
@@ -28,9 +34,9 @@ export const ENEMY_CONFIG = {
   },
 
   DIFFICULTY: {
-    HP_STEP_PER_VISIT: 0.25,
-    STRENGTH_STEP_PER_VISIT: 0.2,
-    SPEED_STEP_PER_VISIT: 0.1,
+    HP_STEP_PER_VISIT: 0,
+    STRENGTH_STEP_PER_VISIT: 0,
+    SPEED_STEP_PER_VISIT: 0,
     MAX_SPEED_MULTIPLIER: 1.6,
   },
 
@@ -60,7 +66,7 @@ export const ENEMY_CONFIG = {
     MAX_ATTACK_TOKENS: 2,
     MAX_ATTACK_TOKENS_BY_PHASE: {
       1: 2,
-      2: 3,
+      2: 2,
       3: 3,
       4: 4,
     },
@@ -104,6 +110,14 @@ export const ENEMY_CONFIG = {
 
   HURT_DURATION_MS: 180,
   HURT_FRICTION_PER_SEC: 9,
+  ANTI_STUNLOCK: {
+    MAX_CONSECUTIVE_HITS: 4,
+    COMBO_WINDOW_MS: 1200,
+    SUPER_ARMOR_DURATION_MS: 850,
+    ESCAPE_INVULN_MS: 380,
+    ESCAPE_DASH_VX: 340,
+    ESCAPE_JUMP_VY: -260,
+  },
   AIR_JUGGLE_LIFT_VY: -220,
   HIT_SHAKE_AMPLITUDE_PX: 4,
   HIT_SHAKE_DURATION_MS: 110,

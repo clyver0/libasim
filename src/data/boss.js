@@ -1,6 +1,12 @@
 import { DamageCalculator } from '../combat/DamageCalculator.js';
-import { BOSS_CONFIG, BRENO_CONFIG } from '../constants/boss.js';
+import { BOSS_CONFIG, BRENO_CONFIG, MIGUEL_CONFIG } from '../constants/boss.js';
+import { ENEMY_CONFIG } from '../constants/enemies.js';
 import { ATTACK_TYPES, BASIC_ATTACKS, COMBOS } from './attacks.js';
+import {
+  CHARACTERS,
+  CHARACTER_BODY_SCALE,
+  DEFAULT_BASE_STATS,
+} from './characters.js';
 
 /**
  * Catálogo configurável do Boss Final (independente da engine).
@@ -170,5 +176,109 @@ export const BRENO_BOSS_DATA = {
     moveSpeed: 0,
     attackSpeed: 1,
     damageReduction: 0,
+  },
+};
+
+/**
+ * Calcula dinamicamente o dano de contato do Boss Final Miguel como 1/3 da média
+ * de HP base real dos personagens jogáveis (`CHARACTERS`), sem hardcode em 30%.
+ */
+export function calculateMiguelContactDamage(characters = CHARACTERS) {
+  const validChars = Array.isArray(characters) && characters.length > 0
+    ? characters
+    : CHARACTERS;
+  const totalBaseHp = validChars.reduce((sum, char) => {
+    const baseHp = char?.baseStats?.maxHp ?? DEFAULT_BASE_STATS.maxHp;
+    const mult = char?.multipliers?.maxHp ?? 1;
+    return sum + baseHp * mult;
+  }, 0);
+  const averageHp = totalBaseHp / validChars.length;
+  return Math.max(1, Math.round(averageHp / 3));
+}
+
+/**
+ * Calcula o HP máximo por seção do Boss Final Miguel na mesma medida do HP do Breno
+ * (`calculateBrenoMaxHp`), sem duplicar regras de cálculo.
+ */
+export function calculateMiguelMaxHp(options = {}) {
+  return calculateBrenoMaxHp(options);
+}
+
+/**
+ * Catálogo do Boss Final — Miguel (substitui o boss final legado).
+ */
+export const MIGUEL_BOSS_DATA = {
+  id: 'boss_final_miguel',
+  name: 'Miguel',
+  countsAsCommonEnemy: false,
+  bodyScale: CHARACTER_BODY_SCALE.STANDARD,
+  bodyWidth: MIGUEL_CONFIG.BODY_WIDTH,
+  bodyHeight: MIGUEL_CONFIG.BODY_HEIGHT,
+  contactDamage: calculateMiguelContactDamage(),
+  baseStats: {
+    maxHp: calculateMiguelMaxHp(),
+    strength: 18,
+    moveSpeed: 280,
+    attackSpeed: 1,
+    damageReduction: 0,
+  },
+};
+
+/**
+ * Arquétipo de Monstro-Banana invocado pelo golpe "Bananinha" do Miguel.
+ * Mantido fora de `ENEMY_TYPES` para nunca entrar no pool aleatório das fases comuns.
+ * Mais devagar, mais fraco e permanece pulando continuamente enquanto persegue o jogador.
+ */
+export const BANANA_MONSTER_DATA = {
+  id: 'miguel_banana_monster',
+  name: 'Monstro Banana',
+  color: 0xfacc15,
+  countsAsCommonEnemy: false,
+  isSummonedByBoss: true,
+  bodyWidth: Math.round(24 * CHARACTER_BODY_SCALE.STANDARD),
+  bodyHeight: Math.round(52 * CHARACTER_BODY_SCALE.STANDARD),
+  visualPreset: {
+    scale: 1,
+    scaleX: 1.05,
+    scaleY: 0.96,
+    eyeColor: 0xef4444,
+    armStrokeWidth: 3.6,
+    torsoStrokeWidth: 4.0,
+    activeTypes: [],
+  },
+  aiProfile: {
+    preferredRange: Math.round(38 * CHARACTER_BODY_SCALE.STANDARD),
+    hesitationMs: 80,
+    superArmor: false,
+    canJumpPlatforms: false,
+    attackStyle: 'melee',
+    hopAlways: true,
+    hopCooldownMs: 120,
+  },
+  baseStats: {
+    maxHp: 75,
+    strength: 7,
+    moveSpeed: 105,
+    attackSpeed: 1.0,
+    jumpVelocity: Math.round(ENEMY_CONFIG.DEFAULT_JUMP_VELOCITY * 0.76),
+    damageReduction: 0,
+  },
+  attack: {
+    id: 'banana_chomp',
+    name: 'Mordida de Banana',
+    isCombo: false,
+    baseDamage: 8,
+    windupMs: 240,
+    activeMs: 110,
+    recoveryMs: 280,
+    knockback: 14,
+    rangeX: Math.round(42 * CHARACTER_BODY_SCALE.STANDARD),
+    rangeY: Math.round(42 * CHARACTER_BODY_SCALE.STANDARD),
+    hitbox: {
+      width: Math.round(34 * CHARACTER_BODY_SCALE.STANDARD),
+      height: Math.round(26 * CHARACTER_BODY_SCALE.STANDARD),
+      offsetX: Math.round(20 * CHARACTER_BODY_SCALE.STANDARD),
+      offsetY: Math.round(-4 * CHARACTER_BODY_SCALE.STANDARD),
+    },
   },
 };

@@ -551,13 +551,22 @@ export class CameraDirector {
       scene.player.body?.velocity?.x ?? 0,
       delta
     );
-    const brenoArenaLocked = Boolean(
+    const brenoLocked = Boolean(
       scene.brenoBoss &&
         !scene.brenoBoss.isDead() &&
         typeof scene.brenoArenaLeft === 'number'
     );
+    const miguelLocked = Boolean(
+      scene.boss &&
+        !scene.boss.isDead() &&
+        typeof scene.bossArenaLeft === 'number'
+    );
+    const brenoArenaLocked = brenoLocked || miguelLocked;
+    const lockedArenaLeft = miguelLocked
+      ? scene.bossArenaLeft
+      : scene.brenoArenaLeft;
     const desiredScrollX = brenoArenaLocked
-      ? scene.brenoArenaLeft
+      ? lockedArenaLeft
       : Math.max(
           0,
           playerOrigin.x - (scene.logicalWidth / 2 - scene.cameraLookaheadX)
@@ -569,7 +578,7 @@ export class CameraDirector {
         Math.min(3, delta / 16.67)
       );
     const nextScrollX = brenoArenaLocked
-      ? scene.brenoArenaLeft
+      ? lockedArenaLeft
       : camScrollXBefore + (desiredScrollX - camScrollXBefore) * lerpFactor;
 
     scene._cameraImpact = stepCameraImpactState(scene._cameraImpact, delta);
@@ -594,7 +603,7 @@ export class CameraDirector {
     scene.parallaxBackdrop?.update(nextScrollX, delta);
 
     const minPlayableX = brenoArenaLocked
-      ? scene.brenoArenaLeft
+      ? lockedArenaLeft
       : Math.max(
           0,
           Math.floor(

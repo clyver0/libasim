@@ -26,7 +26,7 @@ export const PHASE_CONFIG = {
       theme: 'vagabaile',
       subtitle: 'VAGABAILE',
       color: '#facc15',
-      scaling: { hp: 1.2, strength: 1.15, speed: 1.05 },
+      scaling: { hp: 1.25, strength: 1.15, speed: 1.05 },
       antRain: false,
     },
     {
@@ -35,7 +35,7 @@ export const PHASE_CONFIG = {
       venueName: 'VERGUEIRO',
       subtitle: 'VERGUEIRO',
       color: '#fb923c',
-      scaling: { hp: 1.45, strength: 1.3, speed: 1.1 },
+      scaling: { hp: 1.5, strength: 1.3, speed: 1.1 },
       antRain: false,
     },
     {

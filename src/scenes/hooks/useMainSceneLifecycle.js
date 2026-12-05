@@ -27,6 +27,7 @@ import { AbilityRuntime } from '../../systems/AbilityRuntime.js';
 import { AntManager } from '../../systems/AntManager.js';
 import { BossAI } from '../../systems/BossAI.js';
 import { BrenoAI } from '../../systems/BrenoAI.js';
+import { MiguelAI } from '../../systems/MiguelAI.js';
 import { CharacterAppearanceSystem } from '../../systems/CharacterAppearanceSystem.js';
 import { CharacterSpecialRuntime } from '../../systems/CharacterSpecialRuntime.js';
 import { ComboEffectRuntime } from '../../systems/ComboEffectRuntime.js';
@@ -99,6 +100,10 @@ export function setupMainSceneWorld(scene) {
   scene.brenoCheirarPoActive = false;
   scene._brenoTremorTimerMs = 0;
   scene.boss = null;
+  scene.bossArenaLeft = null;
+  scene.miguelAI = new MiguelAI();
+  scene.miguelStonedOverlay = null;
+  scene.miguelStonedActive = false;
   scene.activeBurstsCount = 0;
   scene._lastVisualAttackId = 0;
   scene.drinkRankById = Object.fromEntries(

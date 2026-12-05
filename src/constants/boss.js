@@ -198,3 +198,139 @@ export const BRENO_CONFIG = {
     BUBBLE_DURATION_MS: 2300,
   },
 };
+
+/**
+ * Parâmetros centralizados do Boss Final — Miguel (Seção 1 Normal + Seção 2 Maconhado).
+ * Dimensões baseadas no porte do Piri (`CHARACTER_BODY_SCALE.STANDARD = 1.24`).
+ */
+export const MIGUEL_CONFIG = {
+  // Mesmo porte do Piri (24 * 1.24 ≈ 30, 56 * 1.24 ≈ 69)
+  BODY_WIDTH: 30,
+  BODY_HEIGHT: 69,
+  ARENA_MARGIN_X: 64,
+  CEILING_Y_OFFSET: 78,
+  CENTER_HOVER_Y_OFFSET: 185,
+
+  SECTIONS: {
+    NORMAL: 1,
+    STONED: 2,
+  },
+
+  PHASE_2_HP_THRESHOLD_RATIO: 0.5,
+  PHASE_3_HP_THRESHOLD_RATIO: 0.25,
+
+  INTRO_DURATION_MS: 1100,
+  IDLE_COOLDOWN_NORMAL_MS: 720,
+  IDLE_COOLDOWN_STONED_MS: 560,
+  HURT_FLASH_MS: 120,
+  CONTACT_COOLDOWN_MS: 650,
+  CONTACT_KNOCKBACK: 46,
+
+  // Balanceamento de HP por seção (com Phase Gate nas marcas de 50% e 25%)
+  TARGET_SIMPLE_COMBO_WINDOWS_PER_SECTION: 6,
+  REFERENCE_VULNERABLE_WINDOW_MS: 3600,
+  REFERENCE_STRENGTH: 18,
+
+  // Gatilho definitivo do Evento da Amice: sempre após o 4º ataque
+  AMICE: {
+    MIN_ATTACKS: 4,
+    MAX_ATTACKS: 4,
+    CHANCE_AT_4: 1.0,
+    CHANCE_AT_5: 1.0,
+    CHANCE_AT_6: 1.0,
+    WAIT_BEFORE_ENTER_MS: 2000,
+    SURPRISED_DURATION_MS: 1000,
+    PHASE_GATE_EXIT_DELAY_MS: 380,
+    WALK_SPEED: 135,
+    EXIT_FAST_SPEED: 340,
+    BODY_WIDTH: 28,
+    BODY_HEIGHT: 64,
+  },
+
+  // Transição entre Seção 1 e Seção 2 (fuma maconha e reseta 100% do HP)
+  SMOKE_TRANSITION_MS: 2200,
+  STONED_OVERLAY: {
+    COLOR: 0x22c55e,
+    SECONDARY_COLOR: 0x9333ea,
+    BASE_ALPHA: 0.14,
+    PULSE_ALPHA: 0.05,
+  },
+
+  STATES: {
+    INTRO: 'intro',
+    IDLE_COOLDOWN: 'idle_cooldown',
+    ATTACKING: 'attacking',
+    AMICE_WAIT: 'amice_wait',
+    AMICE_SURPRISED: 'amice_surprised',
+    AMICE_LOVESTRUCK: 'amice_lovestruck',
+    TRANSITION_SMOKE: 'transition_smoke',
+    DEAD: 'dead',
+  },
+
+  ATTACK_KEYS: {
+    DASH_VELOZ: 'dash_veloz',
+    BANANINHA: 'bananinha',
+    QUEBRAR_VIDRO: 'quebrar_vidro',
+    GOSTO_ROXO: 'gosto_roxo',
+  },
+
+  ATTACKS: {
+    dash_veloz: {
+      id: 'miguel_dash_veloz',
+      name: 'Dash Veloz',
+      baseSpeed: 1620,
+      speedMultipliersByPhase: [1.0, 1.25, 1.5],
+      telegraphMs: 320,
+      repositionSpeed: 960,
+      pauseBetweenSetsMs: 500,
+      setsCount: 4,
+      trailHeight: 84,
+      stonedGroundSetsCount: 1,
+      stonedDiveCountsByPhase: [4, 6, 8],
+      stonedDiveSpeedMultipliers: [1.15, 1.35, 1.55],
+      stonedCeilingTelegraphMs: 280,
+    },
+    bananinha: {
+      id: 'miguel_bananinha',
+      name: 'Certeza que tá morrendo de vontade de bananinha',
+      countsByPhase: [3, 6, 9],
+      maxSimultaneous: 9,
+      windupMs: 420,
+      throwIntervalMs: 130,
+      flightDurationMs: 460,
+      arcHeight: 145,
+      recoveryMs: 520,
+    },
+    quebrar_vidro: {
+      id: 'miguel_quebrar_vidro',
+      name: 'Quebrar o Vidro',
+      countsByPhase: [6, 8, 12],
+      moveToCenterSpeed: 680,
+      windupMs: 360,
+      shotTelegraphMs: 140,
+      shotIntervalMsByPhase: [240, 200, 165],
+      shardSpeedByPhase: [540, 620, 700],
+      shardRadius: 11,
+      shardDamage: 24,
+      shardKnockback: 28,
+      shardMaxRange: 1150,
+      shardLifetimeMs: 2400,
+      recoveryMs: 480,
+    },
+    gosto_roxo: {
+      id: 'miguel_gosto_roxo',
+      name: 'Um Gosto Meio Roxo',
+      passesByPhase: [5, 10, 20],
+      speedMultipliersByPhase: [1.0, 1.25, 1.5],
+      moveToCenterSpeed: 640,
+      windupMs: 520,
+      basePassDurationMs: 1550,
+      beamWidth: 38,
+      verticalEdgeLiftRatio: 0.28,
+      damage: 26,
+      hitCooldownMs: 480,
+      knockback: 34,
+      recoveryMs: 520,
+    },
+  },
+};

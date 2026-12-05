@@ -226,6 +226,10 @@ export class PlayerDamageHazardComponent {
       Math.round(p.physicsConfig.PLAYER_BODY_HEIGHT * targetScale)
     );
 
+    const newBodyY = footBottomY - newHeight;
+    const originY = p.collider?.originY ?? 0.5;
+    const newColliderY = newBodyY + newHeight * originY;
+
     p.currentBodyScale = targetScale;
     if (typeof p.collider.setSize === 'function') {
       p.collider.setSize(newWidth, newHeight);
@@ -233,8 +237,14 @@ export class PlayerDamageHazardComponent {
       p.collider.width = newWidth;
       p.collider.height = newHeight;
     }
+    if (p.collider) {
+      p.collider.y = newColliderY;
+    }
     p.body.setSize(newWidth, newHeight);
-    p.body.y = footBottomY - newHeight;
+    p.body.y = newBodyY;
+    if (p.body.prev && typeof p.body.prev.y === 'number') {
+      p.body.prev.y = newBodyY;
+    }
 
     p._applyVisualScale();
     p.syncVisualToBody();

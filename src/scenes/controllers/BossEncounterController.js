@@ -1,15 +1,17 @@
 import { SOUND_KEYS } from '../../audio/SoundBank.js';
-import { BOSS_CONFIG, BRENO_CONFIG } from '../../constants/boss.js';
+import { BRENO_CONFIG, MIGUEL_CONFIG } from '../../constants/boss.js';
 import { CINEMATIC_CONFIG } from '../../constants/expansion.js';
 import { PLATFORM_CONFIG } from '../../constants/platforms.js';
 import {
+  BANANA_MONSTER_DATA,
   BRENO_BOSS_DATA,
-  DEFAULT_BOSS_DATA,
-  scaleBossData,
+  MIGUEL_BOSS_DATA,
 } from '../../data/boss.js';
-import { Boss } from '../../entities/Boss.js';
+import { getDrinkById } from '../../data/drinks.js';
 import { BrenoBoss } from '../../entities/BrenoBoss.js';
 import { BrenoGirlfriend } from '../../entities/BrenoGirlfriend.js';
+import { MiguelBoss } from '../../entities/MiguelBoss.js';
+import { MiguelAI } from '../../systems/MiguelAI.js';
 import { renderArenaPlatforms } from '../../ui/ArenaBackdrop.js';
 
 /**
@@ -54,6 +56,54 @@ export class BossEncounterController {
     scene.brenoCheirarPoOverlay?.setVisible?.(scene.brenoCheirarPoActive);
   }
 
+  setMiguelStonedVisual(active) {
+    const scene = this.scene;
+    scene.miguelStonedActive = Boolean(active);
+    if (!scene.miguelStonedOverlay && scene.add?.rectangle) {
+      const cfg = MIGUEL_CONFIG.STONED_OVERLAY;
+      scene.miguelStonedOverlay = scene.add
+        .rectangle(
+          scene.logicalWidth / 2,
+          scene.logicalHeight / 2,
+          scene.logicalWidth + 80,
+          scene.logicalHeight + 80,
+          cfg.COLOR,
+          cfg.BASE_ALPHA
+        )
+        .setScrollFactor(0)
+        .setDepth(57)
+        .setVisible(false);
+    }
+    scene.miguelStonedOverlay?.setVisible?.(scene.miguelStonedActive);
+  }
+
+  _clearMiguelBananaEnemies() {
+    const scene = this.scene;
+    if (!Array.isArray(scene.enemies)) return;
+    for (let i = scene.enemies.length - 1; i >= 0; i -= 1) {
+      const enemy = scene.enemies[i];
+      const isBanana =
+        enemy?.isSummonedByBoss ||
+        enemy?.state?.typeId === BANANA_MONSTER_DATA.id;
+      if (!isBanana) continue;
+      scene.enemies.splice(i, 1);
+      scene.enemyGroup?.remove?.(enemy.collider, false, false);
+      enemy.destroy?.();
+    }
+  }
+
+  _countActiveMiguelBananas() {
+    const scene = this.scene;
+    if (!Array.isArray(scene.enemies)) return 0;
+    return scene.enemies.filter(
+      (e) =>
+        e &&
+        !e.destroyed &&
+        !e.isDead?.() &&
+        (e.isSummonedByBoss || e.state?.typeId === BANANA_MONSTER_DATA.id)
+    ).length;
+  }
+
   clearFallingPlatformDebris() {
     const scene = this.scene;
     if (!scene.fallingPlatformDebris?.length) return;
@@ -63,13 +113,18 @@ export class BossEncounterController {
     scene.fallingPlatformDebris = [];
   }
 
-  triggerBrenoPlatformCollapse(platforms = []) {
+  triggerBrenoPlatformCollapse(platforms = [], arenaLeftOverride = null) {
     const scene = this.scene;
     scene.cameras?.main?.shake?.(1100, 0.022);
     scene.audio?.play?.(SOUND_KEYS.ATTACK_HEAVY);
 
     if (!scene.add?.rectangle || !platforms.length) return;
-    const camLeft = scene.brenoArenaLeft ?? scene.cameras?.main?.scrollX ?? 0;
+    const camLeft =
+      arenaLeftOverride ??
+      scene.bossArenaLeft ??
+      scene.brenoArenaLeft ??
+      scene.cameras?.main?.scrollX ??
+      0;
     const minVisX = camLeft - 140;
     const maxVisX = camLeft + scene.logicalWidth + 140;
 
@@ -283,19 +338,31 @@ export class BossEncounterController {
       return scene.boss;
     }
 
-    const scaledBossData = scaleBossData(DEFAULT_BOSS_DATA, {
-      officialShopVisits: scene.difficultySystem.officialShopVisits,
-    });
-    const camLeft = scene.cameras?.main?.scrollX ?? 0;
-    const playerX = scene.player?.getCombatOrigin?.().x ?? camLeft + 240;
-    scene.trackSystem?.ensureSafeGroundRange(playerX - 200, 1600);
-    scene._syncTrackColliders();
-    const spawnX = Math.round(
-      camLeft + scene.logicalWidth * BOSS_CONFIG.SPAWN_X_RATIO
+    const camLeft = Math.max(0, Math.round(scene.cameras?.main?.scrollX ?? 0));
+    scene.bossArenaLeft = camLeft;
+    scene.trackSystem?.ensureSafeGroundRange(
+      camLeft - 120,
+      scene.logicalWidth + 240
     );
-    const spawnY = BOSS_CONFIG.SPAWN_Y;
+
+    const removedPlatforms =
+      scene.trackSystem?.setPlatformsSuppressed?.(true) ?? [];
+    scene._syncTrackColliders();
+    scene.currentLayout = scene.trackSystem.getActiveLayout();
+    renderArenaPlatforms(
+      scene.platformVisualGraphics,
+      scene.currentLayout,
+      (scene.phaseSystem?.getPhase()?.id ?? 4) - 1
+    );
+    this.triggerBrenoPlatformCollapse(removedPlatforms, camLeft);
+
+    const ground = scene.currentLayout?.ground;
+    const groundTopY = ground
+      ? ground.y - ground.height / 2
+      : scene.logicalHeight - PLATFORM_CONFIG.GROUND_HEIGHT;
 
     scene.antManager?.stopRain({ clearAnts: true });
+    scene.spawnSystem?.stop();
     scene._triggerHitstop(CINEMATIC_CONFIG.BOSS_ENTRANCE_PAUSE_MS);
     scene.effects?.setLetterbox(true);
     scene.time?.delayedCall?.(1400, () => {
@@ -304,36 +371,64 @@ export class BossEncounterController {
       }
     });
 
-    scene.boss = new Boss(scene, spawnX, spawnY, scaledBossData, {
-      id: 'boss_final',
-      onPhaseChanged: (phase) => {
-        scene.runManager?.setBossPhase(phase);
-        scene.musicDirector?.setBossPhase('boss_final', phase);
-        const bossOrigin = scene.boss?.getCombatOrigin?.();
-        if (bossOrigin) {
-          scene.effects?.shockwave(bossOrigin.x, bossOrigin.y, {
-            maxRadius: 460,
-            waveWidth: 32,
-            durationMs: 480,
-          });
+    if (!scene.miguelAI) {
+      scene.miguelAI = new MiguelAI();
+    } else {
+      scene.miguelAI.reset();
+    }
+
+    let bananaSeq = 0;
+    scene.boss = new MiguelBoss(scene, {
+      arenaLeft: camLeft,
+      arenaWidth: scene.logicalWidth,
+      groundTopY,
+      bossData: MIGUEL_BOSS_DATA,
+      id: 'boss_final_miguel',
+      effects: scene.effects,
+      audio: scene.audio,
+      onSpawnProjectile: (proj) => {
+        if (proj) {
+          scene.enemyProjectiles.push(proj);
         }
-        scene._showBannerText(
-          `${scaledBossData.name} — FASE ${phase}!`,
-          '#c084fc'
-        );
+      },
+      onSpawnBananaEnemy: ({ x, y }) => {
+        if (
+          this._countActiveMiguelBananas() >=
+          MIGUEL_CONFIG.ATTACKS.bananinha.maxSimultaneous
+        ) {
+          return null;
+        }
+        bananaSeq += 1;
+        const enemy = scene._getEnemyController?.().spawnEnemy?.({
+          id: `miguel_banana_${Date.now()}_${bananaSeq}`,
+          x,
+          y,
+          enemyType: BANANA_MONSTER_DATA,
+        });
+        if (enemy) {
+          enemy.isSummonedByBoss = true;
+        }
+        return enemy;
+      },
+      getActiveBananaCount: () => this._countActiveMiguelBananas(),
+      onSectionChanged: (section) => {
+        scene.runManager?.setBossPhase(section);
+        scene.musicDirector?.setBossPhase('boss_final', section);
+      },
+      onStonedVisualChanged: (active) => {
+        this.setMiguelStonedVisual(active);
+      },
+      onBanner: (msg, color) => {
+        scene._showBannerText(msg, color);
       },
       onDefeated: () => this.handleBossDefeated(),
     });
 
-    scene.bossGroup?.add(scene.boss.collider);
     scene.runManager?.markBossSpawned(1);
     scene.audio?.play(SOUND_KEYS.BOSS_SPAWN);
     scene.musicDirector?.playBossMusic('boss_final', 1);
     scene.hud?.updateBossStatus(scene.boss.state.getSnapshot());
-    scene._showBannerText(
-      `BOSS FINAL: ${scaledBossData.name.toUpperCase()}!`,
-      '#f87171'
-    );
+    scene._showBannerText('BOSS FINAL: MIGUEL!', '#38bdf8');
     return scene.boss;
   }
 
@@ -341,6 +436,10 @@ export class BossEncounterController {
     const scene = this.scene;
     if (scene.runEnded) return;
     scene.runEnded = true;
+    scene.bossArenaLeft = null;
+    this.setMiguelStonedVisual(false);
+    this._clearMiguelBananaEnemies();
+    scene.trackSystem?.setPlatformsSuppressed?.(false);
     scene._syncRunManagerProgress();
     scene.runManager?.markVictory();
 
@@ -374,11 +473,16 @@ export class BossEncounterController {
       scene.brenoGirlfriend = null;
     }
     scene.brenoArenaLeft = null;
+    scene.bossArenaLeft = null;
     scene.trackSystem?.setPlatformsSuppressed?.(false);
     this.clearFallingPlatformDebris();
     this.setBrenoCheirarPoVisual(false);
+    this.setMiguelStonedVisual(false);
+    this._clearMiguelBananaEnemies();
     if (scene.boss) {
-      scene.bossGroup?.remove?.(scene.boss.collider, false, false);
+      if (scene.boss.collider) {
+        scene.bossGroup?.remove?.(scene.boss.collider, false, false);
+      }
       scene.boss.destroy();
       scene.boss = null;
       scene.musicDirector?.endBossMusic('boss_final');
@@ -495,15 +599,40 @@ export class BossEncounterController {
       (t) => t && !t.destroyed && !t.isDead?.() && !t.isInvulnerable?.()
     );
 
-    // Atualização de IA e ataques do Boss Final
+    // Atualização de IA e ataques do Boss Final (Miguel)
     if (scene.boss && !scene.boss.isDead() && !scene.player.isDead()) {
-      const bossIntent = scene.bossAI.decide(
-        scene.boss,
-        scene.player,
-        scene.currentLayout,
-        delta
-      );
-      scene.boss.update(delta, bossIntent, scene.player, hostileTargets);
+      if (typeof scene.boss.setArenaBounds === 'function') {
+        scene.boss.setArenaBounds(
+          scene.bossArenaLeft ?? nextScrollX,
+          scene.logicalWidth,
+          groundTopY
+        );
+        const miguelAction = scene.miguelAI?.chooseNextAction(
+          scene.boss.state,
+          { activeBananaCount: this._countActiveMiguelBananas() }
+        );
+        scene.boss.update(delta, miguelAction, scene.player, hostileTargets);
+
+        if (scene.miguelStonedActive && scene.miguelStonedOverlay?.setAlpha) {
+          const cfg = MIGUEL_CONFIG.STONED_OVERLAY;
+          const pulse = Math.sin(time * 0.0045);
+          scene.miguelStonedOverlay.setAlpha(
+            cfg.BASE_ALPHA + pulse * cfg.PULSE_ALPHA
+          );
+          scene.miguelStonedOverlay.setFillStyle?.(
+            pulse >= 0 ? cfg.COLOR : cfg.SECONDARY_COLOR,
+            cfg.BASE_ALPHA + Math.abs(pulse) * cfg.PULSE_ALPHA
+          );
+        }
+      } else {
+        const bossIntent = scene.bossAI?.decide?.(
+          scene.boss,
+          scene.player,
+          scene.currentLayout,
+          delta
+        );
+        scene.boss.update(delta, bossIntent, scene.player, hostileTargets);
+      }
       scene.hud.updateBossStatus(scene.boss.state.getSnapshot());
     }
   }
@@ -515,6 +644,7 @@ export class BossEncounterController {
       scene.brenoBoss = null;
     }
     scene.brenoArenaLeft = null;
+    scene.bossArenaLeft = null;
     this.clearFallingPlatformDebris();
     if (scene.brenoGirlfriend) {
       scene.brenoGirlfriend.destroy();
@@ -524,6 +654,11 @@ export class BossEncounterController {
       scene.brenoCheirarPoOverlay.destroy();
       scene.brenoCheirarPoOverlay = null;
     }
+    if (scene.miguelStonedOverlay) {
+      scene.miguelStonedOverlay.destroy();
+      scene.miguelStonedOverlay = null;
+    }
+    scene.miguelStonedActive = false;
     if (scene.boss) {
       scene.boss.destroy();
       scene.boss = null;

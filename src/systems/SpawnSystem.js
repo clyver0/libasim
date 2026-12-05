@@ -50,6 +50,14 @@ export class SpawnSystem {
   }
 
   getMaxSimultaneous() {
+    if (this.limitsConfig?.BY_PHASE) {
+      const phaseId = resolvePhaseIdFromDefeated(this.defeatedCount);
+      return (
+        this.limitsConfig.BY_PHASE[phaseId] ??
+        this.limitsConfig.BY_PHASE[4] ??
+        this.limitsConfig.LATE_LIMIT
+      );
+    }
     if (this.defeatedCount <= this.limitsConfig.EARLY_MAX_DEFEATED) {
       return this.limitsConfig.EARLY_LIMIT;
     }
