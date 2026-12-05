@@ -717,6 +717,7 @@ Status: Implementada (testes unitários passando; validação visual manual pend
 - [x] **HP Base `2×` (`src/data/enemies.js`):** dobrado `baseStats.maxHp` nos 5 arquétipos (`common: 112`, `jumper: 88`, `ranged: 92`, `duo: 192`, `tank: 360`), mantendo `+25%` por visita oficial à loja do Chiquinho.
 - [x] **Cadência de ataque `2×` (`src/data/enemies.js`, `src/constants/enemies.js`):** reduzidos pela metade `recoveryMs`, `hesitationMs`, `rangedConfig.cooldownMs` e `HESITATION_DEFAULT_MS`, preservando `windupMs`.
 - [x] **Tokens de ataque por fase (`src/constants/enemies.js`, `src/systems/EnemyAI.js`, `src/scenes/controllers/EnemyEncounterController.js`):** escalonamento `MAX_ATTACK_TOKENS_BY_PHASE` (`2 / 3 / 3 / 4` nas Fases `1..4`) conectado ao `EnemyAI.decide`.
+- [x] **Anti-stunlock / Backdash de Escape (`src/constants/enemies.js`, `src/entities/Enemy.js`):** após `4` hits consecutivos em `1200ms`, executa backdash/salto de escape (`vx: 340`, `vy: -260`, invertendo direção se encurralado) com `380ms` de invulnerabilidade + `850ms` de Revenge Armor (aura dourada) e `attackCooldownMs` zerado.
 - [x] **Testes automatizados executados:** `npx vitest run tests/enemy_redesign_ai.test.js tests/ai_navigation_issue11.test.js --reporter=dot` e `npx vitest run tests/enemy_balance_issue12.test.js --reporter=dot`.
 
 ## Regras de atualização
@@ -737,3 +738,23 @@ Status: Implementada e validada com testes unitários (Vitest).
 - Removida a UI de Super do `CharacterGlassCard` (`panelH` ajustado para `96px`).
 - Refatorada `SpecialMeterHud` sem círculos nem linhas conectoras, exibindo nome + atalho em duas linhas à esquerda de cada ícone e Super em amarelo (`#facc15`) com ícone fixo de estrela (`Star`) e tamanho maior.
 - Remapeados os comandos de Especiais para `Shift+Z`, `Shift+X`, `Shift+C` e Super para `Shift+Espaço` em `InputController`, `controls.js`, `ControlsHintBanner` e `ComboGuide`.
+
+## Bugfix — Derrota do Boss 1 (Breno): `getDrinkById is not defined`
+Status: Implementada e validada com teste unitário (Vitest).
+- Adicionado o import de `getDrinkById` em `src/scenes/controllers/BossEncounterController.js`.
+- Adicionado teste unitário em `tests/boss_encounter_controller.test.js` (`npx vitest run tests/boss_encounter_controller.test.js --reporter=dot`).
+
+## Boss Final — Miguel (Issues #14 e #15 — Substituição Completa do Boss Final)
+Status: Implementada com renderizador procedural provisório e validada com testes unitários (Vitest); validação visual manual e sprites definitivos (#23 / #30) pendentes.
+- **Dados e balanceamento (`src/constants/boss.js`, `src/data/boss.js`):** adicionados `MIGUEL_CONFIG`, `MIGUEL_BOSS_DATA`, `BANANA_MONSTER_DATA`, cálculo dinâmico `calculateMiguelContactDamage()` (`1/3` da média real de HP base dos personagens jogáveis = `38`) e `calculateMiguelMaxHp()` via `DamageCalculator`.
+- **Máquina de estados e IA (`src/entities/MiguelState.js`, `src/systems/MiguelAI.js`):** Seção 1 (Normal: *Dash Veloz* + *Bananinha*), Evento da Amice definitivo após o 4º ataque, **Phase Gate** travando HP em `50%` e `25%`, transição de fumar maconha (`2.2s`) resetando `100%` HP e Seção 2 (Maconhado: *Dash Veloz + Sobe-e-Volta em zigue-zague*, *Bananinha*, *Quebrar o Vidro* e *Um Gosto Meio Roxo*).
+- **Entidades e integração (`src/entities/MiguelBoss.js`, `src/entities/AmiceEntity.js`, `src/entities/renderers/MiguelRenderer.js`, `src/systems/EnemyAI.js`, `src/scenes/controllers/BossEncounterController.js`, `src/scenes/controllers/CameraDirector.js`, `src/entities/components/PlayerLocomotionComponent.js`, `src/ui/hud/BossHealthBar.js`, `src/scenes/hooks/useMainSceneLifecycle.js`):** substituído o boss final legado (`Rei da Ressaca`) por Miguel com trava de arena/câmera, colapso de plataformas, névoa verde-roxa sutil na Seção 2 e monstros-banana mais fracos, lentos e saltitantes (`hopAlways`, `máx. 9`).
+- **Testes automatizados executados:** `npx vitest run tests/miguel_boss.test.js tests/ai_navigation_issue11.test.js --reporter=dot` (`17/17` aprovados).
+
+
+## Balanceamento de Progressão por Fase — Curva Linear e Loja Neutra
+Status: Implementada e validada com testes unitários (Vitest).
+- Zerado o escalonamento de stats por visitas à loja em `src/constants/enemies.js` (`DIFFICULTY.*_STEP_PER_VISIT: 0`) para eliminar a multiplicação duplicada `Loja × Fase`.
+- Ajustada a curva de HP em `PHASE_CONFIG.PHASES` (`src/constants/expansion.js`) para `1.0x / 1.25x / 1.50x / 1.75x`.
+- Ajustados `SIMULTANEOUS_LIMITS.BY_PHASE` para `5 / 6 / 7 / 9` (alinhado às 4 fases em `src/systems/SpawnSystem.js`) e `MAX_ATTACK_TOKENS_BY_PHASE` para `2 / 2 / 3 / 4` em `src/constants/enemies.js`.
+- **Testes automatizados executados:** `npx vitest run tests/enemy_balance_issue12.test.js --reporter=dot` (`6/6` aprovados).
