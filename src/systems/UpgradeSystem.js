@@ -109,6 +109,25 @@ export class UpgradeSystem {
   }
 
   /**
+   * Sorteia e concede imediatamente um upgrade raro elegível do Chiquinho Promos (PAULISSA).
+   */
+  grantRandomRareUpgrade(playerState = null) {
+    const eligible = this.getEligibleUpgrades();
+    if (eligible.length === 0) return null;
+
+    const rarePool = eligible.filter(
+      (u) =>
+        (u.number ?? 0) >= 16 ||
+        Boolean(u.modifiers?.multiplier) ||
+        Boolean(u.modifiers?.gameplay?.specialShopChanceBonus)
+    );
+    const pool = rarePool.length > 0 ? rarePool : eligible;
+    const picked = pool[this.rng.int(0, pool.length - 1)];
+    if (!picked) return null;
+    return this.acquireUpgrade(picked.id, playerState);
+  }
+
+  /**
    * Adquire um upgrade válido, recalcula os atributos em `playerState`
    * e notifica ouvintes (ex.: CharacterAppearanceSystem).
    */

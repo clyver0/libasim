@@ -142,8 +142,9 @@ describe('Fase 4 — Inimigos, IA, Spawn e Progressão de Dificuldade', () => {
     expect(enemy.state.currentHp).toBeLessThan(enemy.state.maxHp);
     expect(enemy.state.behaviorState).toBe(ENEMY_CONFIG.STATES.HURT);
     expect(enemy.body.velocity.x).toBeGreaterThan(0);
-    expect(textEntries[0].content).toContain('Golpe Leve');
-    expect(textEntries[0].content).toContain(`-${player.state.effectiveStats.strength}`);
+    expect(textEntries[0].content).toBe(enemy.state.name);
+    expect(textEntries[1].content).toContain('Golpe Leve');
+    expect(textEntries[1].content).toContain(`-${player.state.effectiveStats.strength}`);
 
     // Finaliza o inimigo com dano de combo (DamageCalculator)
     const comboFinisher = COMBOS[1];
@@ -154,8 +155,8 @@ describe('Fase 4 — Inimigos, IA, Spawn e Progressão de Dificuldade', () => {
       direction: 1,
     });
 
-    expect(textEntries[1].content).toContain(`COMBO! ${comboFinisher.name}`);
-    expect(textEntries[1].content).toContain('-');
+    expect(textEntries[2].content).toContain(`COMBO! ${comboFinisher.name}`);
+    expect(textEntries[2].content).toContain('-');
 
     expect(enemy.isDead()).toBe(true);
     expect(enemy.state.currentHp).toBe(0);
@@ -246,45 +247,50 @@ describe('Fase 4 — Inimigos, IA, Spawn e Progressão de Dificuldade', () => {
       findNextReachableStep(ground, impossiblePlatform, [ground, reachablePlatform, impossiblePlatform], enemyPhysics)
     ).toBeNull();
 
-    // Ponto de decolagem evita saltar diretamente sob a plataforma de cima
+    // Ponto de decolagem em plataforma one-way alinha dentro da projeção horizontal da plataforma alvo
     const takeoff = computeTakeoffPoint(ground, reachablePlatform, 340, 24);
-    expect(
-      takeoff < reachablePlatform.x - reachablePlatform.width / 2 ||
-        takeoff > reachablePlatform.x + reachablePlatform.width / 2
-    ).toBe(true);
+    expect(takeoff).toBeGreaterThanOrEqual(
+      reachablePlatform.x - reachablePlatform.width / 2
+    );
+    expect(takeoff).toBeLessThanOrEqual(
+      reachablePlatform.x + reachablePlatform.width / 2
+    );
 
-    // Quando o inimigo está sob a plataforma e o jogador está nela, anda para fora da sombra antes de pular
+    // Quando o inimigo está sob a plataforma one-way e o jogador está nela, pula diretamente por baixo
     player.body.x = reachablePlatform.x - 12;
     player.body.y = reachablePlatform.y - 9 - 56;
     enemy.body.x = reachablePlatform.x - 12;
     enemy.body.y = ground.y - 20 - 56;
-    const underShadowIntent = ai.decide(enemy, player, layout, [enemy], 200);
-    expect(underShadowIntent.jump).toBe(false);
-    expect(Math.abs(underShadowIntent.moveDir)).toBeGreaterThan(0);
+    const directJumpIntent = ai.decide(enemy, player, layout, [enemy], 200);
+    expect(directJumpIntent.jump).toBe(true);
+    expect(directJumpIntent.moveDir).toBe(0);
 
-    // Na posição segura de decolagem, pula uma vez e respeita cooldown nos frames seguintes
-    enemy.body.x = takeoff - 12;
-    const jumpIntent = ai.decide(enemy, player, layout, [enemy], 200);
-    expect(jumpIntent.jump).toBe(true);
+    // Respeita cooldown de pulo nos frames seguintes sem oscilar
     const secondJumpIntent = ai.decide(enemy, player, layout, [enemy], 16);
     expect(secondJumpIntent.jump).toBe(false);
+    expect(secondJumpIntent.moveDir).toBe(0);
 
-    // Quando o inimigo está em uma plataforma acima do jogador, mantém borda firme sem oscilar no meio
+    // Quando o inimigo está em uma plataforma one-way acima do jogador (com chão seguro abaixo), desce via drop-through
     enemy.body.blocked.down = true;
     enemy.aiMemory.jumpTarget = null;
+    enemy.aiMemory.dropCooldownMs = 0;
     enemy.body.x = reachablePlatform.x - 12;
-    enemy.body.y = reachablePlatform.y - 9 - 56;
+    enemy.body.y = reachablePlatform.y - 9 - enemy.body.height;
     player.body.x = reachablePlatform.x - 12;
-    player.body.y = ground.y - 20 - 56;
+    player.body.y = ground.y - 20 - player.body.height;
 
-    const dropIntent1 = ai.decide(enemy, player, layout, [enemy], 16);
-    const firstDropDir = Math.sign(dropIntent1.moveDir);
-    expect(firstDropDir).not.toBe(0);
+    const dropIntent = ai.decide(enemy, player, layout, [enemy], 16);
+    expect(dropIntent.dropThrough).toBe(true);
+    expect(dropIntent.moveDir).toBe(0);
 
-    // Simula inimigo cruzando o centro X diretamente acima do jogador: não deve inverter direção
-    enemy.body.x = reachablePlatform.x - 12 + firstDropDir * 10;
-    const dropIntent2 = ai.decide(enemy, player, layout, [enemy], 16);
-    expect(Math.sign(dropIntent2.moveDir)).toBe(firstDropDir);
+    // Durante a queda, a IA para de inverter o sentido
+    enemy.body.blocked.down = false;
+    enemy.body.touching.down = false;
+    const fallingIntent1 = ai.decide(enemy, player, layout, [enemy], 16);
+    player.body.x = 800;
+    const fallingIntent2 = ai.decide(enemy, player, layout, [enemy], 16);
+    expect(fallingIntent1.moveDir).toBe(0);
+    expect(fallingIntent2.moveDir).toBe(0);
   });
 
   it('controla spawn no topo, evasão do jogador, limites simultâneos e parada após 100 derrotas', () => {
@@ -402,7 +408,7 @@ describe('Fase 4 — Inimigos, IA, Spawn e Progressão de Dificuldade', () => {
     expect(state.moveSpeed).toBe(level1.scaledStats.moveSpeed);
 
     // Catálogo base permanece intacto
-    expect(baseData.baseStats.maxHp).toBe(45);
+    expect(baseData.baseStats.maxHp).toBe(56);
 
     // Instanciar Enemy diretamente com scaledData aplica scaledStats sem precisar repassar opção separada
     const scene = createMockScene();

@@ -2,159 +2,136 @@ import { ENEMY_CONFIG } from '../constants/enemies.js';
 import { GAMEPLAY } from '../constants/gameplay.js';
 import { PHYSICS } from '../constants/physics.js';
 import { PLATFORM_CONFIG } from '../constants/platforms.js';
-import { canJumpBetween } from './PlatformGenerator.js';
+import { getEntityOrigin } from '../utils/entityBounds.js';
+import {
+  computeTakeoffPoint,
+  findNextReachableStep,
+  findReferenceSurface,
+  getLayoutWorldBounds,
+  hasHoleAtX,
+  hasHoleBetween,
+  isDirectionBlocked,
+  planPlatformNavigation,
+  resolveHorizontalHysteresis,
+} from './PlatformNavigation.js';
 
-function getSurfaceBounds(surface) {
-  return {
-    left: surface.x - surface.width / 2,
-    right: surface.x + surface.width / 2,
-    top: surface.y - surface.height / 2,
-    bottom: surface.y + surface.height / 2,
-  };
-}
-
-/**
- * Identifica a superfície (chão ou plataforma) sobre a qual uma hurtbox está apoiada
- * ou mais próxima abaixo dela caso esteja no ar.
- */
-export function findReferenceSurface(
-  hurtbox,
-  surfaces,
-  toleranceY = ENEMY_CONFIG.AI.SURFACE_TOLERANCE_Y
-) {
-  if (!hurtbox || !surfaces?.length) return null;
-
-  const footY = hurtbox.y + hurtbox.height;
-  const boxLeft = hurtbox.x;
-  const boxRight = hurtbox.x + hurtbox.width;
-
-  let exactMatch = null;
-  let bestBelow = null;
-  let bestBelowDist = Infinity;
-
-  for (const surface of surfaces) {
-    const bounds = getSurfaceBounds(surface);
-    const overlapsX = boxRight > bounds.left - 2 && boxLeft < bounds.right + 2;
-    if (!overlapsX) continue;
-
-    const dy = bounds.top - footY;
-    if (Math.abs(dy) <= toleranceY) {
-      if (!exactMatch || bounds.top < getSurfaceBounds(exactMatch).top) {
-        exactMatch = surface;
-      }
-    } else if (dy >= -toleranceY && dy < bestBelowDist) {
-      bestBelowDist = dy;
-      bestBelow = surface;
-    }
-  }
-
-  return exactMatch ?? bestBelow ?? surfaces.find((s) => s.isGround) ?? null;
-}
+export { computeTakeoffPoint, findNextReachableStep, findReferenceSurface };
 
 /**
- * Encontra o próximo degrau alcançável por BFS usando exclusivamente `canJumpBetween`
- * com os parâmetros físicos reais do inimigo, evitando plataformas impossíveis.
+ * Resolve o limite de tokens de ataque simultâneos conforme a fase atual (1..4).
  */
-export function findNextReachableStep(
-  fromSurface,
-  targetSurface,
-  surfaces,
-  enemyPhysics,
-  platformConfig = PLATFORM_CONFIG
-) {
-  if (!fromSurface || !targetSurface || !surfaces?.length) return null;
-  if (fromSurface.id === targetSurface.id) return targetSurface;
-
-  const visited = new Set([fromSurface.id]);
-  const queue = [{ surface: fromSurface, firstStep: null }];
-
-  while (queue.length > 0) {
-    const { surface: current, firstStep } = queue.shift();
-
-    for (const candidate of surfaces) {
-      if (visited.has(candidate.id)) continue;
-
-      const reachableByJump = canJumpBetween(
-        current,
-        candidate,
-        enemyPhysics,
-        platformConfig
-      );
-      const reachableByDrop =
-        !current.isGround &&
-        candidate.y - candidate.height / 2 > current.y - current.height / 2;
-
-      if (!reachableByJump && !reachableByDrop) continue;
-
-      const nextFirstStep = firstStep ?? candidate;
-      if (candidate.id === targetSurface.id) {
-        return nextFirstStep;
-      }
-
-      visited.add(candidate.id);
-      queue.push({ surface: candidate, firstStep: nextFirstStep });
-    }
-  }
-
-  return null;
-}
-
-/**
- * Calcula um ponto seguro de decolagem na superfície atual para saltar até `nextSurface`,
- * desviando da sombra inferior da plataforma quando ela está diretamente acima.
- */
-export function computeTakeoffPoint(
-  currentSurface,
-  nextSurface,
-  enemyCenterX,
-  bodyWidth,
-  screenWidth = GAMEPLAY.SCREEN_WIDTH,
+export function resolveMaxAttackTokensForPhase(
+  phaseId = 1,
   aiConfig = ENEMY_CONFIG.AI
 ) {
-  const cur = getSurfaceBounds(currentSurface);
-  const nxt = getSurfaceBounds(nextSurface);
-  const margin = bodyWidth / 2 + aiConfig.CLEARANCE_MARGIN;
-  const minSurfaceX = Math.max(margin, cur.left + bodyWidth / 2 + 4);
-  const maxSurfaceX = Math.min(
-    screenWidth - margin,
-    cur.right - bodyWidth / 2 - 4
-  );
-
-  // Se a próxima plataforma está acima, evite pular de baixo dela (bater a cabeça)
-  if (nxt.top < cur.top) {
-    const leftTakeoff = nxt.left - margin;
-    const rightTakeoff = nxt.right + margin;
-    const candidates = [];
-
-    if (leftTakeoff >= minSurfaceX && leftTakeoff <= maxSurfaceX) {
-      candidates.push(leftTakeoff);
-    }
-    if (rightTakeoff >= minSurfaceX && rightTakeoff <= maxSurfaceX) {
-      candidates.push(rightTakeoff);
-    }
-
-    if (candidates.length === 1) {
-      return candidates[0];
-    }
-    if (candidates.length === 2) {
-      return Math.abs(enemyCenterX - candidates[0]) <=
-        Math.abs(enemyCenterX - candidates[1])
-        ? candidates[0]
-        : candidates[1];
+  const byPhase = aiConfig?.MAX_ATTACK_TOKENS_BY_PHASE;
+  if (byPhase && typeof byPhase === 'object') {
+    const clampedPhase = Math.max(1, Math.min(4, Math.floor(phaseId || 1)));
+    const phaseTokens = byPhase[clampedPhase];
+    if (typeof phaseTokens === 'number' && phaseTokens > 0) {
+      return phaseTokens;
     }
   }
-
-  // Salto lateral entre plataformas ou borda mais próxima
-  const clampedTargetX = Math.max(
-    minSurfaceX,
-    Math.min(maxSurfaceX, nextSurface.x)
-  );
-  return clampedTargetX;
+  return aiConfig?.MAX_ATTACK_TOKENS ?? 2;
 }
 
 /**
- * Sistema de IA simples e determinístico para perseguição, ataque e navegação entre plataformas.
- * Não manipula a posição vertical diretamente: apenas emite intenções (`moveDir`, `jump`, `shouldAttack`).
+ * Distribui tokens de ataque entre os inimigos vivos (máx. `maxTokens` em agressão direta simultânea).
+ * Inimigos já comprometidos em WINDUP/ATTACKING/RECOVERING mantêm prioridade no token;
+ * vagas restantes vão para os mais próximos do jogador. Os demais entram em FLANKING.
+ */
+export function resolveAttackTokens(
+  activeEnemies = [],
+  playerOrigin = { x: 0, y: 0 },
+  maxTokens = ENEMY_CONFIG.AI.MAX_ATTACK_TOKENS
+) {
+  const living = [];
+  const seenIds = new Set();
+
+  for (const item of activeEnemies) {
+    if (!item || item.isDead?.() || seenIds.has(item.id)) continue;
+    seenIds.add(item.id);
+    living.push(item);
+  }
+
+  const tokenIds = new Set();
+  const committed = [];
+  const candidates = [];
+
+  for (const item of living) {
+    const behavior = item.state?.behaviorState;
+    if (
+      behavior === ENEMY_CONFIG.STATES.WINDUP ||
+      behavior === ENEMY_CONFIG.STATES.ATTACKING ||
+      behavior === ENEMY_CONFIG.STATES.RECOVERING
+    ) {
+      committed.push(item);
+    } else if (behavior !== ENEMY_CONFIG.STATES.HURT) {
+      candidates.push(item);
+    }
+  }
+
+  committed.sort((a, b) => String(a.id).localeCompare(String(b.id)));
+  for (const item of committed) {
+    if (tokenIds.size < maxTokens) {
+      tokenIds.add(item.id);
+    }
+  }
+
+  const distScore = (item) => {
+    const origin = getEntityOrigin(item);
+    const dx = origin.x - playerOrigin.x;
+    const dy = (origin.y - playerOrigin.y) * 1.5;
+    return Math.hypot(dx, dy);
+  };
+
+  candidates.sort((a, b) => {
+    const diff = distScore(a) - distScore(b);
+    if (Math.abs(diff) > 0.001) return diff;
+    return String(a.id).localeCompare(String(b.id));
+  });
+
+  for (const item of candidates) {
+    if (tokenIds.size >= maxTokens) break;
+    tokenIds.add(item.id);
+  }
+
+  const flankers = candidates.filter((item) => !tokenIds.has(item.id));
+  return { tokenIds, flankers };
+}
+
+/**
+ * Atribui lado esquerdo (-1) ou direito (+1) do jogador para inimigos em FLANKING,
+ * equilibrando o cerco pelos dois lados.
+ */
+export function assignFlankSide(enemy, flankers, playerOrigin) {
+  const enemyOrigin = getEntityOrigin(enemy);
+
+  if (!Array.isArray(flankers) || flankers.length <= 1) {
+    return enemyOrigin.x <= playerOrigin.x ? -1 : 1;
+  }
+
+  const sorted = [...flankers].sort((a, b) => {
+    const ax = getEntityOrigin(a).x;
+    const bx = getEntityOrigin(b).x;
+    if (Math.abs(ax - bx) > 0.001) return ax - bx;
+    return String(a.id).localeCompare(String(b.id));
+  });
+
+  const index = sorted.findIndex((item) => item.id === enemy.id);
+  if (index < 0) {
+    return enemyOrigin.x <= playerOrigin.x ? -1 : 1;
+  }
+
+  const half = Math.ceil(sorted.length / 2);
+  return index < half ? -1 : 1;
+}
+
+/**
+ * Sistema de IA coordenada e determinística para perseguição, tokens de ataque,
+ * cercamento (FLANKING), perfis por arquétipo e navegação entre plataformas.
+ * Não manipula a posição vertical diretamente: apenas emite intenções
+ * (`moveDir`, `jump`, `dropThrough`, `shouldAttack`).
  */
 export class EnemyAI {
   constructor({
@@ -169,15 +146,91 @@ export class EnemyAI {
     this.screenWidth = screenWidth;
   }
 
-  decide(enemy, player, layout, activeEnemies = [], deltaMs = 16.67) {
+  _getProfile(enemy) {
+    const profile = enemy.state?.aiProfile;
+    if (profile) return profile;
+    return {
+      preferredRange: enemy.state?.attack?.rangeX ?? 44,
+      hesitationMs: this.aiConfig.HESITATION_DEFAULT_MS ?? 180,
+      superArmor: false,
+      canJumpPlatforms: true,
+      attackStyle: 'melee',
+    };
+  }
+
+  _selectTarget(enemy, player, summons, enemyOrigin, memory) {
+    let targetFighter = player;
+    let targetOrigin = player.getCombatOrigin();
+    let bestTargetDist = Math.hypot(
+      targetOrigin.x - enemyOrigin.x,
+      (targetOrigin.y - enemyOrigin.y) * 1.4
+    );
+
+    const activeSummons = Array.isArray(summons)
+      ? summons.filter(
+          (s) => s && !s.destroyed && !s.isDead?.() && !s.boarded && s.getCombatOrigin
+        )
+      : [];
+
+    // Mantém alvo travado por curta janela (histerese) para evitar ping-pong entre player e clone
+    if (
+      memory.lockedTargetId &&
+      (memory.targetLockTimerMs ?? 0) > 0 &&
+      activeSummons.length > 0
+    ) {
+      if (memory.lockedTargetId === 'player') {
+        return { targetFighter: player, playerOrigin: targetOrigin };
+      }
+      const lockedSummon = activeSummons.find((s) => s.id === memory.lockedTargetId);
+      if (lockedSummon) {
+        const so = lockedSummon.getCombatOrigin();
+        const d = Math.hypot(so.x - enemyOrigin.x, (so.y - enemyOrigin.y) * 1.4);
+        if (d <= 260) {
+          return { targetFighter: lockedSummon, playerOrigin: so };
+        }
+      }
+    }
+
+    for (const summon of activeSummons) {
+      const so = summon.getCombatOrigin();
+      const d = Math.hypot(so.x - enemyOrigin.x, (so.y - enemyOrigin.y) * 1.4);
+      if (d <= 210 && d < bestTargetDist * 0.92) {
+        bestTargetDist = d;
+        targetFighter = summon;
+        targetOrigin = so;
+      }
+    }
+
+    const nextTargetId = targetFighter === player ? 'player' : targetFighter.id;
+    if (nextTargetId !== memory.lockedTargetId) {
+      memory.lockedTargetId = nextTargetId;
+      memory.targetLockTimerMs = this.aiConfig.TARGET_LOCK_MS ?? 450;
+    }
+
+    return { targetFighter, playerOrigin: targetOrigin };
+  }
+
+  decide(
+    enemy,
+    player,
+    layout,
+    activeEnemies = [],
+    deltaMs = 16.67,
+    summons = [],
+    phaseId = 1
+  ) {
     const result = {
       moveDir: 0,
       jump: false,
+      dropThrough: false,
       shouldAttack: false,
+      fireProjectile: false,
+      aerialLeap: false,
+      role: 'attacker',
       facing: enemy.facing ?? 1,
     };
 
-    if (!enemy || !player || enemy.isDead() || player.isDead?.()) {
+    if (!enemy || !player || enemy.isDead() || enemy.isTrapped?.() || player.isDead?.()) {
       return result;
     }
 
@@ -194,64 +247,414 @@ export class EnemyAI {
     }
 
     const enemyBox = enemy.getHurtbox();
-    const playerBox = player.getHurtbox();
     const enemyOrigin = enemy.getCombatOrigin();
-    const playerOrigin = player.getCombatOrigin();
+    const memory = enemy.aiMemory;
+
+    // Atualiza timers de IA do inimigo (sem criar objetos)
+    if (memory.jumpCooldownMs > 0) {
+      memory.jumpCooldownMs = Math.max(0, memory.jumpCooldownMs - deltaMs);
+    }
+    if (memory.leapCooldownMs > 0) {
+      memory.leapCooldownMs = Math.max(0, memory.leapCooldownMs - deltaMs);
+    }
+    if (memory.decisionTimerMs > 0) {
+      memory.decisionTimerMs = Math.max(0, memory.decisionTimerMs - deltaMs);
+    }
+    if (memory.hesitationTimerMs > 0) {
+      memory.hesitationTimerMs = Math.max(0, memory.hesitationTimerMs - deltaMs);
+    }
+    if ((memory.facingLockTimerMs ?? 0) > 0) {
+      memory.facingLockTimerMs = Math.max(0, memory.facingLockTimerMs - deltaMs);
+    }
+    if ((memory.flankSwitchCooldownMs ?? 0) > 0) {
+      memory.flankSwitchCooldownMs = Math.max(
+        0,
+        memory.flankSwitchCooldownMs - deltaMs
+      );
+    }
+    if ((memory.targetLockTimerMs ?? 0) > 0) {
+      memory.targetLockTimerMs = Math.max(0, memory.targetLockTimerMs - deltaMs);
+    }
+    if ((memory.dropCooldownMs ?? 0) > 0) {
+      memory.dropCooldownMs = Math.max(0, memory.dropCooldownMs - deltaMs);
+    }
+
+    const { targetFighter, playerOrigin } = this._selectTarget(
+      enemy,
+      player,
+      summons,
+      enemyOrigin,
+      memory
+    );
+    const playerBox = targetFighter.getHurtbox();
 
     const dx = playerOrigin.x - enemyOrigin.x;
     const dy = playerOrigin.y - enemyOrigin.y;
     const absDx = Math.abs(dx);
     const absDy = Math.abs(dy);
-    const facingToPlayer = dx >= 0 ? 1 : -1;
-    result.facing = facingToPlayer;
+    const rawFacingToPlayer = dx >= 0 ? 1 : -1;
+    const facingDeadzone = this.aiConfig.FACING_DEADZONE ?? 16;
+    const stableFacing =
+      absDx >= facingDeadzone ? rawFacingToPlayer : enemy.facing || rawFacingToPlayer;
+    result.facing = stableFacing;
 
-    // Atualiza timers de IA do inimigo (sem criar objetos)
-    const memory = enemy.aiMemory;
-    if (memory.jumpCooldownMs > 0) {
-      memory.jumpCooldownMs = Math.max(0, memory.jumpCooldownMs - deltaMs);
-    }
-    if (memory.decisionTimerMs > 0) {
-      memory.decisionTimerMs = Math.max(0, memory.decisionTimerMs - deltaMs);
-    }
+    const worldBounds = getLayoutWorldBounds(layout, this.screenWidth);
+    const holes = layout?.holes ?? [];
 
-    // Verifica se está ao alcance de ataque e com cooldown zerado
+    const profile = this._getProfile(enemy);
+    const canJumpPlatforms = profile.canJumpPlatforms !== false;
+    const attackStyle = profile.attackStyle ?? 'melee';
     const attack = state.attack;
-    if (
-      enemy.isGrounded() &&
-      enemy.attackCooldownMs <= 0 &&
-      absDx <= attack.rangeX &&
-      absDy <= attack.rangeY
-    ) {
-      result.shouldAttack = true;
-      result.moveDir = 0;
+
+    // Sistema de Tokens de Ataque (escalonado por fase: 2 / 3 / 3 / 4)
+    const pool = Array.isArray(activeEnemies) && activeEnemies.length > 0
+      ? activeEnemies.some((e) => e?.id === enemy.id)
+        ? activeEnemies
+        : [...activeEnemies, enemy]
+      : [enemy];
+    const maxTokens = resolveMaxAttackTokensForPhase(phaseId, this.aiConfig);
+    const { tokenIds, flankers } = resolveAttackTokens(
+      pool,
+      playerOrigin,
+      maxTokens
+    );
+    const hasAttackToken = tokenIds.has(enemy.id);
+
+    if (hasAttackToken) {
+      if (memory.role === 'flanking') {
+        memory.hesitationTimerMs =
+          profile.hesitationMs ?? this.aiConfig.HESITATION_DEFAULT_MS ?? 180;
+      }
+      memory.role = 'attacker';
+      result.role = 'attacker';
+      if (behavior === ENEMY_CONFIG.STATES.FLANKING && enemy.isGrounded()) {
+        state.setBehaviorState(ENEMY_CONFIG.STATES.CHASING);
+      }
+    } else {
+      memory.role = 'flanking';
+      result.role = 'flanking';
+      if (behavior === ENEMY_CONFIG.STATES.CHASING && enemy.isGrounded()) {
+        state.setBehaviorState(ENEMY_CONFIG.STATES.FLANKING);
+      }
+    }
+
+    // ---- Inimigo intimidado evita se aproximar do jogador (para se encurralado) ----
+    if (enemy.avoidsPlayer && absDx < 220) {
+      const retreatDir = -rawFacingToPlayer;
+      const blocked = isDirectionBlocked({
+        x: enemyOrigin.x,
+        dir: retreatDir,
+        body: enemy.body,
+        worldBounds,
+        holes,
+        bodyWidth: enemyBox.width,
+      });
+      memory.role = 'retreating';
+      result.role = 'retreating';
+      result.moveDir = blocked ? 0 : retreatDir;
+      result.facing = stableFacing;
       return result;
     }
 
-    // Detector anti-stuck quando em perseguição no chão/plataforma
-    if (enemy.isGrounded()) {
-      memory.stuckTimerMs += deltaMs;
-      if (memory.unstickTimerMs > 0) {
-        memory.unstickTimerMs = Math.max(0, memory.unstickTimerMs - deltaMs);
-        result.moveDir = memory.unstickDir;
-        if (memory.jumpCooldownMs <= 0) {
-          result.jump = true;
-          memory.jumpCooldownMs = this.aiConfig.JUMP_COOLDOWN_MS;
+    // ---- Perfil RANGED: mantém distância preferencial, recua se seguro ou atira se encurralado ----
+    if (attackStyle === 'ranged') {
+      const retreatRange =
+        profile.retreatRange ?? this.aiConfig.RANGED_RETREAT_RANGE ?? 130;
+      const preferredRange =
+        profile.preferredRange ?? this.aiConfig.RANGED_PREFERRED_RANGE ?? 230;
+      const maxRange = profile.rangedConfig?.maxRange ?? attack.rangeX ?? 340;
+      const verticalAlign = absDy <= Math.max(64, (attack.rangeY ?? 48) * 1.4);
+
+      if (absDx < retreatRange && verticalAlign) {
+        const retreatDir = -rawFacingToPlayer;
+        const cornered = isDirectionBlocked({
+          x: enemyOrigin.x,
+          dir: retreatDir,
+          body: enemy.body,
+          worldBounds,
+          holes,
+          bodyWidth: enemyBox.width,
+        });
+
+        if (!cornered) {
+          memory.role = 'retreating';
+          result.role = 'retreating';
+          result.moveDir = retreatDir;
+          result.facing = rawFacingToPlayer;
+          return result;
         }
+
+        // Encurralado no canto/beira de buraco: para de raspar a parede e atira se possível
+        if (
+          hasAttackToken &&
+          enemy.isGrounded() &&
+          enemy.attackCooldownMs <= 0 &&
+          (memory.hesitationTimerMs ?? 0) <= 0
+        ) {
+          result.shouldAttack = true;
+          result.fireProjectile = true;
+          result.moveDir = 0;
+          result.facing = rawFacingToPlayer;
+          return result;
+        }
+
+        result.moveDir = 0;
+        result.facing = rawFacingToPlayer;
         return result;
       }
 
+      if (
+        hasAttackToken &&
+        enemy.isGrounded() &&
+        enemy.attackCooldownMs <= 0 &&
+        (memory.hesitationTimerMs ?? 0) <= 0 &&
+        absDx >= retreatRange &&
+        absDx <= maxRange &&
+        verticalAlign
+      ) {
+        result.shouldAttack = true;
+        result.fireProjectile = true;
+        result.moveDir = 0;
+        result.facing = rawFacingToPlayer;
+        return result;
+      }
+
+      if (absDx >= retreatRange && absDx <= preferredRange + 24 && verticalAlign) {
+        result.moveDir = 0;
+        result.facing = stableFacing;
+        return result;
+      }
+    }
+
+    // ---- Verifica ataque corpo a corpo (com token e hesitação zerada) ----
+    if (
+      hasAttackToken &&
+      attackStyle !== 'ranged' &&
+      enemy.attackCooldownMs <= 0 &&
+      (memory.hesitationTimerMs ?? 0) <= 0 &&
+      absDx <= attack.rangeX &&
+      absDy <= attack.rangeY &&
+      (enemy.isGrounded() || attackStyle === 'aerial_leap')
+    ) {
+      result.shouldAttack = true;
+      result.moveDir = 0;
+      result.facing = rawFacingToPlayer;
+      return result;
+    }
+
+    // ---- Modo FLANKING / CIRCLING com respeito a cantos, buracos e histerese ----
+    // Se há buraco entre o inimigo e o alvo, delega ao planejador de plataformas para atravessar.
+    if (
+      !hasAttackToken &&
+      enemy.isGrounded() &&
+      absDy <= 64 &&
+      !hasHoleBetween(enemyOrigin.x, playerOrigin.x, holes)
+    ) {
+      const assignedSide = assignFlankSide(enemy, flankers, playerOrigin);
+      const targetDist = this.aiConfig.FLANK_TARGET_DISTANCE ?? 130;
+      const minDist = this.aiConfig.FLANK_DISTANCE_MIN ?? 95;
+      const tolerance = this.aiConfig.FLANK_REPOSITION_TOLERANCE ?? 20;
+
+      let flankSide = memory.flankSide || assignedSide;
+      if (
+        assignedSide !== flankSide &&
+        (memory.flankSwitchCooldownMs ?? 0) <= 0
+      ) {
+        flankSide = assignedSide;
+        memory.flankSwitchCooldownMs =
+          this.aiConfig.FLANK_SWITCH_COOLDOWN_MS ?? 450;
+      }
+
+      const isSideSafe = (side) => {
+        const candidateX = playerOrigin.x + side * targetDist;
+        const margin = enemyBox.width / 2 + 16;
+        if (
+          candidateX <= worldBounds.left + margin ||
+          candidateX >= worldBounds.right - margin
+        ) {
+          return false;
+        }
+        return !hasHoleAtX(candidateX, holes, 12);
+      };
+
+      if (!isSideSafe(flankSide)) {
+        const oppositeSide = -flankSide;
+        if (isSideSafe(oppositeSide)) {
+          flankSide = oppositeSide;
+          memory.flankSwitchCooldownMs =
+            this.aiConfig.FLANK_SWITCH_COOLDOWN_MS ?? 450;
+        } else {
+          // Ambos os lados estão espremidos: aguarda firme encarando o jogador
+          memory.flankSide = flankSide;
+          result.moveDir = 0;
+          result.facing = stableFacing;
+          return result;
+        }
+      }
+
+      memory.flankSide = flankSide;
+      const targetX = playerOrigin.x + flankSide * targetDist;
+      const diffToTarget = targetX - enemyOrigin.x;
+
+      let desiredDir = 0;
+      if (absDx < minDist) {
+        desiredDir = flankSide;
+      } else {
+        const hyst = resolveHorizontalHysteresis(diffToTarget, memory, {
+          stopThreshold: tolerance,
+          resumeThreshold: tolerance * 1.8,
+          facingDeadzone,
+          facingLockMs: this.aiConfig.FACING_LOCK_MS ?? 140,
+          currentFacing: enemy.facing || stableFacing,
+        });
+        desiredDir = hyst.moveDir;
+      }
+
+      if (
+        desiredDir !== 0 &&
+        isDirectionBlocked({
+          x: enemyOrigin.x,
+          dir: desiredDir,
+          body: enemy.body,
+          worldBounds,
+          holes,
+          bodyWidth: enemyBox.width,
+        })
+      ) {
+        desiredDir = 0;
+      }
+
+      result.moveDir = desiredDir;
+      result.facing = stableFacing;
+      return result;
+    }
+
+    // ---- Perfil SALTADOR CONTÍNUO (ex.: Monstros-Banana): quica constantemente enquanto persegue ----
+    if (profile.hopAlways && enemy.isGrounded() && memory.jumpCooldownMs <= 0) {
+      result.jump = true;
+      memory.jumpCooldownMs = profile.hopCooldownMs ?? 120;
+    }
+
+    // ---- Perfil SALTADOR (jumper): prioriza saltos e investidas aéreas ----
+    if (
+      attackStyle === 'aerial_leap' &&
+      hasAttackToken &&
+      enemy.isGrounded() &&
+      absDy <= 56 &&
+      memory.jumpCooldownMs <= 0 &&
+      (memory.leapCooldownMs ?? 0) <= 0
+    ) {
+      const leapMin =
+        profile.leapRangeMin ?? this.aiConfig.JUMPER_LEAP_RANGE_MIN ?? 70;
+      const leapMax =
+        profile.leapRangeMax ?? this.aiConfig.JUMPER_LEAP_RANGE_MAX ?? 220;
+      if (absDx >= leapMin && absDx <= leapMax) {
+        result.jump = true;
+        result.aerialLeap = true;
+        result.moveDir = rawFacingToPlayer;
+        result.facing = rawFacingToPlayer;
+        memory.jumpCooldownMs = this.aiConfig.JUMP_COOLDOWN_MS;
+        memory.leapCooldownMs =
+          profile.leapCooldownMs ?? this.aiConfig.JUMPER_LEAP_COOLDOWN_MS ?? 1100;
+        return result;
+      }
+    }
+
+    // ---- No ar para Jumper / Saltador Contínuo sem salto de plataforma travado ----
+    if (!enemy.isGrounded() && !memory.jumpTarget) {
+      if (
+        (profile.hopAlways || (attackStyle === 'aerial_leap' && hasAttackToken)) &&
+        absDx > facingDeadzone
+      ) {
+        result.moveDir = rawFacingToPlayer;
+        result.facing = rawFacingToPlayer;
+      }
+      return result;
+    }
+
+    // ---- Navegação unificada em plataformas (one-way climb, drop-through e histerese) ----
+    const enemyPhysics = {
+      GRAVITY_Y: this.physics.GRAVITY_Y,
+      PLAYER_MOVE_SPEED: state.moveSpeed,
+      PLAYER_JUMP_VELOCITY: state.jumpVelocity,
+    };
+
+    const targetGrounded = Boolean(
+      targetFighter?.isGrounded?.() ??
+        (targetFighter?.body?.blocked?.down || targetFighter?.body?.touching?.down)
+    );
+    const targetVelocityY = targetFighter?.body?.velocity?.y ?? 0;
+
+    const nav = planPlatformNavigation({
+      entityBox: enemyBox,
+      entityOrigin: enemyOrigin,
+      targetBox: playerBox,
+      targetOrigin: playerOrigin,
+      isGrounded: enemy.isGrounded(),
+      targetGrounded,
+      targetVelocityY,
+      canJumpPlatforms,
+      canDropThrough: true,
+      layout,
+      entityPhysics: enemyPhysics,
+      platformConfig: this.platformConfig,
+      aiConfig: this.aiConfig,
+      screenWidth: this.screenWidth,
+      memory,
+      currentFacing: enemy.facing || stableFacing,
+    });
+
+    if (nav.dropThrough) {
+      result.dropThrough = true;
+      result.moveDir = 0;
+      result.facing = nav.facing;
+      memory.stuckTimerMs = 0;
+      memory.lastCheckX = enemyOrigin.x;
+      return result;
+    }
+
+    if (nav.jump) {
+      result.jump = true;
+      result.moveDir = nav.moveDir;
+      result.facing = nav.facing;
+      memory.stuckTimerMs = 0;
+      memory.lastCheckX = enemyOrigin.x;
+      return result;
+    }
+
+    // ---- Detector anti-stuck sem pulos aleatórios (apenas replaneja rota) ----
+    // Quando o inimigo está em cima de uma plataforma elevada, buracos no chão abaixo
+    // não devem bloquear o deslocamento horizontal sobre a plataforma.
+    const activeHoles = nav.onPlatform ? [] : holes;
+    const navBlocked =
+      nav.moveDir !== 0 &&
+      enemy.isGrounded() &&
+      isDirectionBlocked({
+        x: enemyOrigin.x,
+        dir: Math.sign(nav.moveDir),
+        body: enemy.body,
+        worldBounds,
+        holes: activeHoles,
+        bodyWidth: enemyBox.width,
+      });
+
+    if (
+      enemy.isGrounded() &&
+      !memory.dropSurfaceId &&
+      !nav.inDeadzone &&
+      nav.moveDir !== 0 &&
+      !navBlocked
+    ) {
+      memory.stuckTimerMs += deltaMs;
       if (memory.stuckTimerMs >= this.aiConfig.STUCK_CHECK_WINDOW_MS) {
         const movedX = Math.abs(enemyOrigin.x - memory.lastCheckX);
         memory.stuckTimerMs = 0;
         memory.lastCheckX = enemyOrigin.x;
 
         if (movedX < this.aiConfig.STUCK_MIN_DISTANCE_X && absDx > attack.rangeX) {
-          memory.unstickTimerMs = this.aiConfig.UNSTICK_DURATION_MS;
-          memory.unstickDir =
-            enemyOrigin.x > this.screenWidth / 2 ? -1 : 1;
+          // Limpa cache de rota para replanejar sem forçar pulos no lugar
           memory.cachedNextStep = null;
-          result.moveDir = memory.unstickDir;
-          return result;
+          memory.decisionTimerMs = 0;
         }
       }
     } else {
@@ -259,158 +662,14 @@ export class EnemyAI {
       memory.lastCheckX = enemyOrigin.x;
     }
 
-    // Continua guiando o salto em andamento até aterrissar
-    if (!enemy.isGrounded() && memory.jumpTarget) {
-      const target = memory.jumpTarget;
-      const isClimbingJump = target.top < memory.jumpFromTop;
-      const feetY = enemyBox.y + enemyBox.height;
-
-      if (isClimbingJump && feetY > target.top + 4) {
-        // Sobe fora da sombra inferior da plataforma, mas aproxima horizontalmente se estiver distante
-        const safeLeft = (target.left ?? target.x) - (enemyBox.width / 2 + 4);
-        const safeRight = (target.right ?? target.x) + (enemyBox.width / 2 + 4);
-        if (enemyOrigin.x < safeLeft - 8) {
-          result.moveDir = 1;
-        } else if (enemyOrigin.x > safeRight + 8) {
-          result.moveDir = -1;
-        } else {
-          result.moveDir = 0;
-        }
-      } else {
-        result.moveDir = target.x >= enemyOrigin.x ? 1 : -1;
-      }
+    // Em zona morta / parado aguardando: nunca aplicar separação que force oscilação ou flip
+    if (nav.inDeadzone || nav.moveDir === 0 || navBlocked) {
+      result.moveDir = 0;
+      result.facing = nav.facing;
       return result;
     }
 
-    if (enemy.isGrounded() && memory.jumpTarget) {
-      memory.jumpTarget = null;
-    }
-
-    // Navegação por plataformas
-    const surfaces = layout ? [layout.ground, ...(layout.platforms ?? [])] : [];
-    const enemySurface = findReferenceSurface(
-      enemyBox,
-      surfaces,
-      this.aiConfig.SURFACE_TOLERANCE_Y
-    );
-    const playerSurface = findReferenceSurface(
-      playerBox,
-      surfaces,
-      this.aiConfig.SURFACE_TOLERANCE_Y
-    );
-
-    const enemyPhysics = {
-      GRAVITY_Y: this.physics.GRAVITY_Y,
-      PLAYER_MOVE_SPEED: state.moveSpeed,
-      PLAYER_JUMP_VELOCITY: state.jumpVelocity,
-    };
-
-    let moveDir = absDx > 6 ? facingToPlayer : 0;
-
-    if (enemySurface && playerSurface && enemySurface.id !== playerSurface.id) {
-      const curBounds = getSurfaceBounds(enemySurface);
-      const targetBounds = getSurfaceBounds(playerSurface);
-
-      // Jogador está abaixo do inimigo: manter escolha firme de borda para evitar oscilação no centro
-      if (targetBounds.top > curBounds.top + 8 && !enemySurface.isGround) {
-        if (memory.dropSurfaceId !== enemySurface.id) {
-          const leftDropX = curBounds.left - enemyBox.width * 0.7;
-          const rightDropX = curBounds.right + enemyBox.width * 0.7;
-          const canDropLeft = leftDropX > 16;
-          const canDropRight = rightDropX < this.screenWidth - 16;
-
-          let chosenDropX;
-          if (playerOrigin.x < curBounds.left && canDropLeft) {
-            chosenDropX = leftDropX;
-          } else if (playerOrigin.x > curBounds.right && canDropRight) {
-            chosenDropX = rightDropX;
-          } else if (canDropLeft && canDropRight) {
-            chosenDropX =
-              Math.abs(enemyOrigin.x - leftDropX) <=
-              Math.abs(enemyOrigin.x - rightDropX)
-                ? leftDropX
-                : rightDropX;
-          } else {
-            chosenDropX = canDropRight ? rightDropX : leftDropX;
-          }
-
-          memory.dropSurfaceId = enemySurface.id;
-          memory.dropTargetX = chosenDropX;
-        }
-
-        moveDir = memory.dropTargetX >= enemyOrigin.x ? 1 : -1;
-      } else {
-        memory.dropSurfaceId = null;
-
-        // Recalcula rota BFS apenas em intervalos ou quando muda a superfície
-        if (
-          memory.decisionTimerMs <= 0 ||
-          memory.cachedFromId !== enemySurface.id ||
-          memory.cachedTargetId !== playerSurface.id
-        ) {
-          memory.decisionTimerMs = this.aiConfig.DECISION_INTERVAL_MS;
-          memory.cachedFromId = enemySurface.id;
-          memory.cachedTargetId = playerSurface.id;
-          memory.cachedNextStep = findNextReachableStep(
-            enemySurface,
-            playerSurface,
-            surfaces,
-            enemyPhysics,
-            this.platformConfig
-          );
-        }
-
-        const nextStep = memory.cachedNextStep;
-        if (nextStep && nextStep.id !== enemySurface.id) {
-          const nextBounds = getSurfaceBounds(nextStep);
-          const takeoffX = computeTakeoffPoint(
-            enemySurface,
-            nextStep,
-            enemyOrigin.x,
-            enemyBox.width,
-            this.screenWidth,
-            this.aiConfig
-          );
-
-          const distToTakeoff = takeoffX - enemyOrigin.x;
-          const underShadow =
-            nextBounds.top < curBounds.top &&
-            enemyOrigin.x >= nextBounds.left - enemyBox.width / 2 &&
-            enemyOrigin.x <= nextBounds.right + enemyBox.width / 2;
-
-          if (!underShadow && Math.abs(distToTakeoff) <= 22) {
-            // Na zona segura de decolagem: pular e travar alvo de salto
-            moveDir =
-              nextBounds.top < curBounds.top
-                ? 0
-                : nextStep.x >= enemyOrigin.x
-                ? 1
-                : -1;
-            if (enemy.isGrounded() && memory.jumpCooldownMs <= 0) {
-              result.jump = true;
-              memory.jumpCooldownMs = this.aiConfig.JUMP_COOLDOWN_MS;
-              memory.jumpTarget = {
-                x: nextStep.x,
-                top: nextBounds.top,
-                left: nextBounds.left,
-                right: nextBounds.right,
-              };
-              memory.jumpFromTop = curBounds.top;
-            }
-          } else {
-            moveDir = distToTakeoff >= 0 ? 1 : -1;
-          }
-        }
-      }
-    } else {
-      memory.dropSurfaceId = null;
-      if (!enemy.isGrounded() && absDx > 6) {
-        // No ar perseguindo horizontalmente
-        moveDir = facingToPlayer;
-      }
-    }
-
-    // Separação suave entre inimigos (limitada para nunca anular totalmente a perseguição)
+    // Separação suave entre inimigos (apenas durante deslocamento ativo)
     let separationForce = 0;
     const radius = this.aiConfig.SEPARATION_RADIUS_X;
     for (const other of activeEnemies) {
@@ -429,10 +688,27 @@ export class EnemyAI {
 
     const clampedSeparation = Math.max(-0.6, Math.min(0.6, separationForce));
     const combinedDir =
-      moveDir + clampedSeparation * this.aiConfig.SEPARATION_STRENGTH;
-    result.moveDir =
+      nav.moveDir + clampedSeparation * this.aiConfig.SEPARATION_STRENGTH;
+    let finalMoveDir =
       Math.abs(combinedDir) > 0.15 ? Math.max(-1, Math.min(1, combinedDir)) : 0;
 
+    if (
+      finalMoveDir !== 0 &&
+      enemy.isGrounded() &&
+      isDirectionBlocked({
+        x: enemyOrigin.x,
+        dir: Math.sign(finalMoveDir),
+        body: enemy.body,
+        worldBounds,
+        holes: activeHoles,
+        bodyWidth: enemyBox.width,
+      })
+    ) {
+      finalMoveDir = 0;
+    }
+
+    result.moveDir = finalMoveDir;
+    result.facing = finalMoveDir !== 0 ? Math.sign(finalMoveDir) : nav.facing;
     return result;
   }
 }

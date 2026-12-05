@@ -1,41 +1,31 @@
-import { ENEMY_CONFIG } from '../constants/enemies.js';
 import { PHYSICS } from '../constants/physics.js';
 import { CharacterAppearanceSystem } from '../systems/CharacterAppearanceSystem.js';
+import { canUseSpritesheet } from '../systems/SpriteAnimationSystem.js';
+import { PlayerDamageHazardComponent } from './components/PlayerDamageHazardComponent.js';
+import {
+  PlayerLocomotionComponent,
+  stepSquashStretch,
+} from './components/PlayerLocomotionComponent.js';
 import { PlayerState } from './PlayerState.js';
+import { PlayerRenderer, drawStickFigure } from './renderers/PlayerRenderer.js';
+
+export { drawStickFigure, stepSquashStretch };
 
 /**
- * Desenha um stick figure minimalista em um objeto Graphics do Phaser.
- * Reutiliza o CharacterAppearanceSystem para manter todas as poses, articulações
- * e upgrades visuais em um único ponto centralizado.
- */
-export function drawStickFigure(
-  graphics,
-  color,
-  facing = 1,
-  pose = 'idle',
-  auraColor = null,
-  appearanceState = null,
-  motion = null
-) {
-  CharacterAppearanceSystem.renderCharacter(graphics, {
-    color,
-    facing,
-    pose,
-    auraColor,
-    appearanceState,
-    motion,
-  });
-}
-
-/**
- * Entidade do jogador.
- * Mantém separação explícita entre:
- * - Estado de atributos (`this.state`)
- * - Corpo físico dedicado no Arcade Physics (`this.collider` / `this.body`)
- * - Representação visual independente (`this.visual`, Graphics sem corpo físico)
+ * Entidade do jogador (fachada compondo Estado, Física Arcade e 3 componentes coesos):
+ * - `PlayerLocomotionComponent`: movimentação, pulo, gravidade assimétrica, drop-through e dash
+ * - `PlayerDamageHazardComponent`: dano recebido, knockdown, agarrão, queda em buraco e escala física
+ * - `PlayerRenderer`: spritesheet, stick figure, formas especiais e efeitos de modo de força
  */
 export class Player {
-  constructor(scene, x, y, characterData, physicsConfig = PHYSICS) {
+  constructor(
+    scene,
+    x,
+    y,
+    characterData,
+    physicsConfig = PHYSICS,
+    options = {}
+  ) {
     this.scene = scene;
     this.physicsConfig = physicsConfig;
     this.state = new PlayerState(characterData);
@@ -52,9 +42,65 @@ export class Player {
     this.invulnerabilityTimerMs = 0;
     this.hurtKnockbackTimerMs = 0;
     this.hurtKnockbackVx = 0;
+    this.hurtKnockbackVy = 0;
+    this.knockdownTimerMs = 0;
+    this.grabbed = false;
+    this.grabHoldPosition = null;
     this.flashTimerMs = 0;
 
-    // Objeto dedicado exclusivamente ao Arcade Physics (invisível na renderização)
+    // Corrida horizontal contínua, abertura de fase, dash/slide e proteção de buraco
+    this.continuousRun = Boolean(options.continuousRun);
+    this.introAutoWalk = false;
+    this.dashTimerMs = 0;
+    this.dashCooldownMs = 0;
+    this.dashDirection = 1;
+    this.dashSpeed = 0;
+    this.isSlideDash = false;
+    this.pitRecoveryTimerMs = 0;
+    this.pitContactLocked = false;
+
+    // Fluidez de movimentação e pulo
+    this.coyoteTimerMs = 0;
+    this.jumpBufferTimerMs = 0;
+    this.dropThroughTimerMs = 0;
+    this.airAttackStallTimerMs = 0;
+    this.jumpCutEligible = false;
+    this._prevJumpHeld = false;
+    this.currentGravityMultiplier = 1;
+    this.currentGravityOffset = 0;
+    this.airJumpsRemaining = Math.max(
+      0,
+      ((physicsConfig.JUMP ?? PHYSICS.JUMP).MAX_JUMPS ?? 2) - 1
+    );
+    this.airDashesRemaining =
+      (physicsConfig.DASH ?? PHYSICS.DASH).MAX_AIR_DASHES ?? 1;
+    this.isAirDash = false;
+    this.dashJumpMomentumVx = 0;
+    this.afterimageTimerMs = 0;
+    this.squashScaleX = 1;
+    this.squashScaleY = 1;
+    this._wasGrounded = false;
+    this._lastMoveDir = 0;
+
+    // Estado temporário de habilidade especial
+    this.abilityInvulnerable = false;
+    this.abilityMoveSpeed = null;
+    this.abilityAutoRun = false;
+    this.abilityForm = null;
+    this.abilityVisualScale = 1;
+    this.abilityPassengersCount = 0;
+    this.abilityOverheat = false;
+    this.specialPose = null;
+    this.specialPoseTimerMs = 0;
+    this.powerMode = false;
+    this.powerStacks = 0;
+    this.drinkPowerStacks = 0;
+    this.powerFx = null;
+    this.cheatMode = false;
+    this.upgradeAppearance = null;
+    this.appearanceState = this._composeAppearance(null);
+
+    // Corpo físico Arcade Physics invisível
     this.collider = scene.add.rectangle(
       x,
       y,
@@ -72,14 +118,150 @@ export class Player {
       physicsConfig.PLAYER_BODY_HEIGHT
     );
 
-    // Representação visual pura (sem física acoplada), sincronizada pós-física
-    this.visual = scene.add.graphics({ x, y });
+    // Representação visual pura sincronizada pós-física
+    this.spritesheetConfig = characterData?.spritesheet ?? null;
+    this.useSpritesheet = canUseSpritesheet(scene, this.spritesheetConfig);
+    this._activeSpriteAnim = null;
+    this.spriteUnderlay = null;
+    this.abilityGraphics = null;
+    this.vehicleSprite = null;
+
+    if (this.useSpritesheet) {
+      this.spriteUnderlay =
+        typeof scene?.add?.graphics === 'function'
+          ? scene.add.graphics({ x, y })
+          : null;
+      this.spriteUnderlay?.setDepth?.(8);
+      this.visual = scene.add.sprite(x, y, this.spritesheetConfig.key, 0);
+      this.visual.setOrigin?.(
+        this.spritesheetConfig.originX ?? 0.5,
+        this.spritesheetConfig.originY ?? 1
+      );
+      this.visual.setDepth?.(10);
+      this.face = null;
+    } else {
+      this.visual = scene.add.graphics({ x, y });
+      this.face =
+        characterData.portraitKey && typeof scene?.add?.image === 'function'
+          ? scene.add.image(x, y, characterData.portraitKey).setDepth(11)
+          : null;
+    }
     this._redrawVisual();
+    this.syncBodyScale();
+    this._applyVisualScale();
 
     this._onPostUpdate = () => this.syncVisualToBody();
     if (scene?.events?.on) {
       scene.events.on('postupdate', this._onPostUpdate);
     }
+  }
+
+  _getRenderer() {
+    if (!this.renderer) this.renderer = new PlayerRenderer(this);
+    return this.renderer;
+  }
+
+  _getLocomotion() {
+    if (!this.locomotion) this.locomotion = new PlayerLocomotionComponent(this);
+    return this.locomotion;
+  }
+
+  _getDamageHazard() {
+    if (!this.damageHazard) {
+      this.damageHazard = new PlayerDamageHazardComponent(this);
+    }
+    return this.damageHazard;
+  }
+
+  _composeAppearance(upgradeState) {
+    const baseTypes = this.state?.visualTypes ?? [];
+    const up =
+      upgradeState ?? CharacterAppearanceSystem.resolveAppearanceState([]);
+    const types = new Set([...baseTypes, ...(up.activeTypes ?? [])]);
+    if (this.powerMode || this.cheatMode) types.add('gorilla_arms');
+    const flags = CharacterAppearanceSystem.resolveAppearanceState(
+      [...types].map((type) => ({ visual: { type } }))
+    );
+    return {
+      ...up,
+      ...flags,
+      scale: up.scale ?? 1,
+      armStrokeWidth: Math.max(
+        up.armStrokeWidth ?? 3.4,
+        flags.armStrokeWidth ?? 3.4,
+        this.powerMode || this.cheatMode ? 7.5 : 0
+      ),
+      torsoStrokeWidth: up.torsoStrokeWidth ?? 3.8,
+    };
+  }
+
+  _applyVisualScale() {
+    this._getRenderer().applyVisualScale();
+  }
+
+  setAbilityState({
+    invulnerable = false,
+    moveSpeed = null,
+    autoRun = false,
+    form = null,
+    scale = 1,
+    passengersCount = 0,
+    overheat = false,
+  } = {}) {
+    this.abilityInvulnerable = Boolean(invulnerable);
+    this.abilityMoveSpeed = moveSpeed;
+    this.abilityAutoRun = Boolean(autoRun);
+    this.abilityForm = form;
+    this.abilityVisualScale = scale;
+    this.abilityPassengersCount = passengersCount;
+    this.abilityOverheat = Boolean(overheat);
+    this._applyVisualScale();
+    this._redrawVisual();
+  }
+
+  playSpecialPose(pose = 'special', durationMs = 600) {
+    this.specialPose = pose;
+    this.specialPoseTimerMs = Math.max(0, Number(durationMs) || 0);
+    this.setCombatPose(pose, 0.5);
+  }
+
+  clearAbilityState() {
+    this.setAbilityState({});
+  }
+
+  setPowerMode(active, stackCount = active ? 1 : 0) {
+    this.drinkPowerStacks = active
+      ? Math.max(1, Math.min(10, Math.floor(stackCount)))
+      : 0;
+    this._syncPowerMode();
+  }
+
+  setCheatMode(active) {
+    this.cheatMode = Boolean(active);
+    this.state.setCheatMode(this.cheatMode);
+    this._syncPowerMode();
+  }
+
+  _syncPowerMode() {
+    const next = this.cheatMode || this.drinkPowerStacks > 0;
+    const nextStacks = this.cheatMode ? 10 : this.drinkPowerStacks;
+    if (this.powerMode === next && this.powerStacks === nextStacks) return;
+    this.powerMode = next;
+    this.powerStacks = nextStacks;
+    this.appearanceState = this._composeAppearance(this.upgradeAppearance);
+    if (!next && this.powerFx) {
+      this.powerFx.destroy();
+      this.powerFx = null;
+    }
+    if (next && !this.powerFx && this.scene?.add?.graphics) {
+      this.powerFx = this.scene.add.graphics().setDepth(9);
+    }
+    this._applyVisualScale();
+    this._redrawVisual();
+  }
+
+  _drawPowerFx() {
+    this._getRenderer().drawPowerFx();
   }
 
   get stats() {
@@ -91,43 +273,125 @@ export class Player {
   }
 
   isInvulnerable() {
-    return this.invulnerabilityTimerMs > 0;
-  }
-
-  _redrawVisual() {
-    const color = this.isDead()
-      ? 0x64748b
-      : this.flashTimerMs > 0
-      ? 0xffffff
-      : this.state.color;
-    const auraColor = this.isDead() ? null : this.activeAuraColor;
-    const effectivePose =
-      this.combatPose !== 'idle' ? this.combatPose : this.locomotionPose;
-
-    const motion = {
-      animTimeMs: this.animTimeMs,
-      vx: this.body?.velocity?.x ?? 0,
-      vy: this.body?.velocity?.y ?? 0,
-      grounded: this.isGrounded(),
-      attackProgress: this.attackProgress,
-    };
-
-    drawStickFigure(
-      this.visual,
-      color,
-      this.facing,
-      effectivePose,
-      auraColor,
-      this.appearanceState,
-      motion
+    return (
+      this.invulnerabilityTimerMs > 0 ||
+      this.abilityInvulnerable ||
+      this.cheatMode ||
+      this.dashTimerMs > 0 ||
+      this.pitRecoveryTimerMs > 0
     );
   }
 
-  setAppearanceState(appearanceState = null) {
-    this.appearanceState = appearanceState;
-    if (appearanceState?.scale && this.visual?.setScale) {
-      this.visual.setScale(appearanceState.scale);
+  setContinuousRun(enabled) {
+    this.continuousRun = Boolean(enabled);
+  }
+
+  setIntroWalk(enabled) {
+    this.introAutoWalk = Boolean(enabled);
+    if (this.introAutoWalk) {
+      this.dashTimerMs = 0;
+      this.facing = 1;
     }
+  }
+
+  isDashing() {
+    return this.dashTimerMs > 0;
+  }
+
+  isKnockedDown() {
+    return this.knockdownTimerMs > 0;
+  }
+
+  isGrabbed() {
+    return Boolean(this.grabbed);
+  }
+
+  applyKnockdown(durationMs = 1200) {
+    return this._getDamageHazard().applyKnockdown(durationMs);
+  }
+
+  setGrabbed(grabbed, holdPosition = null, opts = {}) {
+    this._getDamageHazard().setGrabbed(grabbed, holdPosition, opts);
+  }
+
+  applyAttackLunge(attack) {
+    this._getDamageHazard().applyAttackLunge(attack);
+  }
+
+  startAirAttackStall() {
+    this._getDamageHazard().startAirAttackStall();
+  }
+
+  applyPogoBounce() {
+    this._getDamageHazard().applyPogoBounce();
+  }
+
+  setSquashStretch(scaleX = 1, scaleY = 1) {
+    this.squashScaleX = scaleX;
+    this.squashScaleY = scaleY;
+    this._applyVisualScale();
+  }
+
+  _emitDust(type, direction = this.facing || 1) {
+    this._getLocomotion().emitDust(type, direction);
+  }
+
+  resetAirDash() {
+    this._getLocomotion().resetAirDash();
+  }
+
+  _endDash() {
+    this._getLocomotion().endDash();
+  }
+
+  canDash() {
+    return this._getLocomotion().canDash();
+  }
+
+  cancelDashForChord() {
+    return this._getLocomotion().cancelDashForChord();
+  }
+
+  startDash(directionHint = 0) {
+    return this._getLocomotion().startDash(directionHint);
+  }
+
+  _emitDashAfterimage() {
+    this._getLocomotion().emitDashAfterimage();
+  }
+
+  getDashSnapshot() {
+    return this._getLocomotion().getDashSnapshot();
+  }
+
+  handlePitFall(opts = {}) {
+    return this._getDamageHazard().handlePitFall(opts);
+  }
+
+  playDeathAnimation(onComplete = null) {
+    return this._getDamageHazard().playDeathAnimation(onComplete);
+  }
+
+  _getVisualFootOffset() {
+    return this._getRenderer().getVisualFootOffset();
+  }
+
+  _redrawSpriteUnderlay() {
+    this._getRenderer().redrawSpriteUnderlay();
+  }
+
+  _updateSpriteVisual() {
+    this._getRenderer().updateSpriteVisual();
+  }
+
+  _redrawVisual() {
+    this._getRenderer().redrawVisual();
+  }
+
+  setAppearanceState(appearanceState = null) {
+    this.upgradeAppearance = appearanceState;
+    this.appearanceState = this._composeAppearance(appearanceState);
+    this._applyVisualScale();
     this._redrawVisual();
   }
 
@@ -138,60 +402,11 @@ export class Player {
   }
 
   onHit(hitInfo) {
-    if (this.isDead() || this.isInvulnerable() || !hitInfo) {
-      return false;
-    }
-
-    this.state.applyDamage(hitInfo.damage);
-    this.invulnerabilityTimerMs = ENEMY_CONFIG.PLAYER_INVULNERABILITY_MS;
-    this.flashTimerMs = 150;
-
-    const dir = hitInfo.direction ?? 1;
-    const kbResistance = Math.min(
-      0.9,
-      Math.max(0, this.state.gameplayModifiers?.knockbackResistance ?? 0)
-    );
-    const effectiveKnockback = (hitInfo.knockback ?? 0) * (1 - kbResistance);
-    this.hurtKnockbackVx =
-      dir * (effectiveKnockback * ENEMY_CONFIG.KNOCKBACK_VELOCITY_SCALE);
-    this.hurtKnockbackTimerMs = ENEMY_CONFIG.PLAYER_HURT_KNOCKBACK_DURATION_MS;
-    this.body.setVelocityX(this.hurtKnockbackVx);
-
-    this._redrawVisual();
-    return true;
+    return this._getDamageHazard().onHit(hitInfo);
   }
 
   syncBodyScale() {
-    const targetScale = this.state.gameplayModifiers?.bodyScale ?? 1;
-    if (targetScale === this.currentBodyScale || !this.body) {
-      return;
-    }
-
-    const prevHeight =
-      this.body.height ?? this.physicsConfig.PLAYER_BODY_HEIGHT;
-    const footBottomY = this.body.y + prevHeight;
-
-    const newWidth = Math.max(
-      12,
-      Math.round(this.physicsConfig.PLAYER_BODY_WIDTH * targetScale)
-    );
-    const newHeight = Math.max(
-      24,
-      Math.round(this.physicsConfig.PLAYER_BODY_HEIGHT * targetScale)
-    );
-
-    this.currentBodyScale = targetScale;
-    if (typeof this.collider.setSize === 'function') {
-      this.collider.setSize(newWidth, newHeight);
-    } else {
-      this.collider.width = newWidth;
-      this.collider.height = newHeight;
-    }
-    this.body.setSize(newWidth, newHeight);
-    this.body.y = footBottomY - newHeight;
-
-    this.visual?.setScale?.(targetScale);
-    this.syncVisualToBody();
+    this._getDamageHazard().syncBodyScale();
   }
 
   setCombatPose(pose = 'idle', attackProgress = 0.5) {
@@ -223,107 +438,52 @@ export class Player {
     return Boolean(this.body?.blocked?.down || this.body?.touching?.down);
   }
 
-  moveHorizontal(direction) {
-    const clampedDir = Math.sign(direction);
-    const speedMultiplier =
-      this.state.gameplayModifiers?.moveSpeedMultiplier ?? 1;
-    this.body.setVelocityX(
-      clampedDir * this.physicsConfig.PLAYER_MOVE_SPEED * speedMultiplier
-    );
+  isDroppingThrough() {
+    return this.dropThroughTimerMs > 0;
+  }
 
-    if (clampedDir !== 0 && clampedDir !== this.facing) {
-      this.facing = clampedDir;
-      this._redrawVisual();
-    }
+  startDropThrough() {
+    return this._getLocomotion().startDropThrough();
+  }
+
+  moveHorizontal(direction, deltaMs = null) {
+    this._getLocomotion().moveHorizontal(direction, deltaMs);
   }
 
   jump() {
-    if (!this.isGrounded()) {
-      return false;
-    }
-
-    const jumpMultiplier = this.state.gameplayModifiers?.jumpMultiplier ?? 1;
-    this.body.setVelocityY(
-      this.physicsConfig.PLAYER_JUMP_VELOCITY * jumpMultiplier
-    );
-    return true;
+    return this._getLocomotion().jump();
   }
 
-  applyInput(intent) {
-    if (!intent) return;
+  _updateAsymmetricGravity(downHeld = false) {
+    this._getLocomotion().updateAsymmetricGravity(downHeld);
+  }
 
-    this.moveHorizontal(intent.horizontal ?? 0);
-
-    if (intent.jump) {
-      this.jump();
-    }
+  applyInput(intent, deltaMs = null) {
+    this._getLocomotion().applyInput(intent, deltaMs);
   }
 
   syncVisualToBody() {
-    const centerX = this.body.x + this.body.halfWidth;
-    const centerY = this.body.y + this.body.halfHeight;
-    this.visual.setPosition(centerX, centerY);
+    this._getLocomotion().syncVisualToBody();
   }
 
   update(intent, deltaMs = 16.67) {
-    this.animTimeMs += deltaMs;
-
-    if (this.invulnerabilityTimerMs > 0) {
-      this.invulnerabilityTimerMs = Math.max(
-        0,
-        this.invulnerabilityTimerMs - deltaMs
-      );
-    }
-
-    if (this.flashTimerMs > 0) {
-      this.flashTimerMs = Math.max(0, this.flashTimerMs - deltaMs);
-      if (this.flashTimerMs === 0) {
-        this._redrawVisual();
-      }
-    }
-
-    if (this.isDead()) {
-      this.body.setVelocityX(0);
-      this.syncVisualToBody();
-      return;
-    }
-
-    if (this.hurtKnockbackTimerMs > 0) {
-      this.hurtKnockbackTimerMs = Math.max(
-        0,
-        this.hurtKnockbackTimerMs - deltaMs
-      );
-      this.body.setVelocityX(this.hurtKnockbackVx);
-    } else {
-      this.applyInput(intent);
-    }
-
-    // Animação leve de caminhada integrada às articulações (quando não estiver atacando)
-    const movingHorizontally =
-      Math.abs(this.body?.velocity?.x ?? 0) > 10 && this.isGrounded();
-    let nextLocomotionPose = 'idle';
-    if (movingHorizontally) {
-      this.walkAnimTimerMs += deltaMs;
-      const step = Math.floor(this.walkAnimTimerMs / 130) % 2;
-      nextLocomotionPose = step === 0 ? 'walk_1' : 'walk_2';
-    } else {
-      this.walkAnimTimerMs = 0;
-    }
-
-    if (nextLocomotionPose !== this.locomotionPose) {
-      this.locomotionPose = nextLocomotionPose;
-    }
-
-    // Redesenha continuamente a 60 FPS para respiração, corrida senoidal, pulo e golpes fluidos
-    this._redrawVisual();
-    this.syncVisualToBody();
+    this._getLocomotion().stepUpdate(intent, deltaMs);
   }
 
   destroy() {
+    this.powerFx?.destroy();
+    this.powerFx = null;
+    this.spriteUnderlay?.destroy();
+    this.spriteUnderlay = null;
+    this.abilityGraphics?.destroy();
+    this.abilityGraphics = null;
+    this.vehicleSprite?.destroy();
+    this.vehicleSprite = null;
     if (this.scene?.events?.off && this._onPostUpdate) {
       this.scene.events.off('postupdate', this._onPostUpdate);
     }
     this.visual?.destroy();
+    this.face?.destroy?.();
     this.collider?.destroy();
   }
 }

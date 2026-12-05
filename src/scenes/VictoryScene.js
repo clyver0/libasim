@@ -1,29 +1,22 @@
 import Phaser from 'phaser';
-import { audioManager } from '../audio/AudioManager.js';
-import { SOUND_KEYS, registerDefaultSoundBank } from '../audio/SoundBank.js';
-import { InputController } from '../systems/InputController.js';
+import { SOUND_KEYS } from '../audio/SoundBank.js';
+import { UI_CORNER_RADIUS, UI_ICONS } from '../constants/styleguide.js';
+import { TYPOGRAPHY } from '../constants/typography.js';
 import { createCyberNightBackdrop } from '../ui/ArenaBackdrop.js';
-import { setupCrispScene } from '../utils/display.js';
+import { createIconImage } from '../ui/IconFactory.js';
+import { createPhaserButton } from '../ui/UiButton.js';
+import { drawRoundedSurface } from '../ui/UiSurface.js';
+import {
+  formatVictorySummaryLines,
+  setupEndRunScene,
+} from './hooks/EndRunSceneBase.js';
 
-export function formatVictorySummaryLines(summary = {}) {
-  const upgradesCount = Array.isArray(summary.acquiredUpgrades)
-    ? summary.acquiredUpgrades.length
-    : 0;
-  return [
-    `Personagem: ${summary.characterName ?? 'Personagem'}`,
-    `Inimigos comuns derrotados: ${summary.defeatedEnemies ?? 0} / ${summary.totalEnemyTarget ?? 100}`,
-    `Boss Final derrotado: ${summary.bossDefeated ? 'Sim' : 'Não'}`,
-    `Lojas oficiais visitadas: ${summary.officialShopsVisited ?? 0}`,
-    `Lojas especiais (Coquinho Extra): ${summary.specialShopsVisited ?? 0}`,
-    `Upgrades adquiridos: ${upgradesCount}`,
-    `Bebidas coletadas: ${summary.drinksCollected ?? 0}`,
-    `Tempo de partida: ${summary.elapsedSeconds ?? 0}s`,
-  ];
-}
+export { formatVictorySummaryLines };
 
 export class VictoryScene extends Phaser.Scene {
   constructor() {
     super({ key: 'VictoryScene' });
+    this.endRunHook = null;
   }
 
   init(data = {}) {
@@ -31,32 +24,53 @@ export class VictoryScene extends Phaser.Scene {
   }
 
   create() {
-    const { width, height } = setupCrispScene(this);
-    registerDefaultSoundBank(audioManager);
-    audioManager.play(SOUND_KEYS.VICTORY);
+    this.endRunHook = setupEndRunScene(this, {
+      soundKey: SOUND_KEYS.VICTORY,
+      fadeInMs: 250,
+      onConfirm: () => this.restartRun(),
+      onEscape: () => this.goToTitle(),
+    });
+    const { width, height } = this.endRunHook;
 
     createCyberNightBackdrop(this, width, height, 'victory-city');
-    this.cameras.main.fadeIn?.(250, 9, 13, 22);
-    this.inputController = new InputController(this);
-    this.escapeKey = this.input.keyboard.addKey(
-      Phaser.Input.Keyboard.KeyCodes.ESC
-    );
 
-    this.add.rectangle(width / 2, height / 2 + 6, 650, 428, 0x000000, 0.55);
-    this.add
-      .rectangle(width / 2, height / 2, 642, 420, 0x090d16, 0.96)
-      .setStrokeStyle(2.5, 0x22c55e);
+    const panelGfx = this.add.graphics?.() ?? null;
+    if (panelGfx) {
+      drawRoundedSurface(panelGfx, width / 2 - 321, height / 2 - 210, 642, 420, {
+        radius: UI_CORNER_RADIUS,
+        fillColor: 0x090d16,
+        fillAlpha: 0.92,
+        borderColor: 0x22c55e,
+        borderAlpha: 0.95,
+        borderWidth: 2.5,
+      });
+    } else {
+      this.add
+        .rectangle(width / 2, height / 2, 642, 420, 0x090d16, 0.96)
+        .setStrokeStyle(2.5, 0x22c55e);
+    }
 
-    this.add
-      .text(width / 2, 88, '🏆 VITÓRIA! RUN CONCLUÍDA', {
-        fontSize: '30px',
+    const titleText = this.add
+      .text(width / 2 + 16, 86, 'VITÓRIA! RUN CONCLUÍDA!', {
+        fontFamily: TYPOGRAPHY.DISPLAY,
+        fontSize: '36px',
         fontStyle: 'bold',
         color: '#4ade80',
+        stroke: '#020617',
+        strokeThickness: 6,
       })
       .setOrigin(0.5);
+    createIconImage(
+      this,
+      width / 2 + 16 - (titleText.width ? titleText.width / 2 : 175) - 20,
+      86,
+      UI_ICONS.victory,
+      { color: '#4ade80', size: 32 }
+    );
 
     this.add
-      .text(width / 2, 124, 'Você derrotou os 100 inimigos e o Boss Final!', {
+      .text(width / 2, 126, 'Você atravessou todas as fases e derrotou o Boss Final!', {
+        fontFamily: TYPOGRAPHY.UI,
         fontSize: '15px',
         color: '#cbd5e1',
       })
@@ -65,6 +79,7 @@ export class VictoryScene extends Phaser.Scene {
     const lines = formatVictorySummaryLines(this.summary);
     this.add
       .text(width / 2, 248, lines.join('\n'), {
+        fontFamily: TYPOGRAPHY.UI,
         fontSize: '15px',
         color: '#f8fafc',
         align: 'center',
@@ -72,37 +87,22 @@ export class VictoryScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
 
-    const playAgainBtn = this.add
-      .rectangle(width / 2 - 122, 406, 214, 44, 0x16a34a, 1)
-      .setStrokeStyle(2, 0x86efac)
-      .setInteractive({ useHandCursor: true });
-    this.add
-      .text(width / 2 - 122, 406, 'JOGAR NOVAMENTE', {
-        fontSize: '14px',
-        fontStyle: 'bold',
-        color: '#f8fafc',
-      })
-      .setOrigin(0.5);
+    createPhaserButton(this, width / 2 - 122, 406, {
+      label: 'JOGAR NOVAMENTE',
+      width: 214,
+      height: 44,
+      variant: 'success',
+      onClick: () => this.restartRun(),
+    });
 
-    const menuBtn = this.add
-      .rectangle(width / 2 + 122, 406, 214, 44, 0x1e293b, 1)
-      .setStrokeStyle(2, 0x64748b)
-      .setInteractive({ useHandCursor: true });
-    this.add
-      .text(width / 2 + 122, 406, 'SELEÇÃO DE PERSONAGEM', {
-        fontSize: '13px',
-        fontStyle: 'bold',
-        color: '#e2e8f0',
-      })
-      .setOrigin(0.5);
-
-    playAgainBtn.on('pointerover', () => playAgainBtn.setFillStyle(0x22c55e, 1));
-    playAgainBtn.on('pointerout', () => playAgainBtn.setFillStyle(0x16a34a, 1));
-    playAgainBtn.on('pointerup', () => this.restartRun());
-
-    menuBtn.on('pointerover', () => menuBtn.setFillStyle(0x334155, 1));
-    menuBtn.on('pointerout', () => menuBtn.setFillStyle(0x1e293b, 1));
-    menuBtn.on('pointerup', () => this.goToTitle());
+    createPhaserButton(this, width / 2 + 122, 406, {
+      label: 'SELEÇÃO DE PERSONAGEM',
+      width: 214,
+      height: 44,
+      variant: 'secondary',
+      fontSize: '13px',
+      onClick: () => this.goToTitle(),
+    });
 
     this.add
       .text(
@@ -118,22 +118,14 @@ export class VictoryScene extends Phaser.Scene {
   }
 
   restartRun() {
-    this.scene.start('MainScene', {
-      characterId: this.summary.characterId,
-    });
+    this.endRunHook?.startMainRun();
   }
 
   goToTitle() {
-    this.scene.start('TitleScene');
+    this.endRunHook?.startTitleScene();
   }
 
   update() {
-    if (Phaser.Input.Keyboard.JustDown(this.escapeKey)) {
-      this.goToTitle();
-      return;
-    }
-    if (this.inputController.isActionJustPressed('CONFIRM')) {
-      this.restartRun();
-    }
+    this.endRunHook?.handleUpdateInput({ escapeFirst: true });
   }
 }

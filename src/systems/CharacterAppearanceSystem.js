@@ -122,9 +122,13 @@ export function computePoseSkeleton(
     ? computeStrikeWeight(motion?.attackProgress ?? 0.5)
     : 0;
 
-  // Inclinação dinâmica do tronco na corrida ou no golpe
+  const isDashPose = pose === 'dash';
+
+  // Inclinação dinâmica do tronco na corrida, dash/slide ou no golpe
   let leanX = 0;
-  if (isAttackPose) {
+  if (isDashPose) {
+    leanX = dir * (grounded ? 8.5 : 10);
+  } else if (isAttackPose) {
     const attackLean =
       pose === 'heavy' || pose === 'combo_heavy'
         ? 6.5
@@ -138,21 +142,23 @@ export function computePoseSkeleton(
     leanX = dir * Math.min(3, Math.abs(vx) * 0.01);
   }
 
+  const slideDropY = isDashPose ? (grounded ? 9 : 4) : 0;
+
   const hip = {
     x: leanX * 0.25,
-    y: 10 + runBob * 0.6,
+    y: 10 + runBob * 0.6 + slideDropY,
   };
   const shoulder = {
     x: leanX * 0.85,
-    y: -5 + breathe * 0.7 + runBob,
+    y: -5 + breathe * 0.7 + runBob + slideDropY * 0.9,
   };
   const neck = {
     x: leanX * 0.95,
-    y: -10 + breathe * 0.8 + runBob,
+    y: -10 + breathe * 0.8 + runBob + slideDropY * 0.85,
   };
   const head = {
     x: leanX * 1.08,
-    y: -18 + breathe + runBob,
+    y: -18 + breathe + runBob + slideDropY * 0.8,
   };
 
   // Posição base de guarda viva para mãos e pés
@@ -162,7 +168,21 @@ export function computePoseSkeleton(
   let frontFoot = { x: dir * 8.5, y: footY };
   let backFoot = { x: -dir * 8.5, y: footY };
 
-  if (!grounded && !isAttackPose) {
+  if (isDashPose) {
+    if (grounded) {
+      // Slide rasteiro estiloso no chão
+      frontFoot = { x: hip.x + dir * 19, y: footY - 1 };
+      backFoot = { x: hip.x - dir * 12, y: footY - 3.5 };
+      frontHand = { x: shoulder.x + dir * 14, y: shoulder.y + 3 };
+      backHand = { x: shoulder.x - dir * 15, y: shoulder.y - 2 };
+    } else {
+      // Dash aéreo aerodinâmico
+      frontFoot = { x: hip.x - dir * 14, y: footY - 6 };
+      backFoot = { x: hip.x - dir * 18, y: footY - 3 };
+      frontHand = { x: shoulder.x + dir * 17, y: shoulder.y - 1 };
+      backHand = { x: shoulder.x - dir * 13, y: shoulder.y + 2 };
+    }
+  } else if (!grounded && !isAttackPose) {
     // Animação aérea fluida (pulo vs queda)
     const rising = vy < -20;
     frontFoot = {
@@ -539,19 +559,23 @@ export class CharacterAppearanceSystem {
       );
     }
 
-    // 4. Corpo de Aço (#10) e Barriga de Chope (#16)
+    // 4. Corpo de Aço (#10) e Marmita (#16)
     if (active.has('steel_body')) {
       graphics.lineStyle(7.2, 0x94a3b8, 0.65);
       graphics.lineBetween(skel.neck.x, skel.neck.y, skel.hip.x, skel.hip.y);
     }
 
     if (active.has('beer_belly')) {
-      graphics.fillStyle(0x020617, 0.9);
-      graphics.fillCircle(skel.hip.x + dir * 4, skel.hip.y - 5, 8.5);
-      graphics.fillStyle(color, 0.88);
-      graphics.lineStyle(2, 0xf8fafc, 0.35);
-      graphics.fillCircle(skel.hip.x + dir * 4, skel.hip.y - 5, 7);
-      graphics.strokeCircle(skel.hip.x + dir * 4, skel.hip.y - 5, 7);
+      const isExtraFat = Boolean(state.extraFat) || (state.torsoStrokeWidth ?? 0) >= 8;
+      const bellyRadius = isExtraFat ? 13.5 : 7;
+      const bellyOffsetX = dir * (isExtraFat ? 5 : 4);
+      const bellyY = skel.hip.y - (isExtraFat ? 7 : 5);
+      graphics.fillStyle(0x020617, 0.92);
+      graphics.fillCircle(skel.hip.x + bellyOffsetX, bellyY, bellyRadius + 2);
+      graphics.fillStyle(color, 0.94);
+      graphics.lineStyle(2, 0xf8fafc, 0.42);
+      graphics.fillCircle(skel.hip.x + bellyOffsetX, bellyY, bellyRadius);
+      graphics.strokeCircle(skel.hip.x + bellyOffsetX, bellyY, bellyRadius);
     }
 
     // 5. Tronco principal inclinado dinamicamente + Cabeça expressiva
@@ -563,6 +587,68 @@ export class CharacterAppearanceSystem {
     graphics.fillStyle(color, 1);
     graphics.fillCircle(skel.shoulder.x, skel.shoulder.y, torsoW * 0.55);
     graphics.fillCircle(skel.hip.x, skel.hip.y, torsoW * 0.55);
+
+    if (active.has('team_jersey')) {
+      graphics.lineStyle(9, 0x1d4ed8, 0.98);
+      graphics.lineBetween(
+        skel.neck.x,
+        skel.neck.y + 3,
+        skel.hip.x,
+        skel.hip.y - 2
+      );
+      graphics.lineStyle(2, 0xf8fafc, 0.95);
+      graphics.lineBetween(
+        skel.neck.x + 2,
+        skel.neck.y + 5,
+        skel.hip.x + 2,
+        skel.hip.y - 4
+      );
+    }
+
+    if (active.has('promo_badge')) {
+      graphics.fillStyle(0xfacc15, 1);
+      graphics.fillCircle(skel.shoulder.x + dir * 4, skel.shoulder.y + 4, 4);
+      graphics.lineStyle(1.5, 0x78350f, 1);
+      graphics.strokeCircle(skel.shoulder.x + dir * 4, skel.shoulder.y + 4, 4);
+    }
+
+    if (active.has('white_jiu_belt')) {
+      graphics.lineStyle(4.5, 0xf8fafc, 1);
+      graphics.lineBetween(
+        skel.hip.x - 7,
+        skel.hip.y - 2,
+        skel.hip.x + 7,
+        skel.hip.y - 2
+      );
+      graphics.lineBetween(
+        skel.hip.x + 2,
+        skel.hip.y - 2,
+        skel.hip.x + 5,
+        skel.hip.y + 3
+      );
+    }
+
+    if (active.has('snake_tattoo')) {
+      graphics.lineStyle(2, 0x84cc16, 1);
+      graphics.lineBetween(
+        skel.shoulder.x - 3,
+        skel.shoulder.y + 2,
+        skel.shoulder.x + 2,
+        skel.shoulder.y + 4
+      );
+      graphics.lineBetween(
+        skel.shoulder.x + 2,
+        skel.shoulder.y + 4,
+        skel.shoulder.x - 1,
+        skel.shoulder.y + 6
+      );
+      graphics.lineBetween(
+        skel.shoulder.x - 1,
+        skel.shoulder.y + 6,
+        skel.shoulder.x + 4,
+        skel.shoulder.y + 8
+      );
+    }
 
     graphics.fillStyle(0x020617, 0.96);
     graphics.fillCircle(skel.head.x, skel.head.y, skel.headRadius + 1.8);
@@ -713,7 +799,7 @@ export class CharacterAppearanceSystem {
       }
     }
 
-    // 9. Ímã de Bebidas (#9)
+    // Visual legado do Ímã de Bebidas
     if (active.has('drink_magnet')) {
       const mx = skel.hip.x + dir * 9;
       const my = skel.hip.y - 1;

@@ -29,3 +29,13 @@ export function setupCrispScene(scene) {
 
   return { width, height, zoom: 1 };
 }
+
+/**
+ * Calcula a escala mínima para cobrir toda a tela (background "cover") com margem extra.
+ */
+export function coverImageScale(scene, textureKey, width, height, extraMargin = 1.07) {
+  const source = scene.textures?.get?.(textureKey)?.getSourceImage?.();
+  const sw = source?.naturalWidth || source?.width || width;
+  const sh = source?.naturalHeight || source?.height || height;
+  return Math.max(width / sw, height / sh) * extraMargin;
+}

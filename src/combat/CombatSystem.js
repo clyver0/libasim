@@ -1,4 +1,6 @@
 import { COMBAT } from '../constants/combat.js';
+import { COMBO_TIERS } from '../data/attacks.js';
+import { getEntityHurtbox, getEntityOrigin } from '../utils/entityBounds.js';
 import { ComboSystem } from './ComboSystem.js';
 import { DamageCalculator } from './DamageCalculator.js';
 import { Hitbox } from './Hitbox.js';
@@ -12,14 +14,20 @@ import { Hitbox } from './Hitbox.js';
  * - Cálculo centralizado de dano via DamageCalculator
  */
 export class CombatSystem {
-  constructor({ comboSystem = new ComboSystem(), onHit = null } = {}) {
+  constructor({
+    comboSystem = new ComboSystem(),
+    onHit = null,
+    onAttackStart = null,
+  } = {}) {
     this.comboSystem = comboSystem;
     this.onHit = onHit;
+    this.onAttackStart = onAttackStart;
 
     this.state = COMBAT.STATES.IDLE;
     this.activeAttack = null;
     this.activeTimerMs = 0;
     this._totalActiveMs = 0;
+    this._attackElapsedMs = 0;
     this._effectiveRecoveryMs = 0;
     this.recoveryTimerMs = 0;
     this.attackInstanceId = 0;
@@ -27,6 +35,7 @@ export class CombatSystem {
     this.bufferedCommand = null;
     this.currentHitboxBounds = null;
     this._lastAttacker = null;
+    this._currentTimeMs = 0;
   }
 
   isIdle() {
@@ -46,12 +55,18 @@ export class CombatSystem {
     if (attacker) {
       this._lastAttacker = attacker;
     }
+    if (typeof inputTime === 'number' && Number.isFinite(inputTime)) {
+      this._currentTimeMs = Math.max(this._currentTimeMs, inputTime);
+    }
 
     if (this.state === COMBAT.STATES.IDLE) {
       return this._startAttack(attackType, inputTime, attacker);
     }
 
-    if (this.state === COMBAT.STATES.RECOVERING && !this.bufferedCommand) {
+    if (
+      this.state === COMBAT.STATES.ATTACKING ||
+      this.state === COMBAT.STATES.RECOVERING
+    ) {
       this.bufferedCommand = { attackType, inputTime };
       return true;
     }
@@ -59,11 +74,39 @@ export class CombatSystem {
     return false;
   }
 
+  _isBufferedCommandValid() {
+    if (!this.bufferedCommand) return false;
+    const windowMs = COMBAT.INPUT_BUFFER_WINDOW_MS ?? 180;
+    return this._currentTimeMs - this.bufferedCommand.inputTime <= windowMs;
+  }
+
+  _canHitCancel() {
+    if (this.hitTargetIds.size === 0 || !this._isBufferedCommandValid()) {
+      return false;
+    }
+    if (this.state === COMBAT.STATES.RECOVERING) {
+      return true;
+    }
+    if (this.state === COMBAT.STATES.ATTACKING && this._totalActiveMs > 0) {
+      const elapsedRatio =
+        (this._totalActiveMs - this.activeTimerMs) / this._totalActiveMs;
+      return elapsedRatio >= (COMBAT.HIT_CANCEL_MIN_ELAPSED_RATIO ?? 0.5);
+    }
+    return false;
+  }
+
+  dashCancel() {
+    this.cancel();
+  }
+
   _startAttack(attackType, inputTime, attacker = null) {
-    const attack = this.comboSystem.registerCommand(attackType, inputTime);
+    const owner = attacker ?? this._lastAttacker;
+    const characterId = owner?.state?.characterId ?? null;
+    const attack = this.comboSystem.registerCommand(attackType, inputTime, {
+      characterId,
+    });
     if (!attack) return false;
 
-    const owner = attacker ?? this._lastAttacker;
     const mods = owner?.state?.gameplayModifiers;
     const speedMult = mods?.attackSpeedMultiplier ?? 1;
     const recoveryMult = mods?.recoveryMultiplier ?? 1;
@@ -85,11 +128,14 @@ export class CombatSystem {
     this.activeAttack = attack;
     this.activeTimerMs = effectiveActiveMs;
     this._totalActiveMs = effectiveActiveMs;
+    this._attackElapsedMs = 0;
     this._effectiveRecoveryMs = effectiveRecoveryMs;
     this.recoveryTimerMs = 0;
     this.attackInstanceId += 1;
     this.hitTargetIds.clear();
     this.bufferedCommand = null;
+    owner?.applyAttackLunge?.(attack);
+    this.onAttackStart?.(attack, owner, this.attackInstanceId);
     return true;
   }
 
@@ -112,6 +158,7 @@ export class CombatSystem {
     this.state = COMBAT.STATES.IDLE;
     this.activeAttack = null;
     this.activeTimerMs = 0;
+    this._attackElapsedMs = 0;
     this._effectiveRecoveryMs = 0;
     this.recoveryTimerMs = 0;
     this.bufferedCommand = null;
@@ -121,6 +168,10 @@ export class CombatSystem {
   }
 
   update(deltaMs, attacker, targets = []) {
+    this._currentTimeMs += Math.max(0, deltaMs ?? 0);
+    if (this.state !== COMBAT.STATES.IDLE) {
+      this._attackElapsedMs += Math.max(0, deltaMs ?? 0);
+    }
     if (attacker) {
       this._lastAttacker = attacker;
     }
@@ -141,30 +192,68 @@ export class CombatSystem {
     }
 
     if (this.state === COMBAT.STATES.ATTACKING) {
-      const origin = attacker.getCombatOrigin
-        ? attacker.getCombatOrigin()
-        : { x: attacker.x, y: attacker.y };
+      const skipMeleeHitbox =
+        Boolean(this.activeAttack.isRanged) || Boolean(this.activeAttack.isUtility);
 
-      const rangeMult =
-        attacker?.state?.gameplayModifiers?.attackRangeMultiplier ?? 1;
-      const hitboxConfig =
-        rangeMult === 1
-          ? this.activeAttack.hitbox
-          : {
-              ...this.activeAttack.hitbox,
-              width: Math.round(this.activeAttack.hitbox.width * rangeMult),
-              offsetX: Math.round(
-                (this.activeAttack.hitbox.offsetX ?? 0) * rangeMult
-              ),
-            };
+      if (!skipMeleeHitbox) {
+        const origin = getEntityOrigin(attacker);
 
-      this.currentHitboxBounds = Hitbox.getWorldBounds(
-        origin,
-        hitboxConfig,
-        attacker.facing ?? 1
-      );
+        const rangeMult =
+          attacker?.state?.gameplayModifiers?.attackRangeMultiplier ?? 1;
+        const baseBodyScale = attacker?.state?.multipliers?.bodyScale ?? 1;
+        const currentBodyScale =
+          attacker?.state?.gameplayModifiers?.bodyScale ?? baseBodyScale;
+        const giantScaleRatio =
+          baseBodyScale > 0
+            ? Math.max(1, currentBodyScale / baseBodyScale)
+            : 1;
+        const effectiveRangeMult = rangeMult * giantScaleRatio;
 
-      this._checkHits(attacker, targets);
+        let hitboxConfig = this.activeAttack.hitbox;
+        if (effectiveRangeMult !== 1 || giantScaleRatio > 1) {
+          const baseHitbox = this.activeAttack.hitbox;
+          const scaledWidth = Math.round(baseHitbox.width * effectiveRangeMult);
+          const scaledOffsetX = Math.round(
+            (baseHitbox.offsetX ?? 0) * effectiveRangeMult
+          );
+          let scaledHeight = Math.round(baseHitbox.height * giantScaleRatio);
+          let scaledOffsetY = Math.round(
+            (baseHitbox.offsetY ?? 0) * giantScaleRatio
+          );
+
+          if (giantScaleRatio > 1) {
+            const halfBodyH =
+              attacker?.body?.halfHeight ??
+              (typeof attacker?.body?.height === 'number'
+                ? attacker.body.height / 2
+                : 0);
+            const scaledTop = scaledOffsetY - scaledHeight / 2;
+            const scaledBottom = scaledOffsetY + scaledHeight / 2;
+            if (halfBodyH > scaledBottom) {
+              scaledHeight = Math.round(halfBodyH - scaledTop);
+              scaledOffsetY = Math.round((scaledTop + halfBodyH) / 2);
+            }
+          }
+
+          hitboxConfig = {
+            ...baseHitbox,
+            width: scaledWidth,
+            height: scaledHeight,
+            offsetX: scaledOffsetX,
+            offsetY: scaledOffsetY,
+          };
+        }
+
+        this.currentHitboxBounds = Hitbox.getWorldBounds(
+          origin,
+          hitboxConfig,
+          attacker.facing ?? 1
+        );
+
+        this._checkHits(attacker, targets);
+      } else {
+        this.currentHitboxBounds = null;
+      }
 
       // Se um callback dentro de `_checkHits` (ex.: abertura de loja ao derrotar 25º inimigo
       // ou acertar Coquinho Extra) chamou `cancel()`, interrompe imediatamente sem entrar em RECOVERING!
@@ -173,6 +262,13 @@ export class CombatSystem {
       }
 
       this.activeTimerMs -= deltaMs;
+      if (this._canHitCancel()) {
+        const { attackType, inputTime } = this.bufferedCommand;
+        this.bufferedCommand = null;
+        this.currentHitboxBounds = null;
+        this._startAttack(attackType, inputTime, attacker);
+        return;
+      }
       if (this.activeTimerMs <= 0) {
         this.state = COMBAT.STATES.RECOVERING;
         this.recoveryTimerMs =
@@ -186,17 +282,35 @@ export class CombatSystem {
       this.currentHitboxBounds = null;
       this.recoveryTimerMs -= deltaMs;
 
-      if (this.recoveryTimerMs <= 0) {
-        if (this.bufferedCommand) {
+      if (this._canHitCancel() || this.recoveryTimerMs <= 0) {
+        if (this._isBufferedCommandValid()) {
           const { attackType, inputTime } = this.bufferedCommand;
           this.bufferedCommand = null;
           this._startAttack(attackType, inputTime, attacker);
         } else {
-          this.state = COMBAT.STATES.IDLE;
-          this.activeAttack = null;
+          this.bufferedCommand = null;
+          if (this.recoveryTimerMs <= 0) {
+            this.state = COMBAT.STATES.IDLE;
+            this.activeAttack = null;
+          }
         }
       }
     }
+  }
+
+  /**
+   * Define o limite de alvos por instância de ataque:
+   * ataques básicos e combos simples corpo a corpo atingem apenas 1 inimigo por vez.
+   */
+  static getMaxTargetsForAttack(attack) {
+    if (!attack) return Infinity;
+    if (typeof attack.maxTargets === 'number') {
+      return attack.maxTargets;
+    }
+    if (!attack.isCombo || attack.tier === COMBO_TIERS.SIMPLE) {
+      return 1;
+    }
+    return Infinity;
   }
 
   /**
@@ -210,15 +324,18 @@ export class CombatSystem {
     targets = [],
     hitTargetIds = new Set(),
     attackInstanceId = 0,
+    maxTargets = Infinity,
     onHit = null,
   }) {
     if (!attack || !hitboxBounds || !targets?.length) return [];
 
-    const attackerStats = attacker?.state?.getCombatStats
-      ? attacker.state.getCombatStats()
-      : attacker?.state?.effectiveStats ?? attacker?.stats ?? {};
-    const resolved = [];
+    const hasTargetCap = Number.isFinite(maxTargets) && maxTargets >= 0;
+    const remainingSlots = hasTargetCap
+      ? Math.max(0, maxTargets - hitTargetIds.size)
+      : Infinity;
+    if (remainingSlots === 0) return [];
 
+    const candidates = [];
     for (const target of targets) {
       if (
         !target ||
@@ -229,9 +346,42 @@ export class CombatSystem {
         continue;
       }
 
-      const hurtbox = target.getHurtbox ? target.getHurtbox() : target.hurtbox;
+      const hurtbox = getEntityHurtbox(target);
       if (!Hitbox.intersects(hitboxBounds, hurtbox)) continue;
 
+      candidates.push({ target, hurtbox });
+    }
+
+    if (candidates.length === 0) return [];
+
+    let selected = candidates;
+    if (hasTargetCap && candidates.length > remainingSlots) {
+      const attackerOrigin = getEntityOrigin(attacker);
+      const distSqToAttacker = ({ target, hurtbox }) => {
+        const origin = getEntityOrigin(target, {
+          x: hurtbox.x + hurtbox.width / 2,
+          y: hurtbox.y + hurtbox.height / 2,
+        });
+        return (
+          (origin.x - attackerOrigin.x) ** 2 +
+          (origin.y - attackerOrigin.y) ** 2
+        );
+      };
+      selected = candidates
+        .map((candidate) => ({ candidate, distSq: distSqToAttacker(candidate) }))
+        .sort((a, b) => a.distSq - b.distSq)
+        .slice(0, remainingSlots)
+        .map(({ candidate }) => candidate);
+    } else if (hasTargetCap) {
+      selected = candidates.slice(0, remainingSlots);
+    }
+
+    const attackerStats = attacker?.state?.getCombatStats
+      ? attacker.state.getCombatStats()
+      : attacker?.state?.effectiveStats ?? attacker?.stats ?? {};
+    const resolved = [];
+
+    for (const { target } of selected) {
       hitTargetIds.add(target.id);
 
       const targetStats = target?.state?.getCombatStats
@@ -249,6 +399,7 @@ export class CombatSystem {
         damage,
         knockback: attack.knockback ?? 0,
         direction: attacker?.facing ?? 1,
+        directionVector: { x: attacker?.facing ?? 1, y: 0 },
         hitbox: hitboxBounds,
       };
 
@@ -274,6 +425,7 @@ export class CombatSystem {
       targets,
       hitTargetIds: this.hitTargetIds,
       attackInstanceId: this.attackInstanceId,
+      maxTargets: CombatSystem.getMaxTargetsForAttack(this.activeAttack),
       onHit: this.onHit,
     });
   }

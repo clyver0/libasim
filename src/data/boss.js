@@ -1,86 +1,12 @@
-import { BOSS_CONFIG } from '../constants/boss.js';
-
-/**
- * Dados configuráveis do Mini-Chefão que surge após 50 inimigos derrotados.
- */
-export const DEFAULT_MINI_BOSS_DATA = {
-  id: 'mini_boss_50',
-  name: 'Leão de Chácara (Mini-Chefão)',
-  isMiniBoss: true,
-  countsAsCommonEnemy: false,
-  colorPhase1: 0xf97316,
-  colorPhase2: 0xef4444,
-  bodyWidth: 32,
-  bodyHeight: 68,
-  baseStats: {
-    maxHp: 230,
-    strength: 12,
-    moveSpeed: 190,
-    attackSpeed: 1.05,
-    jumpVelocity: BOSS_CONFIG.DEFAULT_JUMP_VELOCITY,
-    damageReduction: 0.08,
-  },
-  attacks: {
-    crush: {
-      id: 'miniboss_crush',
-      name: 'Gancho Pesado',
-      isCombo: false,
-      baseDamage: 14,
-      windupMs: 300,
-      activeMs: 130,
-      recoveryMs: 480,
-      knockback: 34,
-      rangeX: 56,
-      rangeY: 52,
-      dashSpeed: 0,
-      hitbox: {
-        width: 50,
-        height: 40,
-        offsetX: 30,
-        offsetY: -2,
-      },
-    },
-    charge: {
-      id: 'miniboss_charge',
-      name: 'Trombaço Brutal',
-      isCombo: false,
-      baseDamage: 17,
-      windupMs: 390,
-      activeMs: 200,
-      recoveryMs: 580,
-      knockback: 46,
-      rangeX: 145,
-      rangeY: 48,
-      dashSpeed: 315,
-      hitbox: {
-        width: 56,
-        height: 42,
-        offsetX: 26,
-        offsetY: 0,
-      },
-    },
-    shockwave: {
-      id: 'miniboss_shockwave',
-      name: 'Pisão de Choque',
-      isCombo: false,
-      baseDamage: 19,
-      windupMs: 430,
-      activeMs: 170,
-      recoveryMs: 620,
-      knockback: 54,
-      rangeX: 84,
-      rangeY: 56,
-      dashSpeed: 0,
-      minPhase: 2,
-      hitbox: {
-        width: 126,
-        height: 42,
-        offsetX: 0,
-        offsetY: 8,
-      },
-    },
-  },
-};
+import { DamageCalculator } from '../combat/DamageCalculator.js';
+import { BOSS_CONFIG, BRENO_CONFIG, MIGUEL_CONFIG } from '../constants/boss.js';
+import { ENEMY_CONFIG } from '../constants/enemies.js';
+import { ATTACK_TYPES, BASIC_ATTACKS, COMBOS } from './attacks.js';
+import {
+  CHARACTERS,
+  CHARACTER_BODY_SCALE,
+  DEFAULT_BASE_STATS,
+} from './characters.js';
 
 /**
  * Catálogo configurável do Boss Final (independente da engine).
@@ -192,3 +118,167 @@ export function scaleBossData(
     },
   };
 }
+
+/**
+ * Calcula o HP máximo do Boss 1 — Breno dinamicamente a partir do combo normal mais simples
+ * (`soco_espanca_noia`: Z -> Z -> Z) usando `DamageCalculator`, sem duplicar regras de dano.
+ * Se o jogador usar apenas combos simples durante toda a janela de 5s, leva ~10 quedas.
+ */
+export function calculateBrenoMaxHp({
+  simpleCombo = COMBOS.find((c) => c.id === 'soco_espanca_noia') ?? COMBOS[0],
+  lightAttack = BASIC_ATTACKS[ATTACK_TYPES.LIGHT],
+  damageWindowMs = BRENO_CONFIG.VULNERABLE_DURATION_MS,
+  targetKnockdowns = BRENO_CONFIG.TARGET_SIMPLE_COMBO_KNOCKDOWNS,
+  referenceStrength = BRENO_CONFIG.REFERENCE_STRENGTH,
+} = {}) {
+  const attackerStats = { strength: referenceStrength };
+  const targetStats = { damageReduction: 0 };
+
+  const lightDamage = DamageCalculator.calculateDamage({
+    attack: lightAttack,
+    attackerStats,
+    targetStats,
+  });
+  const finisherDamage = DamageCalculator.calculateDamage({
+    attack: simpleCombo,
+    attackerStats,
+    targetStats,
+  });
+
+  const leadHits = Math.max(1, (simpleCombo?.sequence?.length ?? 3) - 1);
+  const comboDamage = lightDamage * leadHits + finisherDamage;
+  const lightCycleMs = (lightAttack?.activeMs ?? 110) + (lightAttack?.recoveryMs ?? 130);
+  const finisherCycleMs = (simpleCombo?.activeMs ?? 140) + (simpleCombo?.recoveryMs ?? 200);
+  const fullComboCycleMs = Math.max(100, leadHits * lightCycleMs + finisherCycleMs);
+
+  const combosPerWindow = damageWindowMs / fullComboCycleMs;
+  const damagePerKnockdown = comboDamage * combosPerWindow;
+  const rawMaxHp = damagePerKnockdown * targetKnockdowns;
+
+  return Math.max(100, Math.round(rawMaxHp / 50) * 50);
+}
+
+/**
+ * Catálogo configurável do Boss 1 — Breno.
+ * Sem trava de dano por queda (`maxDamagePerKnockdown: null`).
+ */
+export const BRENO_BOSS_DATA = {
+  id: 'boss_1_breno',
+  name: 'Breno',
+  isBackgroundBoss: true,
+  countsAsCommonEnemy: false,
+  maxDamagePerKnockdown: null,
+  bodyWidth: BRENO_CONFIG.VULNERABLE_BODY_WIDTH,
+  bodyHeight: BRENO_CONFIG.VULNERABLE_BODY_HEIGHT,
+  baseStats: {
+    maxHp: calculateBrenoMaxHp(),
+    strength: 14,
+    moveSpeed: 0,
+    attackSpeed: 1,
+    damageReduction: 0,
+  },
+};
+
+/**
+ * Calcula dinamicamente o dano de contato do Boss Final Miguel como 1/3 da média
+ * de HP base real dos personagens jogáveis (`CHARACTERS`), sem hardcode em 30%.
+ */
+export function calculateMiguelContactDamage(characters = CHARACTERS) {
+  const validChars = Array.isArray(characters) && characters.length > 0
+    ? characters
+    : CHARACTERS;
+  const totalBaseHp = validChars.reduce((sum, char) => {
+    const baseHp = char?.baseStats?.maxHp ?? DEFAULT_BASE_STATS.maxHp;
+    const mult = char?.multipliers?.maxHp ?? 1;
+    return sum + baseHp * mult;
+  }, 0);
+  const averageHp = totalBaseHp / validChars.length;
+  return Math.max(1, Math.round(averageHp / 3));
+}
+
+/**
+ * Calcula o HP máximo por seção do Boss Final Miguel na mesma medida do HP do Breno
+ * (`calculateBrenoMaxHp`), sem duplicar regras de cálculo.
+ */
+export function calculateMiguelMaxHp(options = {}) {
+  return calculateBrenoMaxHp(options);
+}
+
+/**
+ * Catálogo do Boss Final — Miguel (substitui o boss final legado).
+ */
+export const MIGUEL_BOSS_DATA = {
+  id: 'boss_final_miguel',
+  name: 'Miguel',
+  countsAsCommonEnemy: false,
+  bodyScale: CHARACTER_BODY_SCALE.STANDARD,
+  bodyWidth: MIGUEL_CONFIG.BODY_WIDTH,
+  bodyHeight: MIGUEL_CONFIG.BODY_HEIGHT,
+  contactDamage: calculateMiguelContactDamage(),
+  baseStats: {
+    maxHp: calculateMiguelMaxHp(),
+    strength: 18,
+    moveSpeed: 280,
+    attackSpeed: 1,
+    damageReduction: 0,
+  },
+};
+
+/**
+ * Arquétipo de Monstro-Banana invocado pelo golpe "Bananinha" do Miguel.
+ * Mantido fora de `ENEMY_TYPES` para nunca entrar no pool aleatório das fases comuns.
+ * Mais devagar, mais fraco e permanece pulando continuamente enquanto persegue o jogador.
+ */
+export const BANANA_MONSTER_DATA = {
+  id: 'miguel_banana_monster',
+  name: 'Monstro Banana',
+  color: 0xfacc15,
+  countsAsCommonEnemy: false,
+  isSummonedByBoss: true,
+  bodyWidth: Math.round(24 * CHARACTER_BODY_SCALE.STANDARD),
+  bodyHeight: Math.round(52 * CHARACTER_BODY_SCALE.STANDARD),
+  visualPreset: {
+    scale: 1,
+    scaleX: 1.05,
+    scaleY: 0.96,
+    eyeColor: 0xef4444,
+    armStrokeWidth: 3.6,
+    torsoStrokeWidth: 4.0,
+    activeTypes: [],
+  },
+  aiProfile: {
+    preferredRange: Math.round(38 * CHARACTER_BODY_SCALE.STANDARD),
+    hesitationMs: 80,
+    superArmor: false,
+    canJumpPlatforms: false,
+    attackStyle: 'melee',
+    hopAlways: true,
+    hopCooldownMs: 120,
+  },
+  baseStats: {
+    maxHp: 75,
+    strength: 7,
+    moveSpeed: 105,
+    attackSpeed: 1.0,
+    jumpVelocity: Math.round(ENEMY_CONFIG.DEFAULT_JUMP_VELOCITY * 0.76),
+    damageReduction: 0,
+  },
+  attack: {
+    id: 'banana_chomp',
+    name: 'Mordida de Banana',
+    isCombo: false,
+    baseDamage: 8,
+    windupMs: 240,
+    activeMs: 110,
+    recoveryMs: 280,
+    knockback: 14,
+    rangeX: Math.round(42 * CHARACTER_BODY_SCALE.STANDARD),
+    rangeY: Math.round(42 * CHARACTER_BODY_SCALE.STANDARD),
+    hitbox: {
+      width: Math.round(34 * CHARACTER_BODY_SCALE.STANDARD),
+      height: Math.round(26 * CHARACTER_BODY_SCALE.STANDARD),
+      offsetX: Math.round(20 * CHARACTER_BODY_SCALE.STANDARD),
+      offsetY: Math.round(-4 * CHARACTER_BODY_SCALE.STANDARD),
+    },
+  },
+};

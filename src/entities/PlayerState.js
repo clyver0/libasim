@@ -10,6 +10,7 @@ export class PlayerState {
     this.characterId = characterData.id;
     this.characterName = characterData.name;
     this.characterRole = characterData.role ?? '';
+    this.portraitKey = characterData.portraitKey ?? null;
     this.color = characterData.color;
     this.colorHex = characterData.colorHex;
     this.baseStats = { ...characterData.baseStats };
@@ -17,20 +18,49 @@ export class PlayerState {
     this.upgrades = [];
     this.acquiredUpgradeIds = [];
     this.activeEffects = [];
+    this.cheatMode = false;
+    // Modificadores temporários de habilidades especiais (Super) e especiais de barra (1/6..3/6)
+    // Nunca tocam baseStats/multipliers e operam em canais independentes.
+    this.abilityModifiers = [];
+    this.specialModifiers = [];
+    this.drinkSynergies = characterData.drinkSynergies ?? {};
+    this.antImmunity = Boolean(characterData.antImmunity);
+    this.ability = characterData.ability ?? null;
+    this.visualTypes = characterData.visualTypes ?? [];
 
     this.effectiveStats = StatCalculator.calculateEffectiveStats({
       baseStats: this.baseStats,
       multipliers: this.multipliers,
       upgrades: this.upgrades,
-      activeEffects: this.activeEffects,
+      activeEffects: this.getTemporaryModifiers(),
     });
     this.gameplayModifiers = StatCalculator.calculateGameplayModifiers({
       characterMultipliers: this.multipliers,
       upgrades: this.upgrades,
-      activeEffects: this.activeEffects,
+      activeEffects: this.getTemporaryModifiers(),
     });
 
     this.currentHp = this.effectiveStats.maxHp;
+  }
+
+  getTemporaryModifiers() {
+    return [
+      ...this.activeEffects,
+      ...this.abilityModifiers,
+      ...this.specialModifiers,
+    ];
+  }
+
+  /** Define (ou limpa) os modificadores temporários da habilidade especial (Super) ativa. */
+  setAbilityModifiers(modifiers = []) {
+    this.abilityModifiers = Array.isArray(modifiers) ? [...modifiers] : [];
+    return this.recalculateStats();
+  }
+
+  /** Define (ou limpa) os modificadores temporários dos Especiais de barra (ex.: Gigante da USP). */
+  setSpecialModifiers(modifiers = []) {
+    this.specialModifiers = Array.isArray(modifiers) ? [...modifiers] : [];
+    return this.recalculateStats();
   }
 
   recalculateStats() {
@@ -39,12 +69,12 @@ export class PlayerState {
       baseStats: this.baseStats,
       multipliers: this.multipliers,
       upgrades: this.upgrades,
-      activeEffects: this.activeEffects,
+      activeEffects: this.getTemporaryModifiers(),
     });
     this.gameplayModifiers = StatCalculator.calculateGameplayModifiers({
       characterMultipliers: this.multipliers,
       upgrades: this.upgrades,
-      activeEffects: this.activeEffects,
+      activeEffects: this.getTemporaryModifiers(),
     });
 
     const maxHpDelta = this.effectiveStats.maxHp - previousMaxHp;
@@ -109,10 +139,23 @@ export class PlayerState {
     return this.recalculateStats();
   }
 
+  setCheatMode(active) {
+    this.cheatMode = Boolean(active);
+  }
+
   getCombatStats() {
-    return {
+    const stats = {
       ...this.effectiveStats,
       ...this.gameplayModifiers,
+    };
+    if (!this.cheatMode) return stats;
+
+    return {
+      ...stats,
+      strength: Math.max(stats.strength ?? 0, 1000),
+      damageMultiplier: 100,
+      lightDamageMultiplier: 100,
+      comboDamageMultiplier: 100,
     };
   }
 

@@ -22,7 +22,6 @@ import { CombatSystem } from '../src/combat/CombatSystem.js';
 import { ATTACK_TYPES, COMBOS } from '../src/data/attacks.js';
 import {
   DEFAULT_BOSS_DATA,
-  DEFAULT_MINI_BOSS_DATA,
   scaleBossData,
 } from '../src/data/boss.js';
 import { getCharacterById } from '../src/data/characters.js';
@@ -311,30 +310,8 @@ describe('Fase 10 — Interface, Tooltips, Áudio e Fluxo Integrado Completo da 
         shopSystem.selectOption(0, player.state);
       }
 
-      // Aos 50 mortos, enfrenta e derrota o Mini-Chefão!
-      if (spawnSystem.defeatedCount === 50 && !runManager.miniBossSpawned) {
-        const scaledMini = scaleBossData(DEFAULT_MINI_BOSS_DATA, {
-          officialShopVisits: difficultySystem.officialShopVisits,
-        });
-        const miniBoss = new Boss(scene, 500, 455, scaledMini, {
-          onDefeated: () => runManager.markMiniBossDefeated(),
-        });
-        runManager.markMiniBossSpawned();
-        expect(miniBoss.state.countsAsCommonEnemy).toBe(false);
-        miniBoss.onHit({
-          attack: COMBOS[2],
-          damage: miniBoss.state.maxHp + 50,
-          direction: 1,
-        });
-        expect(miniBoss.isDead()).toBe(true);
-        miniBoss.destroy();
-      }
-
       runManager.updateTime(500);
     }
-
-    expect(runManager.miniBossSpawned).toBe(true);
-    expect(runManager.miniBossDefeated).toBe(true);
 
     expect(spawnSystem.isCompleted()).toBe(true);
     expect(spawnSystem.defeatedCount).toBe(100);
@@ -467,6 +444,7 @@ describe('Fase 10 — Interface, Tooltips, Áudio e Fluxo Integrado Completo da 
         (gp.knockbackResistance ?? 0) > 0 ||
         (gp.drinkRarityBonus ?? 0) > 0 ||
         (gp.drinkMagnetBonus ?? 0) > 0 ||
+        Boolean(upg.temporaryDrinkEffect) ||
         (gp.bodyScale ?? 1) !== 1;
 
       expect(hasPositiveBenefit).toBe(true);

@@ -1,4 +1,7 @@
 import { GAMEPLAY } from '../constants/gameplay.js';
+import { UI_CORNER_RADIUS } from '../constants/styleguide.js';
+import { TYPOGRAPHY } from '../constants/typography.js';
+import { drawRoundedSurface } from './UiSurface.js';
 
 /**
  * Calcula posição segura para um tooltip dentro dos limites visíveis da tela lógica (960x540).
@@ -39,19 +42,24 @@ export class Tooltip {
     this.maxWidth = 270;
 
     this.container = scene.add.container(0, 0).setDepth(220);
+    this.container.setScrollFactor?.(0);
     this.container.setVisible(false);
 
-    this.shadowBg = scene.add
-      .rectangle(3, 4, 220, 68, 0x000000, 0.45)
-      .setOrigin(0, 0);
-
-    this.bg = scene.add
-      .rectangle(0, 0, 220, 68, 0x090d16, 0.96)
-      .setOrigin(0, 0)
-      .setStrokeStyle(1.5, 0x38bdf8, 0.95);
+    this.bgGfx = scene.add.graphics?.() ?? null;
+    if (this.bgGfx) {
+      drawRoundedSurface(this.bgGfx, 0, 0, 220, 68, {
+        radius: UI_CORNER_RADIUS,
+        fillColor: 0x090d16,
+        fillAlpha: 0.94,
+        borderColor: 0x38bdf8,
+        borderAlpha: 0.95,
+        borderWidth: 1.5,
+      });
+    }
 
     this.titleText = scene.add
       .text(12, 9, '', {
+        fontFamily: TYPOGRAPHY.UI,
         fontSize: '13px',
         fontStyle: 'bold',
         color: '#38bdf8',
@@ -61,6 +69,7 @@ export class Tooltip {
 
     this.bodyText = scene.add
       .text(12, 29, '', {
+        fontFamily: TYPOGRAPHY.UI,
         fontSize: '12px',
         color: '#e2e8f0',
         lineSpacing: 3,
@@ -68,7 +77,11 @@ export class Tooltip {
       })
       .setOrigin(0, 0);
 
-    this.container.add([this.shadowBg, this.bg, this.titleText, this.bodyText]);
+    this.container.add(
+      this.bgGfx
+        ? [this.bgGfx, this.titleText, this.bodyText]
+        : [this.titleText, this.bodyText]
+    );
   }
 
   show({ title = '', description = '', x = 0, y = 0 } = {}) {
@@ -93,8 +106,16 @@ export class Tooltip {
       9 + titleHeight + 4 + (this.bodyText.height || 20) + 12
     );
 
-    this.bg.setSize(boxWidth, boxHeight);
-    this.shadowBg.setSize(boxWidth, boxHeight);
+    if (this.bgGfx) {
+      drawRoundedSurface(this.bgGfx, 0, 0, boxWidth, boxHeight, {
+        radius: UI_CORNER_RADIUS,
+        fillColor: 0x090d16,
+        fillAlpha: 0.94,
+        borderColor: 0x38bdf8,
+        borderAlpha: 0.95,
+        borderWidth: 1.5,
+      });
+    }
 
     const pos = computeTooltipPosition(
       x,
@@ -122,8 +143,8 @@ export class Tooltip {
     if (!gameObject?.on) return;
 
     const getPointerCoords = (pointer) => ({
-      px: pointer?.worldX ?? pointer?.x ?? gameObject.x ?? 0,
-      py: pointer?.worldY ?? pointer?.y ?? gameObject.y ?? 0,
+      px: pointer?.x ?? pointer?.worldX ?? gameObject.x ?? 0,
+      py: pointer?.y ?? pointer?.worldY ?? gameObject.y ?? 0,
     });
 
     gameObject.on('pointerover', (pointer) => {

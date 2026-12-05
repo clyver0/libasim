@@ -1,5 +1,10 @@
 import { ENEMY_CONFIG } from '../constants/enemies.js';
 import { GAMEPLAY } from '../constants/gameplay.js';
+import {
+  pickEnemyTypeForPhase,
+  resolvePhaseIdFromDefeated,
+} from '../data/enemies.js';
+import { getEntityOrigin } from '../utils/entityBounds.js';
 import { SeededRandom } from '../utils/SeededRandom.js';
 
 /**
@@ -45,6 +50,14 @@ export class SpawnSystem {
   }
 
   getMaxSimultaneous() {
+    if (this.limitsConfig?.BY_PHASE) {
+      const phaseId = resolvePhaseIdFromDefeated(this.defeatedCount);
+      return (
+        this.limitsConfig.BY_PHASE[phaseId] ??
+        this.limitsConfig.BY_PHASE[4] ??
+        this.limitsConfig.LATE_LIMIT
+      );
+    }
     if (this.defeatedCount <= this.limitsConfig.EARLY_MAX_DEFEATED) {
       return this.limitsConfig.EARLY_LIMIT;
     }
@@ -64,14 +77,25 @@ export class SpawnSystem {
     return this.getRemainingQuota(activeCount) > 0;
   }
 
-  chooseSpawnPosition({ playerX = null, activeEnemies = [] } = {}) {
-    const minX = this.spawnConfig.MARGIN_X;
-    const maxX = Math.max(minX, this.screenWidth - this.spawnConfig.MARGIN_X);
+  chooseSpawnPosition({
+    playerX = null,
+    activeEnemies = [],
+    viewportLeft = 0,
+    viewportWidth = this.screenWidth,
+    holes = null,
+  } = {}) {
+    const minX = viewportLeft + this.spawnConfig.MARGIN_X;
+    const maxX = Math.max(
+      minX,
+      viewportLeft + viewportWidth - this.spawnConfig.MARGIN_X
+    );
 
     const topEnemiesX = [];
     for (const enemy of activeEnemies) {
-      const ex = enemy.getCombatOrigin ? enemy.getCombatOrigin().x : enemy.x;
-      const ey = enemy.getCombatOrigin ? enemy.getCombatOrigin().y : enemy.y;
+      const { x: ex, y: ey } = getEntityOrigin(enemy, {
+        x: undefined,
+        y: undefined,
+      });
       if (
         typeof ex === 'number' &&
         (typeof ey !== 'number' || ey < this.spawnConfig.TOP_CHECK_Y)
@@ -87,6 +111,12 @@ export class SpawnSystem {
     for (let i = 0; i < attempts; i += 1) {
       const candidateX = this.rng.range(minX, maxX);
 
+      const overHole =
+        Array.isArray(holes) &&
+        holes.some(
+          (h) => candidateX > h.left - 18 && candidateX < h.right + 18
+        );
+
       const playerDist =
         typeof playerX === 'number' ? Math.abs(candidateX - playerX) : Infinity;
 
@@ -100,13 +130,15 @@ export class SpawnSystem {
       const respectsTopEnemies =
         minEnemyDist >= this.spawnConfig.MIN_ACTIVE_TOP_SPACING_X;
 
-      if (respectsPlayer && respectsTopEnemies) {
+      if (!overHole && respectsPlayer && respectsTopEnemies) {
         bestX = candidateX;
         break;
       }
 
       // Pontuação de fallback para escolher o ponto menos conflituoso possível
+      const holePenalty = overHole ? -300 : 0;
       const score =
+        holePenalty +
         Math.min(playerDist, this.spawnConfig.MIN_PLAYER_DISTANCE_X) * 2 +
         Math.min(minEnemyDist, this.spawnConfig.MIN_ACTIVE_TOP_SPACING_X);
       if (score > bestScore) {
@@ -121,9 +153,35 @@ export class SpawnSystem {
     };
   }
 
+  /**
+   * Spawn Director por Fase: sorteia o arquétipo usando os pesos da fase atual
+   * e respeitando o limite máximo simultâneo de especiais (Ranged, Duplo, Tank).
+   */
+  selectEnemyType({ phaseId = null, activeEnemies = [] } = {}) {
+    const resolvedPhaseId =
+      typeof phaseId === 'number'
+        ? Math.max(1, Math.min(4, Math.floor(phaseId)))
+        : resolvePhaseIdFromDefeated(this.defeatedCount);
+
+    return pickEnemyTypeForPhase(
+      resolvedPhaseId,
+      activeEnemies,
+      this.rng,
+      ENEMY_CONFIG.PHASE_SPAWN_TABLE
+    );
+  }
+
   update(
     deltaMs,
-    { playerX = null, activeEnemies = null, playerDead = false } = {}
+    {
+      playerX = null,
+      activeEnemies = null,
+      playerDead = false,
+      viewportLeft = 0,
+      viewportWidth = this.screenWidth,
+      holes = null,
+      phaseId = null,
+    } = {}
   ) {
     if (this.stopped || playerDead) {
       return null;
@@ -145,9 +203,20 @@ export class SpawnSystem {
     this.spawnTimerMs = this.spawnConfig.INTERVAL_MS;
     this.spawnCounter += 1;
     const id = `enemy_${this.spawnCounter}`;
+    const resolvedPhaseId =
+      typeof phaseId === 'number'
+        ? Math.max(1, Math.min(4, Math.floor(phaseId)))
+        : resolvePhaseIdFromDefeated(this.defeatedCount);
+    const enemyType = this.selectEnemyType({
+      phaseId: resolvedPhaseId,
+      activeEnemies: enemiesList,
+    });
     const position = this.chooseSpawnPosition({
       playerX,
       activeEnemies: enemiesList,
+      viewportLeft,
+      viewportWidth,
+      holes,
     });
     this.activeIds.add(id);
 
@@ -155,6 +224,8 @@ export class SpawnSystem {
       id,
       x: position.x,
       y: position.y,
+      phaseId: resolvedPhaseId,
+      enemyType,
     };
   }
 
